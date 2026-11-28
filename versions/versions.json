@@ -177,5 +177,10 @@
     "version": "1.7.1c",
     "date": "2026-11-28",
     "notes": "Probes read volcanic heat; Next eruption VEI control"
+  },
+  {
+    "version": "1.7.1d",
+    "date": "2026-11-28",
+    "notes": "Waves only on the open sea, no rock spires in inland hollows; spire clusters cleaned up"
   }
 ]
