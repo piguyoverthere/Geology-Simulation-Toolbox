@@ -79,6 +79,8 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
     kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei,
     // (the blast front of a VEI 4+ rhyolitic eruption: how far it will reach, and how far it has)
     blastR: type.flattens && vei >= 4 ? world.N * (vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
+    // (the biggest explosive eruptions can empty the chamber so fast the whole mountain falls in)
+    collapse: type.ash > 0 && settings.collapse !== false && Math.random() < (vei >= 7 ? 0.8 : vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0),
     duration: type.duration * (0.6 + 0.4 * settings.size),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
     ashLeft: type.ash * settings.size, crater: type.crater * Math.sqrt(settings.size),
@@ -105,6 +107,8 @@ function eruptionUpdate(world, ev, dt) {
     recordShock(world, 'eruption', M, ev.vents[0]?.x ?? 0, ev.vents[0]?.z ?? 0);
     if (ev.typeKey === 'rhyolitic') world.quake = 2.5;
   }
+  // The mountain collapses into its emptied chamber (a third of the way through): a caldera
+  if (ev.collapse && !ev.collapsed && ev.t >= ev.duration * 0.35) { ev.collapsed = true; collapseMountain(world, ev); }
   // The blast front: hot ash and gas racing out from the vent, flattening all it passes
   if (ev.blastR > 0 && ev.blastFront < ev.blastR) {
     const from = ev.blastFront;
@@ -129,7 +133,7 @@ function eruptionUpdate(world, ev, dt) {
 
   // Lava pours out of each vent, fastest early on and tapering off
   const pulse = 1 - 0.7 * (ev.t / ev.duration);
-  const perVent = (type.rate * ev.size * pulse * dt) / ev.vents.length;
+  const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
   for (const v of ev.vents) {
     let w = 0;
     forDisc(N, v.x, v.z, 2, (i, f) => { w += f; });
@@ -221,6 +225,53 @@ export function flowStep(world, dt) {
   for (const s of settled) for (let q = 0; q < 4; q++) thermalStep(world, s, 1);
   world.dirty = true;
   return true;
+}
+
+/**
+ * The whole volcano falls into its emptied magma chamber: the mountain around the vent, out to where
+ * its slopes level off, drops into a deep, steep-walled caldera well below the land around it, which
+ * fills with water to its lowest rim: a giant crater lake (Crater Lake, Oregon, from Mount Mazama).
+ * The lake is kept up by the rain afterwards (world.calderaLakes, sim/vzones.js).
+ */
+export function collapseMountain(world, ev) {
+  const N = world.N, H = world.height, v = ev.vents[Math.floor(ev.vents.length / 2)];
+  const cx = Math.round(v.x), cz = Math.round(v.z);
+  // How far the mountain reaches: out until the ground stops falling away from the vent
+  const ringMean = (r) => { let s = 0, c = 0; for (let a = 0; a < 48; a++) { const x = Math.round(cx + Math.cos(a / 48 * 6.283) * r), z = Math.round(cz + Math.sin(a / 48 * 6.283) * r); if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue; s += H[z * N + x]; c++; } return c ? s / c : -Infinity; };
+  const minR = 8 + 4 * ev.size, maxR = Math.min(N * 0.3, 16 + 14 * ev.size);
+  let R = minR, prev = ringMean(minR);
+  for (let r = minR + 2; r <= maxR; r += 2) { const m = ringMean(r); if (prev - m < 0.35) { R = r; break; } prev = m; R = r; }
+  // The rim: the lowest point on the ring (where a lake would spill out)
+  let rim = Infinity;
+  for (let a = 0; a < 96; a++) {
+    const x = Math.round(cx + Math.cos(a / 96 * 6.283) * R), z = Math.round(cz + Math.sin(a / 96 * 6.283) * R);
+    if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+    rim = Math.min(rim, H[z * N + x]);
+  }
+  if (!isFinite(rim)) return;
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
+  const depth = 8 + 7 * ev.size, floor = rim - depth;
+  for (let z = Math.max(1, cz - R - 1); z <= Math.min(N - 2, cz + R + 1); z++) for (let x = Math.max(1, cx - R - 1); x <= Math.min(N - 2, cx + R + 1); x++) {
+    const d = Math.hypot(x - cx, z - cz) / R;
+    if (d >= 1) continue;
+    const i = z * N + x;
+    // (a flat floor, then steep walls up to the rim)
+    const t = d < 0.7 ? 0 : (d - 0.7) / 0.3, target = floor + (rim - 0.3 - floor) * t * t * (3 - 2 * t);
+    if (H[i] > target) { H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; }
+    world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
+    world.lava[i] = 0;
+  }
+  // The crater lake: filled to just below the lowest rim (unless the sea gets in)
+  const level = Math.max(rim - 0.6, sea);
+  for (let z = Math.max(1, cz - R); z <= Math.min(N - 2, cz + R); z++) for (let x = Math.max(1, cx - R); x <= Math.min(N - 2, cx + R); x++) {
+    if (Math.hypot(x - cx, z - cz) >= R) continue;
+    const i = z * N + x;
+    if (H[i] < level) world.water[i] = Math.max(world.water[i], level - H[i]);
+  }
+  (world.calderaLakes ||= []).push({ x: cx, z: cz, R, level: +level.toFixed(2) });
+  world.quake = 2.5;
+  recordShock(world, 'collapse', 6.2 + 0.6 * ev.size, cx, cz);
+  world.dirty = true;
 }
 
 /**

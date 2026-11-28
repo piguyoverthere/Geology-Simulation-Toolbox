@@ -207,6 +207,7 @@ export function vzoneStep(world) {
   if (years > 0.05) years = 0.05;
   lastPhase = ph;
   decayAtmosphere(world, years);
+  calderaLakes(world);
   ashAndSoils(world, years);
   waterMinerals(world);
   const zs = world.vzones || [];
@@ -499,6 +500,20 @@ function caldera(world, zone, giant) {
   zone.calderas = (zone.calderas || 0) + 1; // (the swelling still sinks back gradually, as after any eruption)
   ensureZones(world); world.vzKey = null; // (the chamber sits lower under the collapsed ground)
   world.dirty = true;
+}
+
+/** Calderas left by collapsed mountains stay lakes: rain and springs keep them up to their rim. */
+function calderaLakes(world) {
+  const L = world.calderaLakes;
+  if (!L || !L.length) return;
+  const N = world.N, H = world.height, W = world.water;
+  for (const c of L) {
+    for (let z = Math.max(1, c.z - c.R); z <= Math.min(N - 2, c.z + c.R); z++) for (let x = Math.max(1, c.x - c.R); x <= Math.min(N - 2, c.x + c.R); x++) {
+      if (Math.hypot(x - c.x, z - c.z) >= c.R) continue;
+      const i = z * N + x, top = H[i] + W[i];
+      if (top < c.level) W[i] += Math.min(0.05, (c.level - top) * 0.1) * (world.precip ? 0.4 + Math.min(1, world.precip[i]) : 1);
+    }
+  }
 }
 
 /** The sulfur veil and the ash in the sky fade. */

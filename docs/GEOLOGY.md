@@ -1952,6 +1952,23 @@ Rhyolitic eruptions (the Erupt tool's Rhyolitic type, or a zone's) are the explo
   flows. In tests: VEI 4 flattened all 1,227 dense-forest cells near the vent and barely touched the
   forest beyond; VEI 6 took the map's dense forest from 13,851 cells to 374.
 
+**Ash clouds** (`makeAshCloud`, src/render/effects.js): an explosive eruption (andesitic or
+rhyolitic) raises a column of billowing ash (two layers of lumpy puffs, up to ~2,300 at VEI 6),
+dark near the vent and paler aloft, widening and churning as it rises to its height, (22 + 20 × VEI)
+cells on a 256 map, then spreading out sideways into an umbrella that drifts downwind for half a
+minute or more. It opens with a ring of ash bursting out along the ground, and at VEI 4+ volcanic
+lightning flickers in the column.
+
+**Mountain collapse into a crater lake** (`collapseMountain`, src/sim/volcanism.js): the biggest
+explosive eruptions can empty the chamber so fast the whole volcano falls in (80% of VEI 7+, 50% of
+VEI 6, 16% of VEI 5), a third of the way through the eruption. The mountain out to where its slopes
+level off (8 + 4 × size to 16 + 14 × size cells) drops into a flat-floored, steep-walled caldera
+8 + 7 × size below its lowest rim, which then fills with water to just under that rim: a giant
+crater lake, kept up by the rain afterwards (world.calderaLakes). Only a trickle of lava comes up on
+the caldera floor after. A caldera-collapse quake of M 6.2 + 0.6 × size shows on the seismograph.
+In a test (VEI 6), a 48.9-high peak fell to a caldera floor at −14 and a lake 64 across filled it
+(2,168 cells, M 7.4).
+
 ## Volcanic zones (`src/sim/vzones.js`, the 🌋 tool)
 
 Outline an area with the Volcanic zone tool, the way you draw a polygon (click points, close it;

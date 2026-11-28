@@ -20,6 +20,25 @@ function disc(seed, r) {
 }
 function clampCell(v, N) { return Math.min(N - 1, Math.max(0, Math.round(v))); }
 
+let puff = null;
+/** A lumpy, billowing puff (several overlapping blobs) for ash clouds. */
+function puffDot() {
+  if (puff) return puff;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const blob = (x, y, r, a) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(0.6, `rgba(255,255,255,${a * 0.55})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  };
+  blob(64, 70, 50, 0.9); blob(44, 56, 30, 0.7); blob(86, 52, 32, 0.7); blob(62, 38, 28, 0.6); blob(36, 84, 24, 0.5); blob(92, 84, 26, 0.5);
+  puff = new THREE.CanvasTexture(c);
+  return puff;
+}
+
 function softDot() {
   if (dot) return dot;
   const c = document.createElement('canvas');
@@ -519,7 +538,7 @@ export class Effects {
   updatePlumes(dt) {
     const w = this.world;
     for (const ev of w.events) {
-      if (ev.kind === 'eruption' && !this.plumes.has(ev)) this.plumes.set(ev, this.makePlume(ev));
+      if (ev.kind === 'eruption' && !this.plumes.has(ev)) { const pl = this.makePlume(ev); if (pl.explosive) pl.cloud = this.makeAshCloud(ev); this.plumes.set(ev, pl); }
     }
     for (const [ev, p] of this.plumes) {
       const erupting = w.events.includes(ev);
@@ -542,12 +561,116 @@ export class Effects {
       }
       pos.needsUpdate = true;
       p.light.intensity = erupting ? p.glow * (0.85 + 0.3 * Math.random()) : Math.max(0, p.light.intensity - dt * p.glow);
-      if (!erupting && alive === 0) {
+      const cloudAlive = p.cloud ? this.updateAshCloud(p.cloud, ev, erupting, dt) : 0;
+      if (!erupting && alive === 0 && cloudAlive === 0) {
         this.scene.remove(p.points, p.light);
         p.points.geometry.dispose();
+        if (p.cloud) { for (const L of p.cloud.layers) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
         this.plumes.delete(ev);
       }
     }
+  }
+
+  /**
+   * The ash cloud of an explosive eruption: a thick column of billowing ash rising to where it's no
+   * lighter than the air around it (higher the bigger the eruption: VEI), then spreading out
+   * sideways into a wide umbrella that drifts downwind, dark near the vent and paler aloft. It opens
+   * with a ring of ash bursting out along the ground, and at VEI 4+ lightning flickers in it.
+   */
+  makeAshCloud(ev) {
+    const vei = ev.vei || 3, k = Math.max(0.6, this.world.N / 256);
+    const layer = (n, size, opacity) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9999), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.5), 3));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+      const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: puffDot(), alphaTest: 0.02, vertexColors: true, size, sizeAttenuation: true, transparent: true, opacity, depthWrite: false }));
+      points.renderOrder = 3;
+      this.scene.add(points);
+      return { points, n, next: 0, spawn: 0, life: new Float32Array(n), vel: new Float32Array(n * 3), top: new Float32Array(n), up: new Uint8Array(n) };
+    };
+    const s = Math.min(1.8, 0.5 + (vei - 2) * 0.3);
+    const flash = new THREE.PointLight(0xcfe0ff, 0, 160 * k, 1);
+    this.scene.add(flash);
+    const v = ev.vents[Math.floor(ev.vents.length / 2)];
+    return {
+      vei, s, k, v, flash, flashT: 0, burst: false,
+      top: (22 + 20 * vei) * k,                  // where the column stops rising and spreads
+      layers: [layer(Math.round(1400 * s), 26 * s * k, 0.55), layer(Math.round(900 * s), 52 * s * k, 0.42)],
+    };
+  }
+
+  updateAshCloud(c, ev, erupting, dt) {
+    const w = this.world, base = this.renderer.toWorld(c.v.x, c.v.z, w.sampleHeight(c.v.x, c.v.z));
+    const a = (windAngleNow(this.climateParams) * Math.PI) / 180, wx = Math.cos(a) * windNow.factor, wz = Math.sin(a) * windNow.factor;
+    const active = erupting && ev.t < ev.duration * 0.55; // (the explosive phase)
+    let alive = 0;
+    c.layers.forEach((L, li) => {
+      const pos = L.points.geometry.attributes.position, col = L.points.geometry.attributes.color;
+      const emit = (x, y, z, vx, vy, vz, life, top, up) => {
+        const q = L.next; L.next = (L.next + 1) % L.n;
+        pos.setXYZ(q, x, y, z); L.vel[q * 3] = vx; L.vel[q * 3 + 1] = vy; L.vel[q * 3 + 2] = vz;
+        L.life[q] = life; L.top[q] = top; L.up[q] = up;
+        const g = 0.17 + Math.random() * 0.09; col.setXYZ(q, g * 1.06, g, g * 0.94);
+      };
+      // The opening blast: a ring of ash bursting out along the ground
+      if (!c.burst && li === 0 && erupting) {
+        for (let q = 0; q < Math.min(L.n * 0.3, 260 * c.s); q++) {
+          const ang = Math.random() * 6.283, sp = (25 + Math.random() * 30) * c.s * c.k;
+          emit(base.x, base.y + 2, base.z, Math.cos(ang) * sp, 2 + Math.random() * 4, Math.sin(ang) * sp, 6 + Math.random() * 5, 0, 0);
+        }
+      }
+      if (active) {
+        L.spawn += dt * (li === 0 ? 220 : 110) * c.s;
+        while (L.spawn >= 1) {
+          L.spawn--;
+          emit(base.x + (Math.random() - 0.5) * 6 * c.k, base.y + 2, base.z + (Math.random() - 0.5) * 6 * c.k,
+            (Math.random() - 0.5) * 14 * c.s, (30 + Math.random() * 25) * (0.6 + 0.4 * c.s) * c.k, (Math.random() - 0.5) * 14 * c.s,
+            22 + Math.random() * 26, base.y + c.top * (0.8 + 0.35 * Math.random()), 1);
+        }
+      }
+      for (let q = 0; q < L.n; q++) {
+        if (L.life[q] <= 0) continue;
+        L.life[q] -= dt;
+        if (L.life[q] <= 0) { pos.setY(q, -9999); continue; }
+        alive++;
+        let x = pos.getX(q), y = pos.getY(q), z = pos.getZ(q);
+        const o = q * 3;
+        if (L.up[q]) {
+          // rising in the column (slowing as it nears its height), widening a little
+          if (y < L.top[q]) {
+            L.vel[o + 1] = Math.max(3, L.vel[o + 1] - 4 * dt);
+            // (the column widens as it rises, churning: billows rolling out of it)
+            const dx = x - base.x, dz = z - base.z, d = Math.hypot(dx, dz) || 1;
+            L.vel[o] += ((dx / d) * 2.2 * c.s + (Math.random() - 0.5) * 26) * dt; L.vel[o + 2] += ((dz / d) * 2.2 * c.s + (Math.random() - 0.5) * 26) * dt;
+          }
+          else {
+            // spreading out into the umbrella, away from the column
+            L.up[q] = 0;
+            const dx = x - base.x, dz = z - base.z, d = Math.hypot(dx, dz) || 1, sp = (8 + Math.random() * 10) * c.s * c.k;
+            L.vel[o] = (dx / d) * sp; L.vel[o + 1] = (Math.random() - 0.4) * 2; L.vel[o + 2] = (dz / d) * sp;
+          }
+          // (paler as it climbs)
+          const g = Math.min(0.5, 0.2 + 0.3 * Math.max(0, (y - base.y) / (L.top[q] - base.y + 1))) * (0.9 + 0.2 * ((q * 7919) % 13) / 13);
+          col.setXYZ(q, g * 1.04, g, g * 0.96);
+        } else {
+          // ground-hugging burst and umbrella: slow down, drift downwind
+          L.vel[o] = L.vel[o] * (1 - 0.35 * dt) + wx * 3 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.35 * dt) + wz * 3 * dt;
+          L.vel[o + 1] *= 1 - 0.5 * dt;
+        }
+        pos.setXYZ(q, x + L.vel[o] * dt, y + L.vel[o + 1] * dt, z + L.vel[o + 2] * dt);
+      }
+      pos.needsUpdate = true; col.needsUpdate = true;
+    });
+    c.burst = true;
+    // Volcanic lightning in the column
+    c.flashT -= dt;
+    if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3)) {
+      c.flash.position.set(base.x + (Math.random() - 0.5) * 20 * c.k, base.y + c.top * (0.3 + 0.6 * Math.random()), base.z + (Math.random() - 0.5) * 20 * c.k);
+      c.flash.intensity = 60 + 60 * Math.random(); c.flashT = 0.08;
+    }
+    if (c.flashT <= 0) c.flash.intensity = 0;
+    return alive;
   }
 
   makePlume(ev) {

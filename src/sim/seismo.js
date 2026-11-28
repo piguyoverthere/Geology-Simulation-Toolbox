@@ -17,7 +17,7 @@ let shock = 0, phase = 0, frames = 0;
 const KINDS = {
   quake: 'Earthquake', fault: 'Fault slip', eruption: 'Volcanic eruption', blast: 'Volcanic explosion',
   landslide: 'Landslide', megaslide: 'Giant landslide', cliff: 'Cliff collapse',
-  steam: 'Steam quake', swarm: 'Quake swarm', phreatic: 'Steam explosion', giant: 'Giant eruption', zone: 'Zone eruption',
+  collapse: 'Caldera collapse', steam: 'Steam quake', swarm: 'Quake swarm', phreatic: 'Steam explosion', giant: 'Giant eruption', zone: 'Zone eruption',
 };
 export const quakeKindLabel = (k) => KINDS[k] || k;
 
