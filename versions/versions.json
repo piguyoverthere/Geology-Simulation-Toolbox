@@ -172,5 +172,10 @@
     "version": "1.7.1b",
     "date": "2026-11-28",
     "notes": "Beaches recover between storm surges; town trails grow over with no civilization"
+  },
+  {
+    "version": "1.7.1c",
+    "date": "2026-11-28",
+    "notes": "Probes read volcanic heat; Next eruption VEI control"
   }
 ]
