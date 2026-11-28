@@ -1509,9 +1509,11 @@ slowly the land it was. At this map's average rain (0.39, 3,600 frames a year) i
 grassland again after about 55 years and has fully recovered after about 90.
 
 **Reclaimed only as the rain washes the salt out** (1.6.0b, world.beachSalt). Ground the sea covers
-is soaked with salt (1 each time it's under water). Above high tide the rain leaches it out, 0.0004
+is soaked with salt (1 each time it's under water). Above high tide the rain leaches it out, 0.0005
 a step × the place's rain × the season's (none in a dry spell), and only the freshened beach is
-taken back: it shrinks by 0.00006 × rain × (1 − salt)² a step, and its plants are held back by the
+taken back: it shrinks by 0.00009 × rain × (1 − salt)² a step (1.6.x: 0.0004 and 0.00006; a little
+faster since 1.7.0-beta.4, so the forest comes back sooner: 48% reclaimed in the wet test after
+9,000 steps instead of 28%), and its plants are held back by the
 salt as well as the sand. So in wet country the salt is gone after a few thousand steps and the
 beach then greens over very slowly; in dry country a drowned shore stays a salt-crusted beach. In a
 test (drowned-land steps, every 30 frames): after 3,000 steps the wet sites' salt was down to 0.16
@@ -1930,6 +1932,25 @@ Overlay *Peat bogs*; the inspector shows the depth and carbon.
 
 In a test on a flattened, wet, cool patch: seeded at 1.36 deep, 1.91 after 1,500 steps (the *Peat bog*
 biome, 15.7 t of carbon a cell); drained, it was down to 1.53 after 300 steps and showed as shrubland.
+
+## Explosive rhyolite (`src/sim/volcanism.js`)
+
+Rhyolitic eruptions (the Erupt tool's Rhyolitic type, or a zone's) are the explosive ones:
+- **More explosive**: a VEI of 2 + 2 × size (a step above the others), and a zone's rhyolitic
+  eruptions come out 35% bigger than its average.
+- **A large earthquake** as they blast open: M 4.5 + 1.3 × size (M 5.8 at size 1), shaking the view hard.
+- **Pyroclastic flows as hot avalanches**: 48 parcels a pulse, 4 pulses, starting at ~40 cells a
+  second, heavy (mass 5), slowed far less (drag 0.2) and lasting up to 16 seconds. They hold on to
+  their load while they're fast, pour down the valleys and spread it wide and thick where they slow
+  (lobes 6–14 across, slumped into fans of ignimbrite), knocking down the forest in their path and
+  setting what's left alight. In a test a VEI 5 eruption buried 21,441 cells (a third of a 256 map)
+  about 1.1 deep, out to 216 cells from the vent.
+- **The blast at VEI 4 and up**: a front of hot ash racing out from the vent at 12 cells a (sim)
+  second, flattening the forest (downed trees: dead wood), wrecking towns and laying a skin of ash,
+  strongest near the vent: out to 30% of the map's width at VEI 4, 55% at VEI 5, the whole map at
+  VEI 6 and up (high ground well above the vent shelters a little). With it come fresh waves of fast
+  flows. In tests: VEI 4 flattened all 1,227 dense-forest cells near the vent and barely touched the
+  forest beyond; VEI 6 took the map's dense forest from 13,851 cells to 374.
 
 ## Volcanic zones (`src/sim/vzones.js`, the 🌋 tool)
 

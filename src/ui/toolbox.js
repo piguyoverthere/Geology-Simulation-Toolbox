@@ -902,8 +902,8 @@ export class Toolbox {
       if (!ch) { ro.textContent = 'Too small: draw it bigger.'; continue; }
       const fill = Math.min(1, z.fill || 0), rate = (z.freq / 10) * (1.25 - 0.6 * z.stability);
       const yrs = rate > 0 ? Math.max(0, (1 - fill) / rate) : Infinity;
-      const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant);
       const type = (z.next && z.next !== 'auto') ? z.next : z.type;
+      const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant, type);
       let springs = 0, vents = 0;
       const M = w.vzMask, k = (w.vzones || []).indexOf(z) + 1;
       if (M && w.hotSpring) for (let i = 0; i < M.length; i++) if (M[i] === k) { if (w.hotSpring[i] > 0) springs++; if (w.fumarole && w.fumarole[i] > 0) vents++; }

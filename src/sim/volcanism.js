@@ -24,6 +24,7 @@
 import { recordShock } from './seismo.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
+import { thermalStep } from './thermal.js';
 
 export const ERUPTION_TYPES = {
   basaltic: {
@@ -43,8 +44,8 @@ export const ERUPTION_TYPES = {
     label: 'Rhyolitic (explosive / dome)', rock: ROCK_INDEX.rhyolite,
     yield: 1.3, fluidity: 0.25, cool: 0.08, rate: 7, duration: 22,
     crater: 9, ash: 2.4, ashRadius: 48,
-    flows: { count: 34, speed: 24, mass: 2.2, pulses: 3 }, blast: 1.5, column: 1.9,
-    help: 'Violent, gas-rich rhyolite: a huge blast crater and ash column whose collapses send burning pyroclastic flows racing down the valleys, then a steep lava dome grows.',
+    flows: { count: 48, speed: 40, mass: 5, pulses: 4, fast: true }, blast: 1.5, column: 1.9, flattens: true,
+    help: 'Violent, gas-rich rhyolite: a large earthquake, a huge blast crater and ash column whose collapses send burning pyroclastic flows racing down the valleys at great speed, then a steep lava dome grows. At VEI 4 and up a blast of hot ash sweeps out from the vent, flattening forests and towns: a third of the map at VEI 4, more than half at VEI 5, the whole map at VEI 6 and above.',
   },
 };
 const TYPE_LIST = Object.values(ERUPTION_TYPES);
@@ -72,8 +73,12 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
   const vents = [];
   if (len < 4) vents.push({ x: a.x, z: a.z });
   else for (let t = 0; t <= len; t += 3) vents.push({ x: a.x + (b.x - a.x) * t / len, z: a.z + (b.z - a.z) * t / len });
+  // How explosive (VEI 1–8): from its size, a step higher for gas-rich rhyolite
+  const vei = settings.vei ?? Math.max(1, Math.min(8, Math.round((typeKey === 'rhyolitic' ? 2 : 1) + 2 * settings.size)));
   const ev = {
-    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0,
+    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei,
+    // (the blast front of a VEI 4+ rhyolitic eruption: how far it will reach, and how far it has)
+    blastR: type.flattens && vei >= 4 ? world.N * (vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
     duration: type.duration * (0.6 + 0.4 * settings.size),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
     ashLeft: type.ash * settings.size, crater: type.crater * Math.sqrt(settings.size),
@@ -95,7 +100,18 @@ function eruptionUpdate(world, ev, dt) {
       });
     }
     world.quake = Math.min(2.5, world.quake + type.blast * Math.sqrt(ev.size));
-    recordShock(world, 'eruption', 3 + 1.5 * type.blast * Math.sqrt(ev.size), ev.vents[0]?.x ?? 0, ev.vents[0]?.z ?? 0);
+    // (gas-rich rhyolite tears the rock apart as it bursts out: a large earthquake)
+    const M = ev.typeKey === 'rhyolitic' ? 4.5 + 1.3 * ev.size : 3 + 1.5 * type.blast * Math.sqrt(ev.size);
+    recordShock(world, 'eruption', M, ev.vents[0]?.x ?? 0, ev.vents[0]?.z ?? 0);
+    if (ev.typeKey === 'rhyolitic') world.quake = 2.5;
+  }
+  // The blast front: hot ash and gas racing out from the vent, flattening all it passes
+  if (ev.blastR > 0 && ev.blastFront < ev.blastR) {
+    const from = ev.blastFront;
+    ev.blastFront = Math.min(ev.blastR, ev.blastFront + dt * 12); // (fast, but you can watch it come)
+    blastRing(world, ev, from, ev.blastFront);
+    // (and a fresh wave of fast flows riding out with it now and then)
+    if (Math.floor(ev.blastFront / 25) > Math.floor(from / 25)) for (const v of ev.vents) launchFlows(world, v, { count: 24, speed: 55, mass: 1.5, fast: true }, 1);
   }
   // Column collapses send out pyroclastic flows, spread over the explosive first part of the eruption
   if (type.flows) {
@@ -163,7 +179,7 @@ function launchFlows(world, vent, spec, size) {
     world.flows.push({
       x: vent.x + Math.cos(a) * 2, z: vent.z + Math.sin(a) * 2,
       vx: Math.cos(a) * speed, vz: Math.sin(a) * speed,
-      mass: spec.mass * (0.6 + 0.8 * Math.random()) * Math.sqrt(size), age: 0,
+      mass: spec.mass * (0.6 + 0.8 * Math.random()) * Math.sqrt(size), age: 0, fast: !!spec.fast,
     });
   }
 }
@@ -175,13 +191,14 @@ function launchFlows(world, vent, spec, size) {
 export function flowStep(world, dt) {
   const N = world.N, fl = world.flows;
   if (!fl.length) return false;
+  const settled = [];
   for (let k = fl.length - 1; k >= 0; k--) {
     const p = fl[k];
     p.age += dt;
     const gx = (world.sampleHeight(p.x + 1, p.z) - world.sampleHeight(p.x - 1, p.z)) * 0.5;
     const gz = (world.sampleHeight(p.x, p.z + 1) - world.sampleHeight(p.x, p.z - 1)) * 0.5;
     p.vx -= gx * 30 * dt; p.vz -= gz * 30 * dt;   // pulled downhill
-    const drag = 1 - 0.45 * dt;                  // friction and air entrainment
+    const drag = 1 - (p.fast ? 0.2 : 0.45) * dt;  // friction and air entrainment (rhyolite's are faster, riding on their gas)
     p.vx *= drag; p.vz *= drag;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const speed = Math.hypot(p.vx, p.vz);
@@ -189,15 +206,67 @@ export function flowStep(world, dt) {
     const out = ix < 1 || iz < 1 || ix > N - 2 || iz > N - 2;
     const wet = !out && world.water[iz * N + ix] > 0.3;
     if (wet) { p.mass *= 0.6; p.vx *= 0.6; p.vz *= 0.6; } // flashing water to steam saps it
-    // Ash settles out of the current along its path
-    const drop = Math.min(p.mass, p.mass * 0.35 * dt + 0.004);
+    // Ash settles out of the current along its path. Rhyolite's are avalanches of hot, half-molten
+    // rock and ash: they hold on to their load while they're fast, pour down the valleys, and spread
+    // it out wide and thick where they slow, burying the land in broad fans of ignimbrite
+    const drop = Math.min(p.mass, p.fast ? p.mass * (speed > 8 ? 0.08 : 0.4) * dt + 0.003 : p.mass * 0.35 * dt + 0.004);
     p.mass -= drop;
-    const dead = out || p.mass < 0.03 || p.age > 9 || (speed < 2 && p.age > 0.5);
-    if (!out) layAshAndBurn(world, p.x, p.z, dead ? drop + p.mass : drop, dead ? 3.5 : 2.5);
-    if (dead) fl.splice(k, 1);
+    const dead = out || p.mass < 0.03 || p.age > (p.fast ? 16 : 9) || (speed < 2 && p.age > 0.5);
+    const r = p.fast ? (dead ? 6 + Math.min(8, Math.sqrt(drop + p.mass) * 3) : 3.5 + Math.min(3, p.mass)) : dead ? 3.5 : 2.5;
+    if (!out) layAshAndBurn(world, p.x, p.z, dead ? drop + p.mass : drop, r);
+    if (!out && p.fast) flatten(world, p.x, p.z, r + 1);
+    if (dead) { fl.splice(k, 1); if (!out && p.fast) settled.push({ x: p.x, z: p.z, r: r + 4 }); }
   }
+  // (a deposit can't stand steeper than its loose ash and rock will: slump the fresh lobes into fans)
+  for (const s of settled) for (let q = 0; q < 4; q++) thermalStep(world, s, 1);
   world.dirty = true;
   return true;
+}
+
+/**
+ * The blast front between radii r0 and r1 from the vent: trees knocked flat (strongest near the vent,
+ * fading towards the blast's edge; ridges facing away shelter a little), towns wrecked, a skin of
+ * ash laid down.
+ */
+function blastRing(world, ev, r0, r1) {
+  const N = world.N, v = ev.vents[0], H = world.height, R = ev.blastR;
+  const x0 = Math.max(1, Math.floor(v.x - r1)), x1 = Math.min(N - 2, Math.ceil(v.x + r1));
+  const z0 = Math.max(1, Math.floor(v.z - r1)), z1 = Math.min(N - 2, Math.ceil(v.z + r1));
+  const vh = H[Math.round(v.z) * N + Math.round(v.x)];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const d = Math.hypot(x - v.x, z - v.z);
+    if (d < r0 || d >= r1) continue;
+    const i = z * N + x;
+    // (strength fades with distance; high ground well above the vent breaks it a little)
+    const f = Math.max(0, 1 - d / Math.max(R, N * 0.3)) * (H[i] > vh + 15 ? 0.6 : 1);
+    if (f <= 0.02) continue;
+    const V = world.vegetation[i];
+    if (V > 0.05) {
+      // (the felled trees lie where they fell: dead wood)
+      if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * f);
+      world.vegetation[i] = V * (1 - Math.min(0.97, 0.4 + 0.8 * f));
+      if (world.forestAge) world.forestAge[i] = 0;
+      if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.3);
+    }
+    if (f > 0.1) depositRock(world, i, 0.15 * f, ROCK_INDEX.tuff);
+    world.water[i] *= 1 - 0.5 * f;
+  }
+  for (const t of world.towns || []) {
+    const d = Math.hypot(t.x - v.x, t.z - v.z);
+    if (d >= r0 && d < r1) t.pop *= 1 - Math.min(0.9, 0.9 * Math.max(0, 1 - d / Math.max(R, N * 0.3)) + 0.1);
+  }
+  world.dirty = true;
+}
+
+/** Everything in the flow's path knocked down and buried: trees felled, the young growth gone. */
+function flatten(world, cx, cz, r) {
+  forDisc(world.N, cx, cz, r, (i, f) => {
+    const V = world.vegetation[i];
+    if (V <= 0.05) return;
+    if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * f * 0.6);
+    world.vegetation[i] = V * (1 - 0.9 * f);
+    if (world.forestAge) world.forestAge[i] *= 1 - f;
+  });
 }
 
 function layAshAndBurn(world, cx, cz, amount, r) {

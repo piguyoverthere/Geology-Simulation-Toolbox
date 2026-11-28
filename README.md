@@ -90,6 +90,9 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   fields; springs build sinter terraces that step down as level pools; only pines and a few hardy
   trees grow by the vents, and animals keep off them; big landslides off a volcano can unload its
   chamber and set off an eruption. Every part is a setting (Volcanism & tectonics).
+- **Explosive rhyolite**: rhyolitic eruptions are more explosive, open with a large earthquake, and
+  send pyroclastic flows like hot avalanches racing down the valleys and spreading far; at VEI 4+ a
+  blast front flattens the forest and towns, across the whole map at VEI 6+.
 - **Water minerals & pH** overlay: dissolved minerals and pH of the water, from the rock, peat, hot
   springs, vents and sinter, carried downstream.
 - **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls

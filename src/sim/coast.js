@@ -655,9 +655,9 @@ export function drownedGrassStep(world) {
       // then turf, creep back over it. In dry country a drowned shore stays a salt-crusted beach.
       if (BS[i] > 0 && h >= high) {
         const rain = (world.precip ? Math.min(1.2, world.precip[i]) : 0.5) * rainNow;
-        if (SALT[i] > 0) SALT[i] = Math.max(0, SALT[i] - 0.0004 * rain);
+        if (SALT[i] > 0) SALT[i] = Math.max(0, SALT[i] - 0.0005 * rain);
         const fresh = 1 - SALT[i];
-        BS[i] = Math.max(0, BS[i] - 0.00006 * rain * fresh * fresh);
+        BS[i] = Math.max(0, BS[i] - 0.00009 * rain * fresh * fresh);
         if (BS[i] === 0) SALT[i] = 0;
       }
       continue;
