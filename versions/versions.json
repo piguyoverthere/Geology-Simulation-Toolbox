@@ -139,5 +139,11 @@
     "date": "2026-11-28",
     "notes": "Test version: hydrothermal fields, stepped sinter terraces, hardy pines by vents, wildlife avoid hot ground, big landslides trigger eruptions",
     "prerelease": true
+  },
+  {
+    "version": "1.7.0-beta.4",
+    "date": "2026-11-28",
+    "notes": "Test version: explosive rhyolite (big quakes, far-spreading pyroclastic flows, VEI 4+ blasts), faster beach reforesting, magma buttons",
+    "prerelease": true
   }
 ]
