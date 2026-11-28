@@ -697,7 +697,21 @@ export function drownedGrassStep(world) {
       }
       continue;
     }
-    // Under the sea, or flooded by the surge: land drowned here becomes beach of its kind
+    // Washed over by a storm surge, above high tide: soaked and battered for a while, not drowned.
+    // It gets salty and sandy and its plants are knocked back, but only part of the way, so ground
+    // the big storms reach still greens over between them
+    if (h >= high) {
+      if (WG[i] || BS[i] > 0) {
+        SALT[i] = Math.max(SALT[i], 0.4);
+        if (WG[i]) BT[i] = beachKind(world, i, h, SH, basalt);
+        BS[i] = Math.max(BS[i], 0.4); WG[i] = 0;
+        V[i] = Math.min(V[i], 0.3);
+        if (world.forestAge) world.forestAge[i] *= 0.6;
+        if (LU && (LU[i] === 1 || LU[i] === 10) && Math.random() < 0.02) { LU[i] = 0; if (world.civOwner) world.civOwner[i] = 0; }
+      }
+      continue;
+    }
+    // Under the sea (below high tide): land drowned here becomes beach of its kind
     if (BS[i] > 0 || WG[i]) SALT[i] = 1; // (soaked in seawater again)
     if (WG[i]) {
       BS[i] = 1; WG[i] = 0;

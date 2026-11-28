@@ -1518,6 +1518,14 @@ by about year 7 and the beach by about year 22; in wet country (0.9+) the salt b
 beach by year 10; then the forest grows back as usual. (Before, the rates went per step and a
 drowned shore could stay beach for 60 years and more.)
 
+**Storm surges don't reset it** (1.7.1b): ground above high tide that a storm surge washes over is
+soaked and battered, not drowned: its salt goes up to at most 0.4 and its beach to at most 0.4 (any
+recovery below that is kept), and its plants are knocked back to 0.3 (fields only rarely lost). Only
+ground below high tide is turned back into fresh, fully salty beach. Before, every surge reset the
+low ground behind a shore to brand-new beach, so a beach the big storms reach never greened over. In
+a test with a surge every 3 years over ground 0.6–2.5 above high tide, it stopped showing as beach
+by about year 8 and held grass and scrub between the storms.
+
 In a test, the sea was raised 3 over 3,603 cells of land and then lowered again. All 3,603 became
 beach: 2,317 of grass and scrub, 977 of bare ground and 309 of forest. On that map's hard rock most
 became shingle, with basalt boulders, sand and a few mudflats.
