@@ -10,7 +10,7 @@ import { PRESETS } from '../core/generate.js';
 import { OVERLAYS, sortedOverlays } from '../render/terrainRenderer.js';
 import { ROCKS } from '../core/rocks.js';
 import { ERUPTION_TYPES, INTRUSION_TYPES } from '../sim/volcanism.js';
-import { vzParams, NEXT_TYPES, veiOf, ensureZones } from '../sim/vzones.js';
+import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones } from '../sim/vzones.js';
 import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
@@ -870,6 +870,7 @@ export class Toolbox {
         slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this),
         select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this),
         select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this),
+        ((z.nextVEI ??= 'auto'), select('Next eruption VEI', NEXT_VEI, z, 'nextVEI', 'How big the next eruption will be (its Volcanic Explosivity Index), for that eruption only: Rolled lets the zone decide from its Average strength and Stability. The ground swells to match as the chamber fills. VEI 4+ rhyolite blasts the land flat (the whole map at 6+), VEI 7–8 are giant eruptions whose sulfur cools the climate and whose ash darkens the sky.', this, () => this.updateZones())),
         this.zoneReadout(z));
       const row = el('div', 'tb-row');
       row.append(
@@ -904,14 +905,14 @@ export class Toolbox {
       const fill = Math.min(1, z.fill || 0), rate = (z.freq / 10) * (1.25 - 0.6 * z.stability);
       const yrs = rate > 0 ? Math.max(0, (1 - fill) / rate) : Infinity;
       const type = (z.next && z.next !== 'auto') ? z.next : z.type;
-      const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant, type);
+      const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant, type, z.nextVEI);
       let springs = 0, vents = 0;
       const M = w.vzMask, k = (w.vzones || []).indexOf(z) + 1;
       if (M && w.hotSpring) for (let i = 0; i < M.length; i++) if (M[i] === k) { if (w.hotSpring[i] > 0) springs++; if (w.fumarole && w.fumarole[i] > 0) vents++; }
       const geysers = Object.keys(w.geysers || {}).filter((i) => M && M[i] === k).length;
       ro.innerHTML = `Magma chamber ${Math.round(Math.max(0, (z.topH ?? 0) - ch.top))} deep, ${Math.round(ch.R * 2)} wide, <b>${Math.round(fill * 100)}% full</b>` +
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
-        `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${z.nextGiant ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
+        `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${(z.nextVEI && z.nextVEI !== 'auto') ? ' (chosen)' : ''}${vei >= 7 ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
         (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}` : '');
     }

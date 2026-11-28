@@ -189,8 +189,18 @@ export function rollNext(zone) {
   zone.nextSize = +Math.max(0.3, Math.min(2.5, giant ? 2.5 : base)).toFixed(2);
   zone.nextGiant = giant;
 }
+/** The size (the Erupt tool's 0.3–2.5) a chosen VEI needs, for this type; VEI 7–8 are giant eruptions. */
+export function sizeForVEI(vei, type) {
+  const base = type === 'rhyolitic' ? 2 : 1;
+  return Math.max(0.3, Math.min(2.5, (vei - base) / 2));
+}
+export const NEXT_VEI = { auto: 'Rolled (the zone\'s own)', vei1: 'VEI 1', vei2: 'VEI 2', vei3: 'VEI 3', vei4: 'VEI 4', vei5: 'VEI 5', vei6: 'VEI 6', vei7: 'VEI 7 (giant)', vei8: 'VEI 8 (giant)' };
+/** The VEI chosen for a zone's next eruption (0: rolled). */
+export const chosenVEI = (z) => (z && z.nextVEI && z.nextVEI !== 'auto' ? parseInt(String(z.nextVEI).replace(/\D/g, ''), 10) || 0 : 0);
+
 /** A volcanic explosivity index (1–8) for a size. */
-export const veiOf = (size, giant, type) => {
+export const veiOf = (size, giant, type, chosen) => {
+  if (chosen && chosen !== 'auto') return parseInt(String(chosen).replace(/\D/g, ''), 10) || 7;
   if (giant) return 7;
   const rh = type === 'rhyolitic', s = Math.min(2.5, size * (rh ? 1.35 : 1));
   return Math.max(1, Math.min(8, Math.round((rh ? 2 : 1) + 2 * s)));
@@ -300,7 +310,9 @@ export function vzoneStep(world) {
     const surge = vzParams.gasSurges ? 1 + 6 * Math.pow(fill, 3) : 1;
     zone.so2 = Math.round((40 + 400 * (hotN ? hot / hotN : 0)) * surge * (0.6 + 0.4 * zone.strength));
     // --- Swelling: the ground over the chamber rises by as much as the coming eruption is big ---
-    const target = vzParams.swelling ? fill * (0.6 + 1.1 * zone.nextSize) * (zone.nextGiant ? 1.8 : 1) : 0;
+    const cv = chosenVEI(zone);
+    const swellSize = cv ? sizeForVEI(cv, zone.next && zone.next !== 'auto' ? zone.next : zone.type) : zone.nextSize, swellGiant = cv ? cv >= 7 : zone.nextGiant;
+    const target = vzParams.swelling ? fill * (0.6 + 1.1 * swellSize) * (swellGiant ? 1.8 : 1) : 0;
     const dInfl = (target - (zone.infl || 0)) * 0.25;
     if (Math.abs(dInfl) > 0.0005) {
       const R = ch.R * 1.4;
@@ -394,11 +406,14 @@ function erupt(world, zone, k, vents) {
   const vx = best % N, vz = (best / N) | 0;
   const type = zone.next && zone.next !== 'auto' ? zone.next : zone.type;
   // (gas-rich rhyolite erupts more explosively than the zone's average)
-  const size = Math.min(2.5, (zone.nextSize ?? zone.strength) * (type === 'rhyolitic' ? 1.35 : 1)), giant = !!zone.nextGiant;
+  // (the size you chose for it, Next eruption VEI, or the zone's own roll)
+  const chosen = chosenVEI(zone);
+  const size = chosen ? sizeForVEI(chosen, type) : Math.min(2.5, (zone.nextSize ?? zone.strength) * (type === 'rhyolitic' ? 1.35 : 1));
+  const giant = chosen ? chosen >= 7 : !!zone.nextGiant;
   const a = { x: vx, z: vz };
   let b2 = a;
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
-  const vei = giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size)));
+  const vei = chosen || (giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
   startEruption(world, a, b2, { eruption: type, size, vei });
   zone.history = (zone.history || []).slice(-19);
   zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined });
@@ -418,7 +433,7 @@ function erupt(world, zone, k, vents) {
     world.aerosolYears = yearsVeil;
     world.ashSky = 1;
   }
-  zone.fill = 0.02; zone.next = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
+  zone.fill = 0.02; zone.next = 'auto'; zone.nextVEI = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
   rollNext(zone);
   vents.push({ i: best, burst: 3 });
 }

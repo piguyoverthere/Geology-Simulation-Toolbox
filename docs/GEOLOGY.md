@@ -1971,6 +1971,16 @@ thousands of years near its summit to ~1 million at its base. In a test on a 256
 were: metamorphic 1.15 billion, granite 312 million, sedimentary 207 million, volcanic plateau 18
 million; a basalt flow cooled into rock that read "formed this year".
 
+## Volcanic heat at probes (`volcanicHeatAt`, src/sim/volcanism.js)
+
+A probe's Temperature includes the heat of any volcanism at its spot (and the inspector shows it as
+Volcanic heat): lava there (up to ~1,150 °C, cooling), right by an erupting vent (~1,000 °C), a
+pyroclastic flow passing within a few cells (300–800 °C), the blast front sweeping over it (a few
+hundred degrees, less far from the vent), a wildfire burning there. Probes check every 3 frames and
+keep the hottest since their last reading, so a passing flow or blast shows on the graph. In a test
+(VEI 5 rhyolitic), a probe 9 cells from the vent went 11 → 705 → 806 °C and back; one 60 cells out
+read 306 °C as the blast passed.
+
 ## Explosive rhyolite (`src/sim/volcanism.js`)
 
 Rhyolitic eruptions (the Erupt tool's Rhyolitic type, or a zone's) are the explosive ones:
@@ -2034,7 +2044,9 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   zone's Eruption type unless Next eruption overrides it (once). The vent is the hottest spot near the
   middle (a fissure for basalt). The panel shows the chamber's depth, width and fill, the swelling,
   the SO₂, the expected VEI and roughly when; −10% / +10% magma buttons drain or fill the chamber by
-  hand, and Erupt now fills it.
+  hand, and Erupt now fills it. **Next eruption VEI** sets how big the next one will be (VEI 1–8, for
+  that eruption only; Rolled lets the zone decide): its size is worked back from the VEI for the type,
+  VEI 7–8 are giant eruptions, and the swelling before it follows the choice.
 - **Warning signs**: the ground over the chamber swells by fill × (0.6 + 1.1 × size) (×1.8 for a
   giant) and sinks back after; swarms of M 1.8–3.8 quakes over the chamber once it's over 72% full;
   the vents' gas (SO₂ t/day) surges × (1 + 6 × fill³); the groundwater and springs heat up by up to

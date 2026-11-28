@@ -5,6 +5,7 @@
 // world.probes = [{ id, name, x, z, history: { key: [values…] }, biomes: [ids…] }] (saved with
 // the level).
 
+import { volcanicHeatAt } from './volcanism.js';
 import { seasonalAt } from './climate.js';
 import { waterQuality } from './waterQuality.js';
 import { classifyBiome } from '../render/biomes.js';
@@ -57,7 +58,9 @@ export function probeValues(world, p) {
   let animals = 0;
   for (const a of world.animals || []) { const f = world['animal_' + a.id]; if (f) animals += f[i]; }
   const v = {
-    temp: wet && world.seaT && !Number.isNaN(world.seaT[i]) ? world.seaT[i] : world.temperature[i] + seasonalAt(world, i),
+    // (plus any volcanic heat: the hottest since the last reading, so a passing blast or pyroclastic
+    // flow isn't missed between readings)
+    temp: (wet && world.seaT && !Number.isNaN(world.seaT[i]) ? world.seaT[i] : world.temperature[i] + seasonalAt(world, i)) + Math.max(p.heatPeak || 0, volcanicHeatAt(world, x, z)),
     precip: 100 * (world.precip ? world.precip[i] : 0),
     wind: world.wind ? world.wind[i] * 40 : null,
     animals: 100 * Math.min(1.5, animals),
@@ -82,6 +85,7 @@ export function probeValues(world, p) {
 
 function sampleProbe(world, p) {
   const { values, biome } = probeValues(world, p);
+  p.heatPeak = 0;
   for (const s of PROBE_STATS) {
     const val = values[s.id];
     const h = p.history[s.id] || (p.history[s.id] = []);
@@ -90,6 +94,13 @@ function sampleProbe(world, p) {
   }
   p.biomes.push(biome);
   if (p.biomes.length > HISTORY) p.biomes.splice(0, p.biomes.length - HISTORY);
+}
+
+/** Every few frames: each probe keeps the hottest volcanic heat it has felt since its last reading. */
+export function watchProbeHeat(world) {
+  if (!world.probes || !world.probes.length) return;
+  if (!(world.events && world.events.length) && !(world.flows && world.flows.length) && !(world.fireCells && world.fireCells.length)) return;
+  for (const p of world.probes) p.heatPeak = Math.max(p.heatPeak || 0, volcanicHeatAt(world, p.x, p.z));
 }
 
 /** Record a sample at every probe (with the map statistics). */

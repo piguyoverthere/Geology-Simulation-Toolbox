@@ -534,3 +534,30 @@ function forDisc(N, cx, cz, r, fn) {
 }
 
 function smooth(t) { return t * t * (3 - 2 * t); }
+
+/**
+ * Extra heat at cell (x, z) from volcanism right now, in °C above the weather: lava there (up to
+ * ~1,150 °C as it erupts, cooling), right by an erupting vent (~1,000 °C), a pyroclastic flow passing
+ * within a few cells (300–800 °C), a blast front sweeping over it (a few hundred, less far from the
+ * vent), a wildfire burning there. 0 when nothing's going on.
+ */
+export function volcanicHeatAt(world, x, z) {
+  const N = world.N, i = Math.max(0, Math.min(N - 1, Math.round(z))) * N + Math.max(0, Math.min(N - 1, Math.round(x)));
+  let heat = 0;
+  if (world.lava[i] > 0.02) heat = Math.max(heat, 1150 * Math.max(0.15, world.lavaTemp[i] || 0));
+  for (const ev of world.events || []) {
+    if (ev.kind !== 'eruption') continue;
+    for (const v of ev.vents) { const d = Math.hypot(x - v.x, z - v.z); if (d < 3.5) heat = Math.max(heat, 1000 * (1 - d / 5)); }
+    if (ev.blastR > 0 && ev.blastFront > 0) {
+      const v = ev.vents[0], d = Math.hypot(x - v.x, z - v.z), R = Math.max(ev.blastR, N * 0.3);
+      if (d < ev.blastR && Math.abs(d - ev.blastFront) < 10) heat = Math.max(heat, (100 + 400 * Math.max(0, 1 - d / R)) * (1 - Math.abs(d - ev.blastFront) / 10));
+    }
+  }
+  for (const f of world.flows || []) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (d < 4.5) heat = Math.max(heat, (300 + 500 * Math.min(1, f.mass / 4)) * (1 - d / 6));
+  }
+  if (world.fire && world.fire[i] > 0) heat = Math.max(heat, 600 * world.fire[i]);
+  return heat;
+}
+

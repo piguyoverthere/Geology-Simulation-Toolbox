@@ -33,7 +33,7 @@ import { seismoSample } from './sim/seismo.js';
 import { Seismograph } from './ui/seismograph.js';
 import { carbonStep } from './sim/forestCarbon.js';
 import { pollinatorStep } from './sim/pollinators.js';
-import { recordProbes } from './sim/probes.js';
+import { recordProbes, watchProbeHeat } from './sim/probes.js';
 import { civParams, civStep, washAway as washAwayCiv } from './sim/civilization.js';
 import { TownLabels } from './render/townLabels.js';
 import { PathLabels } from './render/pathLabels.js';
@@ -918,6 +918,7 @@ class App {
         this.weatherDt = 0;
       }
       seismoSample(this.world); // (the seismograph's trace)
+      if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
       if (!(this.world.despiked >= 2)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame

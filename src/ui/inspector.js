@@ -1,3 +1,4 @@
+import { volcanicHeatAt } from '../sim/volcanism.js';
 import { crustAgeAt, ageText } from '../sim/crustAge.js';
 // Readout for the Inspect tool: everything the simulation knows about the cell under the cursor.
 
@@ -61,6 +62,7 @@ export class Inspector {
       wt !== null
         ? ['Water', `${wt.toFixed(1)} °C ${dim(`· year ${waterTempAt(w, i, false).toFixed(1)}`)}`]
         : ['Temperature', w.seasonT ? `${(w.temperature[i] + seasonalAt(w, i)).toFixed(1)} °C ${dim(`· year ${w.temperature[i].toFixed(1)}`)}` : `${w.temperature[i].toFixed(1)} °C`],
+      (() => { const hv = volcanicHeatAt(w, i % N, (i / N) | 0); return hv > 1 ? ['Volcanic heat', `+${Math.round(hv)} °C ${dim('lava, a pyroclastic flow, the blast or fire here now')}`] : null; })(),
       ['Rain / snow', `${bar(w.precip ? w.precip[i] : 0, '#4f8ce0')} ${dim(`${cloudTempAt(w, i) < 0 ? 'snow' : 'rain'}${w.cloudBase ? ` · clouds ${(w.cloudBase[i] - h).toFixed(0)} up` : ''}`)}`],
       w.wind ? ['Wind', `${Math.round(w.wind[i] * 40)} km/h ${dim(`${w.wind[i] > 1.1 ? 'exposed' : w.wind[i] > 0.6 ? 'breezy' : 'sheltered'} · evaporation ×${(w.evapRate ? w.evapRate[i] : 1).toFixed(1)}`)}`] : null,
       w.snow && w.snow[i] > 0.01 ? ['Snow', `${w.snow[i].toFixed(2)} deep ${dim(`· covers ${Math.round(snowAt(w, i, slope) * 100)}%`)}`] : null,
