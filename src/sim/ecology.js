@@ -136,7 +136,15 @@ function habitatAt(world, a, i, M, sea) {
   // shelters nothing)
   const inv = world.invasive && a.habitat !== 'sea' && a.habitat !== 'coast' ? world.invasive[i] : 0;
   if (inv >= 0.95) return 0;
-  return habitatBase(world, a, i, M, sea) * (1 - inv);
+  // (volcanic zones, sim/vzones.js: no animal lives in a scalding pool or on a sulfur vent, steaming
+  // ground is poor living, and so is ground buried in fresh ash)
+  let hot = 1;
+  if (a.habitat !== 'sea') {
+    if ((world.hotSpring && world.hotSpring[i] > 0) || (world.fumarole && world.fumarole[i] > 0)) return 0;
+    if (world.geoHeat && world.geoHeat[i] > 0.5) hot = Math.max(0, 1 - (world.geoHeat[i] - 0.5) * 2.5);
+    if (world.ashFall && world.ashFall[i] > 0.3) hot *= 1 - 0.7 * Math.min(1, world.ashFall[i]);
+  }
+  return habitatBase(world, a, i, M, sea) * (1 - inv) * hot;
 }
 
 function habitatBase(world, a, i, M, sea) {

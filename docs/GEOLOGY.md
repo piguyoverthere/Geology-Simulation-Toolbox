@@ -1964,6 +1964,26 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   every 8–180 "geyser seconds", shorter the hotter and fuller the groundwater; **sinter** laid down
   round the springs, building low terraces; **microbial mats** down the run-off, banded by its
   temperature (pale over 75 °C, yellow, orange, green, brown). Steam rises off them all on the map.
+- **Hydrothermal fields** (1.7.0-beta.3): springs and vents don't dot the whole hot area. They
+  gather where a smooth pattern of fields (about 5–6 cells across) passes 0.82–0.9 with the heat:
+  springs on the field's low ground (or on their own sinter mound, once built), vents on its hot,
+  high ground near the chamber or the summit. Geysers are 18% of the springs over 62 °C. In a test
+  the springs came to 28 cells in 4 groups (the main one 20) and the vents 24 cells in 5, where before
+  some 130 vent cells were scattered over the zone.
+- **Sinter terraces as steps**: each spring's run-off (downhill, and across level treads on away
+  from the spring, to 14 cells and 6 below it) and the cells beside it are built up toward the level
+  of the step above them, steps 0.55 high counted down from the spring, 0.0025 × heat a step. So over
+  time the slope below a spring becomes a staircase of level pools, each with a rim dropping to the
+  next. In a test, 600 zone steps turned the run-off into a tread 7 cells long, level to within 0.04.
+- **Only hardy trees near the vents**: on hot ground (heat over 0.3) every tree but the tolerant ones
+  fades out (pine 1, shore/lodgepole pine 0.9, juniper 0.55, birch 0.25 of their usual share), the
+  cover thins on very hot ground, and nothing grows in a pool or on a vent.
+- **Wildlife** won't live in a pool or on a vent; steaming ground and fresh ash are poor habitat.
+- **Landslides set off eruptions** (Landslides trigger eruptions): slides within 1.8 chamber widths
+  of the chamber unload it (by 0.4 + volume/60, up to 2; ×3 for a giant slide; fading 3% a step);
+  past 2.5, with the chamber over a third full, it erupts (the readout shows how close; the eruption
+  is marked "set off by landslides"). In a test one slide unloaded it 0.87; three more set off a
+  VEI 3 eruption.
 - **Eruption hazards**: **lahars** (snow melted and crater lakes emptied pour down as mudflows, as
   debris flows that bury plants, flood the ground and hurt towns), **ashfall** downwind (crops
   smothered by up to 85% for a season or so; plants thinned), weathering into **volcanic soil**

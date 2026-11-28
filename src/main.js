@@ -947,7 +947,7 @@ class App {
       if (this.frame % 30 === 25) diseaseStep(this.world); // (tree diseases you have introduced)
       if (this.frame % 30 === 5) steadySiteInputs(this.world); // (year-averaged wetness for the tree species)
       if (this.frame % 30 === 28) fireFollowerStep(this.world);
-      if (this.frame % 30 === 27) vzoneStep(this.world); // (volcanic zones: chambers, springs, vents, quakes, eruptions) // (fireweed and fire poppies on recent small burns)
+      if (this.frame % 30 === 27) { vzoneStep(this.world); if (this.world.vzNews) { this.setSaveStatus(this.world.vzNews); this.world.vzNews = null; } } // (volcanic zones: chambers, springs, vents, quakes, eruptions) // (fireweed and fire poppies on recent small burns)
       if (this.frame % 30 === 18) drownedGrassStep(this.world); // (grassland the sea covers becomes beach)
       if (this.frame % 30 === 22) fungiStep(this.world); // (fungal diversity, and honey-mushroom root rot)
       if (this.frame % 30 === 24) riverStep(this.world); // (rivers fed by their catchments)

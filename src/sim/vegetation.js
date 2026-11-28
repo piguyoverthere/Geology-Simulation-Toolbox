@@ -317,6 +317,10 @@ export function vegetationStep(world) {
     // (a peat bog: sour, waterlogged moss with dwarf shrubs and a few stunted trees, never forest;
     // drained, heath shrubland until the peat has rotted away)
     if (world.peat && world.peat[i] > 0.2 && (world.peat[i] > 0.8 || (world.drained && world.drained[i]))) target = Math.min(target, 0.6);
+    // (volcanic zones, sim/vzones.js: nothing grows in a scalding pool or on a sulfur vent, and the
+    // steaming ground around them carries only sparse, hardy cover: the pines that tolerate it)
+    if (world.hotSpring && (world.hotSpring[i] > 0 || (world.fumarole && world.fumarole[i] > 0))) target = Math.min(target, 0.03);
+    else if (world.geoHeat && world.geoHeat[i] > 0.6) target = Math.min(target, 0.85 - (world.geoHeat[i] - 0.6) * 1.6);
     // Regrowth is faster near water and on deep soil; dieback (drought, cold) is slowed by forest
     // age, since mature trees ride out bad years on their reserves
     // (and slower in the cold: a short growing season)

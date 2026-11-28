@@ -52,6 +52,7 @@ export const vzParams = {
   giants: true,        // now and then a gigantic eruption cools the climate and darkens the sky
   tourism: true,       // hot springs and geysers draw visitors to towns
   volcanicSoils: true, // old ash weathers into rich soil
+  slideTrigger: true,  // landslides off a volcano unload its chamber and can set off an eruption
 };
 
 export const NEXT_TYPES = { auto: 'Same as the zone' };
@@ -60,6 +61,63 @@ for (const [k, v] of Object.entries(ERUPTION_TYPES)) NEXT_TYPES[k] = v.label;
 export const SHOCK_KINDS = { steam: 'Steam quake', swarm: 'Quake swarm', phreatic: 'Steam explosion', giant: 'Giant eruption', zone: 'Zone eruption' };
 
 const rnd = Math.random;
+
+function hash2(x, z, s) {
+  let h = (x * 374761393 + z * 668265263 + s * 1274126177) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+/** Smooth value noise 0..1, patches about `scale` cells across. */
+function vnoise(x, z, scale, s) {
+  const fx = x / scale, fz = z / scale, x0 = Math.floor(fx), z0 = Math.floor(fz);
+  let tx = fx - x0, tz = fz - z0;
+  tx = tx * tx * (3 - 2 * tx); tz = tz * tz * (3 - 2 * tz);
+  const a = hash2(x0, z0, s), b = hash2(x0 + 1, z0, s), c = hash2(x0, z0 + 1, s), d = hash2(x0 + 1, z0 + 1, s);
+  return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+}
+
+/**
+ * Sinter terraces below a spring at cell i. Its water runs off downhill; each cell it crosses is
+ * built up toward the level of the step above it (steps STEP high, counted down from the spring),
+ * the cells beside the run-off too, so the slope turns into level treads with a drop at each rim.
+ */
+const STEP = 0.55;
+function terraces(world, i, heat, SI) {
+  const N = world.N, H = world.height, top = H[i];
+  const rate = 0.0025 * heat;
+  let j = i;
+  const sx = i % N, sz = (i / N) | 0, seen = new Set([i]);
+  for (let s = 0; s < 14; s++) {
+    // (downhill; across a level tread, on away from the spring to its rim)
+    const jx = j % N, jz = (j / N) | 0;
+    let dn = -1, best = Infinity;
+    for (const q of [j - 1, j + 1, j - N, j + N]) {
+      if (seen.has(q)) continue;
+      const qx = q % N, qz = (q / N) | 0;
+      if (H[q] > H[j] + 0.03 || Math.hypot(qx - sx, qz - sz) <= Math.hypot(jx - sx, jz - sz)) continue;
+      const score = H[q] - 0.01 * Math.hypot(qx - sx, qz - sz);
+      if (score < best) { best = score; dn = q; }
+    }
+    if (dn < 0) break;
+    seen.add(dn);
+    j = dn;
+    if (top - H[j] > 6) break; // (the water has cooled and dropped its load)
+    const x = j % N, z = (j / N) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (x + dx < 1 || z + dz < 1 || x + dx > N - 2 || z + dz > N - 2) continue;
+      const q = j + dz * N + dx;
+      const below = top - H[q];
+      if (below <= 0.02) continue;
+      // (the level of this step: the next one up from where the ground is)
+      const level = top - STEP * Math.max(1, Math.floor(below / STEP));
+      const add = Math.min(rate * (dx || dz ? 0.6 : 1), level - H[q]);
+      if (add <= 0) continue;
+      H[q] += add; if (world.prevHeight) world.prevHeight[q] = H[q];
+      SI[q] = Math.min(3, SI[q] + add * 2.5);
+    }
+  }
+  SI[i] = Math.min(3, SI[i] + rate);
+}
 const hash = (i, s = 1) => (((Math.imul(i + s * 7919, 2654435761) >>> 0) % 100000) / 100000);
 
 /** A new zone from its outline (grid points). */
@@ -190,13 +248,17 @@ export function vzoneStep(world) {
       GT[i] = Math.min(98, 12 + 80 * h + (vzParams.springsHeat ? 14 * fill * fill * h : 0));
       if (inside) { hot += h * g; hotN++; }
       if (H[i] < (world.meanSea ?? -1e9) || !inside) continue;
-      // Hot springs in the hollows where the groundwater is high; sulfur vents on the hot, drier ground
-      const low = H[i] <= Math.min(H[i - 1], H[i + 1], H[i - N], H[i + N]) + 0.15;
-      if (vzParams.hotSprings && h > 0.38 && g > 0.42 && (low || hash(i, 5) < 0.12) && hash(i, 11) < 0.6) {
+      // Springs and vents don't dot the whole hot area: they gather in a few hydrothermal fields
+      // (where the cracks let the hot water up), springs in the field's low ground, vents on its
+      // hottest, high ground
+      const fieldS = vnoise(x, z, 6, zone.id * 3 + 1), fieldV = vnoise(x, z, 5, zone.id * 3 + 2);
+      const low = H[i] <= (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25 + 0.12;
+      const dC = Math.hypot(x - ch.x, z - ch.z) / ch.R;
+      if (vzParams.hotSprings && h > 0.38 && g > 0.38 && (low || SI[i] > 0.01) && fieldS + 0.25 * h > 0.82) { // (a spring on its own sinter mound stays)
         HS[i] = GT[i];
         world.water[i] = Math.max(world.water[i], 0.08 + 0.12 * h); // (the spring's pool)
-        // (geysers: some of the hottest springs, with a cycle set by the water's heat and supply)
-        if (vzParams.geysers && GT[i] > 62 && hash(i, 13) < 0.5) {
+        // (geysers: a few of the hottest springs, with a cycle set by the water's heat and supply)
+        if (vzParams.geysers && GT[i] > 62 && hash(i, 13) < 0.18) {
           seenGeyser.add(i);
           const gy = geysers[i] || (geysers[i] = { t: 5 + 30 * hash(i, 17) });
           gy.period = Math.max(8, (20 + 160 * (1 - (GT[i] - 62) / 36)) * (1.35 - Math.min(1, g)));
@@ -207,14 +269,10 @@ export function vzoneStep(world) {
             world.water[i] += 0.25;
           }
         }
-        // (sinter: silica and lime laid down round the spring, terrace upon terrace)
-        if (vzParams.sinter) {
-          const add = 0.0012 * h;
-          SI[i] = Math.min(3, SI[i] + add);
-          H[i] += add * 0.4;
-          const dn = [i - 1, i + 1, i - N, i + N].reduce((m, j) => (H[j] < H[m] ? j : m), i);
-          if (dn !== i) { SI[dn] = Math.min(3, SI[dn] + add * 0.6); H[dn] += add * 0.25; }
-        }
+        // (sinter terraces: the run-off lays down silica and lime as it spills, building rims that
+        // pond the water behind them, so over time the slope below the spring becomes a staircase
+        // of level, flat pools, each stepping down to the next)
+        if (vzParams.sinter) terraces(world, i, h, SI);
         // (mats of heat-loving microbes, banded by the water's temperature as it runs off and cools)
         if (vzParams.thermophiles) {
           let j = i, t = GT[i];
@@ -226,7 +284,7 @@ export function vzoneStep(world) {
           }
         }
         if (rnd() < (GT[i] - 35) / 90) vents.push({ i, burst: 0, size: 0.5 });
-      } else if (vzParams.vents && h > 0.55 && (g < 0.6 || H[i] > (zone.topH - 4)) && hash(i, 19) < 0.4) {
+      } else if (vzParams.vents && h > 0.55 && !low && (dC < 0.7 || H[i] > zone.topH - 4) && fieldV + 0.3 * h > 0.9) {
         FU[i] = h;
         // Sulfur vents puff more often the hotter the groundwater, and harder before an eruption
         const surge = vzParams.gasSurges ? 1 + 4 * Math.pow(fill, 3) : 1;
@@ -267,10 +325,25 @@ export function vzoneStep(world) {
     if (vzParams.steamBlasts && rnd() < wetHeat * 0.012 * (0.5 + zone.freq * 0.25)) steamBlast(world, zone, k, vents);
     // --- Crater lakes: hollows in the zone fill (rain, and the springs feeding them) ---
     if (vzParams.craterLakes) craterLakes(world, zone, k);
+    // --- Landslides unloading the volcano: rock sliding off its flanks takes weight off the chamber,
+    // the pressure on the magma drops, its gas comes out of solution and, if it's well filled, it
+    // erupts (Mount St Helens, 1980). Too many slides over the chamber set it off ---
+    if (vzParams.slideTrigger) {
+      for (const sl of world.landslides || []) {
+        if (!(sl.time > (world.vzSlideT ?? -Infinity))) continue;
+        if (Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) zone.unload = (zone.unload || 0) + (sl.mega ? 3 : 1) * Math.min(2, 0.4 + (sl.volume || 20) / 60);
+      }
+      zone.unload = (zone.unload || 0) * 0.97;
+      if (zone.unload > 2.5 && zone.fill > 0.35 && zone.fill < 1) {
+        zone.fill = 1; zone.unload = 0; zone.slideTriggered = true;
+        world.vzNews = `${zone.name}: landslides off its flanks have unloaded the magma chamber, and it is erupting`;
+      }
+    }
     // --- Eruption ---
     if (zone.fill >= 1) erupt(world, zone, k, vents);
   });
   for (const key of Object.keys(geysers)) if (!seenGeyser.has(+key)) delete geysers[key];
+  for (const sl of world.landslides || []) if (sl.time > (world.vzSlideT ?? -Infinity)) world.vzSlideT = sl.time;
   world.steamVents = vents;
 }
 
@@ -338,7 +411,8 @@ function erupt(world, zone, k, vents) {
   startEruption(world, a, b2, { eruption: type, size });
   const vei = veiOf(size, giant);
   zone.history = (zone.history || []).slice(-19);
-  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant });
+  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined });
+  zone.slideTriggered = false;
   zone.last = zone.history[zone.history.length - 1];
   recordShock(world, giant ? 'giant' : 'zone', giant ? 7.2 : 3.5 + 1.2 * size, vx, vz);
   // Lahars: snow melted and crater lakes emptied pour down the valleys as mudflows

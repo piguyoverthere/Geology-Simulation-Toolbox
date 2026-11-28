@@ -101,7 +101,11 @@ function band(x, lo, hi, soft) {
 }
 
 /** How well each species suits cell i (writes into `out`); returns the total. */
+// How well each tree copes with hot, acid volcanic ground (1 = thrives near the vents)
+const GEO_TOL = { pine: 1, shorepine: 0.9, juniper: 0.55, birch: 0.25 };
+
 function suitability(world, i, out) {
+  const geo = world.geoHeat ? world.geoHeat[i] : 0;
   const T = (world.vegTemp || world.temperature)[i]; // the climate the forest has adapted to
   // (wetness averaged over about a year: the trees that grow here answer to the climate, not to one
   // wet spring)
@@ -156,6 +160,13 @@ function suitability(world, i, out) {
     // their competitors didn't, and the ash is their seedbed)
     // (without fire they grow slowly and lose out to faster neighbours)
     if (s.fireproof) f *= 0.4 + 2.6 * fireRecent * s.fireproof;
+    // (hot, steaming, acid ground in a volcanic zone, sim/vzones.js: only the hardiest grow near the
+    // vents: pines, above all lodgepole/shore pine as in Yellowstone's geyser basins, then juniper and
+    // a little pioneer birch; every other tree fades out as the ground gets hotter)
+    if (geo > 0.3) {
+      const tol = GEO_TOL[s.id] || 0;
+      f *= tol + (1 - tol) * (1 - smooth(0.3, 0.6, geo));
+    }
     // (seed dispersal, sim/dynamics.js: a species grows only where its seeds have reached)
     if (here !== null && k < 31 && !(here & (1 << k))) f *= 0.03;
     if (s.riparian) f *= smooth(0.3, 0.8, near);
