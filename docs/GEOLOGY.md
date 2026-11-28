@@ -1856,7 +1856,7 @@ every cell of it fully paved.
 
 ## Cliffs, sea stacks and wave-cut islands (`cliffStep`, `src/sim/coast.js`)
 
-*1.7.0b: no needles.* Earlier versions left one-cell rock needles along cliff coasts and in craters
+*1.7.1: no needles.* Earlier versions left one-cell rock needles along cliff coasts and in craters
 and calderas below the sea: the tough-rock pattern was only 1–2 cells across, lone pillars were held
 up, and rock slumping from the slope above landed on the held cliff cells, which could never shed it,
 so they grew. Now the knots of tough rock are several cells across; a cell with the sea on three
@@ -1986,7 +1986,7 @@ eruptions can empty the chamber so fast the whole volcano falls in (80% of VEI 7
 of VEI 5), a third of the way through the eruption. The mountain out to where its slopes level off
 drops into a wide, flat-floored caldera only 3 + 1.6 × size below its lowest rim, with sloping walls,
 relaxed afterwards so no spires are left, and kept above the sea unless the rim itself is that low.
-Nothing fills it by hand (since 1.7.0b): the rain and the streams running in fill it into a crater
+Nothing fills it by hand (since 1.7.1): the rain and the streams running in fill it into a crater
 lake over time. Only a trickle of lava comes up on the caldera floor after. A caldera-collapse quake
 of M 6.2 + 0.6 × size shows on the seismograph.
 
@@ -2033,7 +2033,7 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   every 8–180 "geyser seconds", shorter the hotter and fuller the groundwater; **sinter** laid down
   round the springs, building low terraces; **microbial mats** down the run-off, banded by its
   temperature (pale over 75 °C, yellow, orange, green, brown). Steam rises off them all on the map.
-- **Crater lakes form by themselves** (1.7.0b): no water is poured or topped up by code; the zone's
+- **Crater lakes form by themselves** (1.7.1): no water is poured or topped up by code; the zone's
   craters and calderas are shallow basins kept above the sea that the rain fills.
 - **Hydrothermal fields** (1.7.0-beta.3): springs and vents don't dot the whole hot area. They
   gather where a smooth pattern of fields (about 5–6 cells across) passes 0.82–0.9 with the heat:
