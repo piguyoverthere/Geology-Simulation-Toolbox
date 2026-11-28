@@ -133,5 +133,11 @@
     "date": "2026-11-28",
     "notes": "Test version: volcanic zones drawn like parks; fixes autosave failing with a volcanic zone",
     "prerelease": true
+  },
+  {
+    "version": "1.7.0-beta.3",
+    "date": "2026-11-28",
+    "notes": "Test version: hydrothermal fields, stepped sinter terraces, hardy pines by vents, wildlife avoid hot ground, big landslides trigger eruptions",
+    "prerelease": true
   }
 ]
