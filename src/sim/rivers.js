@@ -84,6 +84,7 @@ export function updateDrainage(world) {
     }
     if (best >= 0) { A[best] += A[i]; AR[best] += AR[i]; down[i] = best; }
   }
+  world.drainDown = down; world.drainOrder = order; // (for what the water carries downstream: sim/vzones.js)
   // The network: cells with enough draining through them; each fed what drains in from off it
   const th = 60 / Math.max(0.1, riverParams.density);
   const RI = world.riverInflow && world.riverInflow.length === n ? world.riverInflow : (world.riverInflow = new Float32Array(n));

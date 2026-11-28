@@ -29,6 +29,7 @@ import { waterParams } from './water.js';
 import { SPECIES, treeShares } from './species.js';
 import { cropFactor } from './pollinators.js';
 import { dynParams, cropHealth } from './dynamics.js';
+import { tourismFor } from './vzones.js';
 import { FOREST_TYPES } from './forests.js';
 import { BIOMES, classifyBiome } from '../render/biomes.js';
 
@@ -1734,6 +1735,7 @@ export function civStep(world) {
     // (gathering on the shore, and with boats the catch at sea)
     food += 150 * fields.sea[ci] * (world.oxygen ? world.oxygen[ci] ?? 1 : 1);
     if (t.boats) food += fishing(world, t);
+    food += tourismFor(world, t); // (visitors to the hot springs and geysers nearby: sim/vzones.js)
     // Hunting: a young settlement lives largely off the game around it (your land animals), which
     // it thins out; as it grows and takes to farming, hunting fades away
     const stage = Math.max(0, Math.min(1, (400 - t.pop) / 250));

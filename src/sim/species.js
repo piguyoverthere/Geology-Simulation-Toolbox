@@ -332,3 +332,18 @@ export function steadyCover(world, i) {
   const v = world.vegetation[i], a = world.vegAvg ? world.vegAvg[i] : v;
   return v > a ? v : a;
 }
+
+/**
+ * How tall the canopy stands at cell i now (m): the grown height of the species there, times how
+ * far the stand has grown (young stands are short), cut down where the wind is strong (exposed
+ * ridges and coasts: wind-shorn, stunted trees, down to krummholz). 0 where there's no forest.
+ */
+export function canopyHeightAt(world, i) {
+  const v = world.vegetation[i];
+  if (v <= 0.45 || !world.canopyHeight) return 0;
+  const grown = world.canopyHeight[i], age = world.forestAge ? world.forestAge[i] : 0.5;
+  const wind = world.wind ? world.wind[i] : 0.6;
+  const shorn = 1 - 0.55 * Math.max(0, Math.min(1, (wind - 0.75) / 0.7));
+  return grown * (0.3 + 0.7 * age) * shorn * Math.min(1, (v - 0.45) / 0.25);
+}
+

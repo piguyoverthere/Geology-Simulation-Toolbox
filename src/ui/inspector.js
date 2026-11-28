@@ -10,7 +10,7 @@ import { saturation, stableSlope } from '../sim/landslides.js';
 import { snowAt, cloudTempAt, seasonalAt } from '../sim/climate.js';
 import { SHORES, MARINE, waterTempAt, marineShown, marineThins, coastParams } from '../sim/coast.js';
 import { waterQuality, qualityLabel } from '../sim/waterQuality.js';
-import { compositionAt } from '../sim/species.js';
+import { compositionAt, canopyHeightAt } from '../sim/species.js';
 
 export class Inspector {
   /** @param {HTMLElement} root  @param {object} app */
@@ -119,12 +119,21 @@ export class Inspector {
         w.roadDisease && w.roadDisease[i] && DISEASE_BY_ID[w.roadDisease[i]] ? ['Carrying disease', `${bar(w.roadSpores[i], rgb(DISEASE_BY_ID[w.roadDisease[i]].color))} ${dim(`${DISEASE_BY_ID[w.roadDisease[i]].label} spores on wheels, boots and logs`)}`] : null,
         w.diseaseResist && w.diseaseResist[i] > 0.05 ? ['Disease resistance', `${bar(w.diseaseResist[i], '#8fbf6a')} ${dim(w.treeDisease && w.treeDisease[i] ? 'the surviving trees resist it: the outbreak is burning out' : 'survivors of an outbreak, fading over the years')}`] : null,
         inv > 0.02 ? ['Invasive pine', `${bar(inv, '#a8285f')} ${dim(luHere === 10 ? 'planted: the whole plantation' : inv > 0.8 ? 'taken over: no wildlife, natives gone' : 'spreading: crowding out the native trees')}`] : null,
-        v > 0.5 && w.canopyHeight && w.canopyHeight[i] > 0 ? ['Tree height', `${Math.round(w.canopyHeight[i] * (0.3 + 0.7 * w.forestAge[i]))} m ${dim(`now · ${Math.round(w.canopyHeight[i])} m grown${w.giants && w.giants[i] > 0.1 ? ` · giant trees ${Math.round(w.giants[i] * 100)}%` : ''}`)}`] : null,
+        v > 0.5 && w.canopyHeight && w.canopyHeight[i] > 0 ? ['Tree height', `${Math.round(canopyHeightAt(w, i))} m ${dim(`now${w.wind && w.wind[i] > 0.75 ? ' (wind-shorn)' : ''} · ${Math.round(w.canopyHeight[i])} m grown${w.giants && w.giants[i] > 0.1 ? ` · giant trees ${Math.round(w.giants[i] * 100)}%` : ''}`)}`] : null,
         w.beachSand && w.beachSand[i] > 0.05 && !wet ? ['Drowned land', `${bar(Math.min(1, w.beachSand[i]), '#d8c08a')} ${dim(`${['mudflat', 'sand beach', 'shingle beach', 'rock', 'basalt boulders'][w.beachType ? w.beachType[i] : 1] || 'beach'} the sea left: plants slowly taking it back`)}`] : null,
         w.barkBeetle && w.barkBeetle[i] > 0.05 ? ['Bark beetles', `${bar(Math.min(1, w.barkBeetle[i]), '#b05028')} ${dim(w.barkBeetle[i] > 0.4 ? 'outbreak: the conifers are dying' : 'in the conifers')}`] : null,
         w.cropPest && w.cropPest[i] > 0.05 ? ['Crop pests', `${bar(Math.min(1, w.cropPest[i]), '#8a6a30')} ${dim(`harvest down ${Math.round(60 * w.cropPest[i])}%`)}`] : null,
         w.soilSalt && w.soilSalt[i] > 0.05 && !wet ? ['Salt', `${bar(Math.min(1, w.soilSalt[i]), '#ddd8c8')} ${dim(w.soilSalt[i] > 0.6 ? 'salted up: crops failing' : 'salt building up from irrigation')}`] : null,
         w.ruins && w.ruins[i] > 0.05 ? ['Ruins', dim(w.landUse && w.landUse[i] === 3 ? 'an old, abandoned road' : 'the ruins of an abandoned town')] : null,
+        w.vzMask && w.vzMask[i] && w.vzones && w.vzones[w.vzMask[i] - 1] ? ['Volcanic zone', `${w.vzones[w.vzMask[i] - 1].name} ${dim(`chamber ${Math.round(Math.min(1, w.vzones[w.vzMask[i] - 1].fill || 0) * 100)}% full`)}`] : null,
+        w.gwTemp && w.gwTemp[i] > 25 ? ['Groundwater heat', `${Math.round(w.gwTemp[i])} °C ${dim(w.gwTemp[i] > 90 ? 'near boiling: flashing to steam in the cracks' : 'heated by magma below')}`] : null,
+        w.hotSpring && w.hotSpring[i] > 0 ? ['Hot spring', `${Math.round(w.hotSpring[i])} °C ${dim(`${w.geysers && w.geysers[i] ? `a geyser, every ~${Math.round(w.geysers[i].period || 0)} s` : 'a hot pool'}${w.hotSpring[i] > 80 && w.waterPH && w.waterPH[i] < 4 ? ' · archaea (Sulfolobus) in the acid water' : w.hotSpring[i] > 80 ? ' · archaea and heat-loving bacteria' : ''}`)}`] : null,
+        w.fumarole && w.fumarole[i] > 0 ? ['Sulfur vent', dim('a fumarole: steam and sulfur gas, yellow sulfur crust; puffs more often the hotter the groundwater')] : null,
+        w.thermoMat && w.thermoMat[i] > 0 ? ['Microbial mat', dim(`${w.thermoMat[i] > 75 ? 'pale archaea and bacteria' : w.thermoMat[i] > 65 ? 'yellow' : w.thermoMat[i] > 52 ? 'orange' : w.thermoMat[i] > 42 ? 'green (cyanobacteria)' : 'brown'} mat in ~${Math.round(w.thermoMat[i])} °C run-off`)] : null,
+        w.sinter && w.sinter[i] > 0.03 ? ['Sinter', dim(`terraces ${w.sinter[i].toFixed(2)} thick, laid down by the springs`)] : null,
+        w.ashFall && w.ashFall[i] > 0.03 ? ['Volcanic ash', `${bar(Math.min(1, w.ashFall[i]), '#8a8580')} ${dim('fresh ash: smothering crops and plants for now')}`] : null,
+        w.ashSoil && w.ashSoil[i] > 0.03 ? ['Volcanic soil', `${bar(Math.min(1, w.ashSoil[i]), '#6a5030')} ${dim('weathered ash: rich soil, crops +' + Math.round(25 * w.ashSoil[i]) + '%')}`] : null,
+        w.waterPH && (wet || w.water[i] > 0.05 || (w.hotSpring && w.hotSpring[i] > 0)) ? ['Water pH', `${w.waterPH[i].toFixed(1)} ${dim(`minerals ${Math.round((w.waterMineral ? w.waterMineral[i] : 0) * 100)}%`)}`] : null,
         w.peat && w.peat[i] > 0.05 ? ['Peat', `${bar(Math.min(1, w.peat[i] / 4), '#7a5a34')} ${dim(`${w.peat[i].toFixed(1)} deep · ${Math.round(6 * w.peat[i])} t carbon${w.drained && w.drained[i] ? ' · drained: drying and rotting away' : w.peat[i] > 0.8 ? ' · a bog: holds its own water' : ' · building up'}`)}`] : null,
         w.beachSalt && w.beachSalt[i] > 0.05 && w.beachSand && w.beachSand[i] > 0.05 && !wet ? ['Beach salt', `${bar(w.beachSalt[i], '#e8e4d8')} ${dim('sea salt left in the drowned ground: the rain washes it out before plants can take it back')}`] : null,
         w.drained && w.drained[i] ? ['Drained', dim('a wetland ditched and drained: drying out, its peat rotting and the ground sinking')] : null,

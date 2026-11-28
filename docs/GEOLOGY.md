@@ -1931,6 +1931,75 @@ Overlay *Peat bogs*; the inspector shows the depth and carbon.
 In a test on a flattened, wet, cool patch: seeded at 1.36 deep, 1.91 after 1,500 steps (the *Peat bog*
 biome, 15.7 t of carbon a cell); drained, it was down to 1.53 after 300 steps and showed as shrubland.
 
+## Volcanic zones (`src/sim/vzones.js`, the 🌋 tool)
+
+Outline an area with the Volcanic zone tool (click points, close it; shift-click removes one). The
+outline is hidden on the map, seen only in the *Volcanic zones* and *Underground* overlays. Each
+zone (world.vzones, saved) is set up under Volcanism & tectonics and runs every 30 frames, on top of
+any eruptions you start by hand. Every part below is a setting (vzParams), all on to begin with.
+
+- **The magma chamber**: under the zone's middle, R = √area × 0.38 (3–34) wide and 7 + 5 × strength
+  + R/4 below the zone's mean ground; shown in the Cross-section tool (glowing from the bottom up to
+  how full it is) and the Underground overlay. It fills at Eruptions per decade ÷ 10 × (1.25 − 0.6 ×
+  Stability) a year; full, it erupts.
+- **The next eruption** is rolled as it starts filling: size Average strength × (0.55–1.45) × (0.75 +
+  0.6 × Stability), 0.3–2.5 (the Erupt tool's sizes), a VEI of 1 + 2 × size. With Giant eruptions,
+  3.5% × (0.5 + Stability) × (0.6 + 0.4 × strength) of them are gigantic (VEI 7). Its type is the
+  zone's Eruption type unless Next eruption overrides it (once). The vent is the hottest spot near the
+  middle (a fissure for basalt). The panel shows the chamber's depth, width and fill, the swelling,
+  the SO₂, the expected VEI and roughly when.
+- **Warning signs**: the ground over the chamber swells by fill × (0.6 + 1.1 × size) (×1.8 for a
+  giant) and sinks back after; swarms of M 1.8–3.8 quakes over the chamber once it's over 72% full;
+  the vents' gas (SO₂ t/day) surges × (1 + 6 × fill³); the groundwater and springs heat up by up to
+  14 °C × fill².
+- **Heat and steam**: the ground's heat (world.geoHeat) is strongest over the chamber and more the
+  fuller it is; groundwater temperature (world.gwTemp) is 12 + 80 × heat °C. Where hot groundwater
+  seeps into thin cracks it flashes to steam: steam quakes (M 1–3) more often the hotter and wetter
+  the ground; now and then a steam explosion blows out a small crater (M 2.4–3.6, no lava).
+- **Hot springs** in the hollows where the heat is over 0.38 and the groundwater over 0.42, with
+  archaea in the hottest (over 80 °C) acid ones; **sulfur vents** on the hotter, drier ground,
+  puffing more often the hotter the groundwater; **geysers**: half the springs over 62 °C, erupting
+  every 8–180 "geyser seconds", shorter the hotter and fuller the groundwater; **sinter** laid down
+  round the springs, building low terraces; **microbial mats** down the run-off, banded by its
+  temperature (pale over 75 °C, yellow, orange, green, brown). Steam rises off them all on the map.
+- **Eruption hazards**: **lahars** (snow melted and crater lakes emptied pour down as mudflows, as
+  debris flows that bury plants, flood the ground and hurt towns), **ashfall** downwind (crops
+  smothered by up to 85% for a season or so; plants thinned), weathering into **volcanic soil**
+  (humus and farm soil built up, crops up to +25%), **calderas** after giant eruptions or ones of size
+  2.2+ (a flat floor 5–9 down inside a steep ring), **crater lakes** (the hollows in a zone fill).
+- **Giant eruptions**: the sulfur veil cools every temperature by 0.8–2.5 °C (climateParams.aerosol),
+  fading over 0.1–2 years, and the ash darkens the sky and dims the sun (shown with clouds on).
+- **Tourism**: towns within 26 cells of hot springs and geysers get food and trade from visitors.
+
+In a test on a 256 map: a zone of 1,370 cells over the highest hill got a chamber 28 wide and 23
+deep, 11–21 hot spring cells, about 130 vent cells, 40 cells of microbial mats and a geyser within a
+few hundred frames, with steam quakes on the seismograph. Its first eruption happened to be giant:
+VEI 7 (M 7.2), a caldera about 10 deep, the climate 1.1 °C cooler for about 1.4 years, the sky full of
+ash and ash over much of the map.
+
+## Water minerals & pH (`waterMinerals`, `src/sim/vzones.js`)
+
+world.waterMineral (0–1) and world.waterPH, every 30 frames: from the rock under the water
+(limestone and marble 0.4 and pH 8.1, granite, rhyolite and gneiss pH 6.4, otherwise 0.12 and 7.1),
+peat bogs (pH 4.4), hot springs (0.9; sulfuric pH 2.4 in half the very hot ones, otherwise alkaline
+8.6), sulfur vents (pH 2.6), sinter (alkaline) and the sea (0.55, pH 8.1); then carried down the
+drainage (sim/rivers.js), mixing 70% into the cell below and fading 7% a cell. Overlay *Water
+minerals & pH*; the inspector shows the water's pH.
+
+## Climate timeline (Climate)
+
+Month by month, how overcast the sky is (climateParams.monthCloud, 0–1) and how much rain falls
+(monthRain, × the year's average, 0–2), smoothly between mid-months. Until you drag a bar they're
+null and follow the automatic pattern (grey skies from autumn into spring; the wet and dry seasons
+from Dry summers). The rain timeline also sets the fire season: fuels are driest a few weeks into the
+dry months. The overcast dims the sun and greys the sky.
+
+## Canopy height (`canopyHeightAt`, `src/sim/species.js`)
+
+How tall the canopy stands: the grown height of the species there (world.canopyHeight) × (0.3 + 0.7
+× the stand's age) × the wind (down to 45% on the windiest, most exposed ground: wind-shorn trees),
+fading in where the cover thins. Overlay *Canopy height*; the inspector shows it.
+
 ## Seismograph (`src/sim/seismo.js`, `src/ui/seismograph.js`)
 
 A window at the bottom right of the map. Every shock is logged with a magnitude (world.quakeLog,
@@ -1959,6 +2028,11 @@ cells, 4 dock cells and 70 town cells in 10 town steps, against 52 town cells wi
 and every dock cell had deep water beside it.
 
 ## Keeping your simulations
+
+*Deleted simulations stay deleted:* their ids are remembered (deletedSims). A save of one that lands
+after the delete (the last autosave of a simulation you'd just left) is cleared, never recovered
+into the list, and autosave won't write to a deleted simulation.
+
 
 The app asks the browser to keep its storage persistent (navigator.storage.persist), so that a
 browser short of disk space doesn't clear the site's data. If the browser declines, the home screen

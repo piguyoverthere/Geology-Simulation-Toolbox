@@ -230,6 +230,11 @@ export const TOOLS = {
     help: 'Click to open a volcanic vent, or drag to open a fissure. Choose the eruption type and size in the side panel under Volcanism & tectonics.',
     place({ world }, a, b) { startEruption(world, a, b, volcanoSettings); },
   },
+  vzone: {
+    label: 'Volcanic zone', group: 'Tectonics', icon: '🌋', editsTerrain: false, drawZone: true,
+    help: 'Outline a volcanic zone: click points around it and close it (click the first point, double-click or Enter; Backspace takes a point back, Escape cancels). It lives on its own over a magma chamber: hot springs, sulfur vents and geysers, steam quakes, swelling and quake swarms before eruptions, eruptions of its own, lahars, ash, calderas and crater lakes. The outline is hidden on the map: see it with the Volcanic zones and Underground overlays, and set each zone up under Volcanism & tectonics. Shift-click inside a zone removes it.',
+    apply() {},
+  },
   intrude: {
     label: 'Intrude', group: 'Tectonics', icon: '◍', editsTerrain: true, line: true,
     help: 'Inject magma underground. Pluton: click (brush size = size); it domes the ground and leaves granite beneath. Dike: drag to draw a basalt wall. Erode to expose them.',

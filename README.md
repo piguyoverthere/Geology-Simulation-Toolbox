@@ -75,6 +75,24 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   sandy shores stay beaches, so coasts vary along their length. Knots of tougher rock are left
   standing in the sea as **stacks and small islands** (trees still on top), and narrow necks are cut
   through, so headlands break off into islands (Sea: **Cliff cutting**, **Sea stacks & islands**).
+- **Volcanic zones** (🌋 tool): outline a volcanic area (hidden on the map; seen in the *Volcanic
+  zones* and *Underground* overlays). Each sits over a magma chamber (shown in the Cross-section tool
+  and the Underground overlay) that fills and erupts on its own: **Eruptions per decade**, **Average
+  strength**, **Stability**, **Eruption type** and a **Next eruption** override, with live readouts
+  (how full, swelling, SO₂, expected VEI and when). Groundwater heated by it flashes to steam in the
+  cracks (steam quakes on the seismograph) and now and then blows out a small crater; hot springs
+  with archaea, banded microbial mats, sulfur vents and geysers puff steam more often the hotter the
+  groundwater; springs build sinter terraces. Before an eruption the ground swells (by as much as the
+  eruption will be big), quake swarms grow, gas surges and springs heat up. Eruptions bring lahars,
+  ashfall (crops smothered, then rich volcanic soil), calderas and crater lakes; now and then a
+  giant one veils the sky with sulfur (the climate cools for 0.1–2 years) and darkens it with ash.
+  Towns near springs and geysers get tourists. Every part is a setting (Volcanism & tectonics).
+- **Water minerals & pH** overlay: dissolved minerals and pH of the water, from the rock, peat, hot
+  springs, vents and sinter, carried downstream.
+- **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls
+  (the wet and dry seasons, which also set the fire season). Drag the bars; until you do they follow
+  the automatic pattern.
+- **Canopy height** overlay: how tall the forest stands, from its species, age and the wind.
 - **Peat bogs**: on cool, flat (or, in very wet climates, gently sloping) waterlogged ground, bog
   moss piles up as peat over the ages. A bog holds its own water, so once formed it lasts and spreads;
   it stores several times a forest's carbon. Drained by towns, farmed or burnt, it rots away, giving

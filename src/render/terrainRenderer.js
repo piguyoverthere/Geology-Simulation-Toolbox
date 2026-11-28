@@ -6,7 +6,7 @@ import { forestColor } from '../sim/forests.js';
 import { SHORES, SHORE, MARINE, MARINE_ID, seaTemp, waterTempAt, marineShown, marineColor, coastParams } from '../sim/coast.js';
 import { waterQuality } from '../sim/waterQuality.js';
 import { dominantAnimal } from '../sim/ecology.js';
-import { SPECIES, OPEN, steadyCover } from '../sim/species.js';
+import { SPECIES, OPEN, steadyCover, canopyHeightAt } from '../sim/species.js';
 import { DISEASE_BY_ID } from '../sim/disease.js';
 import { carbonAt } from '../sim/forestCarbon.js';
 import { fireColor } from '../sim/fireHistory.js';
@@ -66,6 +66,10 @@ export const OVERLAYS = {
   ruins: 'Ruins',
   wetlands: 'Drained wetlands',
   bogs: 'Peat bogs',
+  canopy: 'Canopy height',
+  volcanic: 'Volcanic zones',
+  underground: 'Underground: groundwater & magma',
+  minerals: 'Water minerals & pH',
   heat: 'Urban heat',
   beaches: 'Starved beaches & levees',
   seeds: 'Seed dispersal',
@@ -442,6 +446,50 @@ export class TerrainRenderer {
             col = t > 0.02 ? mix(o.lo, o.hi, Math.min(1, t), S3) : (o.base ? o.base(w, i) : OV_LAND).slice();
           }
           shade(col, 0.72 + 0.28 * ny, col);
+        } else if (mode === 'volcanic') {
+          // Volcanic zones: the zone pale red (its edge dark red), hotter ground warmer; hot springs
+          // turquoise, geysers white, sulfur vents yellow, sinter cream, microbial mats by temperature
+          const sea = w.meanSea > -999 ? w.meanSea : -1e9, M = w.vzMask, k = M ? M[i] : 0;
+          col = h < sea ? OV_SEA.slice() : OV_LAND.slice();
+          const heat = w.geoHeat ? w.geoHeat[i] : 0;
+          if (heat > 0.02) mix(col, VZ_HOT, Math.min(0.7, heat * 0.8), col);
+          if (k) {
+            mix(col, VZ_ZONE, 0.25, col);
+            const edge = (x > 0 && M[i - 1] !== k) || (x < N - 1 && M[i + 1] !== k) || (z > 0 && M[i - N] !== k) || (z < N - 1 && M[i + N] !== k);
+            if (edge) col = VZ_EDGE.slice();
+          }
+          if (w.thermoMat && w.thermoMat[i] > 0) col = matColor(w.thermoMat[i]).slice();
+          if (w.sinter && w.sinter[i] > 0.05) mix(col, SINTER, Math.min(0.9, 0.4 + w.sinter[i]), col);
+          if (w.fumarole && w.fumarole[i] > 0) col = SULFUR.slice();
+          if (w.hotSpring && w.hotSpring[i] > 0) col = (w.geysers && w.geysers[i] ? GEYSER : SPRING).slice();
+          shade(col, 0.72 + 0.28 * ny, col);
+        } else if (mode === 'underground') {
+          // Underground: groundwater from dry (sand) to full (deep blue), hot groundwater purple-red;
+          // the magma chambers glowing orange (brighter the fuller), each zone's edge dark red
+          const g = w.groundwater ? w.groundwater[i] : 0.5, t = w.gwTemp ? w.gwTemp[i] : 0;
+          col = mix(UG_DRY, UG_WET, Math.min(1, g), S3);
+          if (t > 25) mix(col, UG_HOT, Math.min(0.8, (t - 25) / 70), col);
+          for (const zn of w.vzones || []) {
+            const c = zn.ch;
+            if (!c) continue;
+            const d = Math.hypot(x - c.x, z - c.z) / c.R;
+            if (d < 1) mix(col, UG_MAGMA, (0.45 + 0.5 * Math.min(1, zn.fill || 0)) * (1 - d * d * 0.6), col);
+            else if (d < 1.08) col = UG_RIM.slice();
+          }
+          const M = w.vzMask, k = M ? M[i] : 0;
+          if (k && ((x > 0 && M[i - 1] !== k) || (x < N - 1 && M[i + 1] !== k) || (z > 0 && M[i - N] !== k) || (z < N - 1 && M[i + N] !== k))) col = VZ_EDGE.slice();
+          shade(col, 0.8 + 0.2 * ny, col);
+        } else if (mode === 'minerals') {
+          // Water minerals & pH: water coloured by its pH (acid orange-red, neutral green-grey,
+          // alkaline blue-violet), deeper the more mineral-laden; dry land grey, sinter cream
+          const wet = DD[i] > 0.02 || h < (w.meanSea > -999 ? w.meanSea : -1e9);
+          if (!wet) { col = OV_LAND.slice(); if (w.sinter && w.sinter[i] > 0.05) mix(col, SINTER, 0.8, col); }
+          else {
+            const ph = w.waterPH ? w.waterPH[i] : 7, m = w.waterMineral ? w.waterMineral[i] : 0.1;
+            col = ph < 7 ? mix(PH_NEUTRAL, PH_ACID, Math.min(1, (7 - ph) / 4.5), S3) : mix(PH_NEUTRAL, PH_ALK, Math.min(1, (ph - 7) / 2), S3);
+            shade(col, 1.25 - 0.55 * Math.min(1, m), col);
+          }
+          shade(col, 0.75 + 0.25 * ny, col);
         } else if (mode === 'permafrost') {
           // Permafrost: frozen ground blue (deeper the more ice), near to thawing pale cyan, thawing
           // now red, thawed brown; ground that was never frozen grey
@@ -546,6 +594,13 @@ export class TerrainRenderer {
           if (w.barkBeetle && w.barkBeetle[i] > 0.1) mix(col, BARK_BEETLE, Math.min(0.6, w.barkBeetle[i] * 0.7), col);
           if (w.ruins && w.ruins[i] > 0.05) mix(col, (x % 3 === 0 || z % 3 === 0) ? RUIN_A : RUIN_B, Math.min(0.75, w.ruins[i]) * (1 - 0.6 * smooth(0.5, 0.9, w.vegetation[i])), col);
           if (w.soilSalt && w.soilSalt[i] > 0.15) mix(col, SALT_CRUST, Math.min(0.8, (w.soilSalt[i] - 0.15) * 1.4), col);
+          // (volcanic zones, sim/vzones.js) fresh ash grey; sinter terraces cream; microbial mats in
+          // their bands; yellow sulfur crust round the vents; turquoise hot pools
+          if (w.ashFall && w.ashFall[i] > 0.05) mix(col, ASH_GROUND, Math.min(0.85, w.ashFall[i]), col);
+          if (w.sinter && w.sinter[i] > 0.04) mix(col, SINTER, Math.min(0.85, 0.3 + w.sinter[i] * 0.8), col);
+          if (w.thermoMat && w.thermoMat[i] > 0) mix(col, matColor(w.thermoMat[i]), 0.8, col);
+          if (w.fumarole && w.fumarole[i] > 0) mix(col, SULFUR, 0.7, col);
+          if (w.hotSpring && w.hotSpring[i] > 0) mix(col, SPRING, 0.75, col);
           // Civilization: fields in a patchwork of crops, towns, roads
           if (w.landUse && w.landUse[i]) {
             const lu = w.landUse[i];
@@ -961,6 +1016,14 @@ const WATER_SEA = [0.16, 0.42, 0.62], WATER_SHALLOW = [0.40, 0.68, 0.82], WATER_
 const BED_TMP = [0, 0, 0];
 const SPOT_WHITE = [0.97, 0.97, 0.96];
 const OV_LAND = [0.80, 0.80, 0.78], OV_SEA = [0.30, 0.38, 0.48];
+// Volcanic zones (sim/vzones.js)
+const VZ_HOT = [0.95, 0.55, 0.35], VZ_ZONE = [0.90, 0.40, 0.30], VZ_EDGE = [0.55, 0.08, 0.06], SPRING = [0.20, 0.78, 0.80], GEYSER = [0.97, 0.98, 1.0], SULFUR = [0.93, 0.86, 0.22], SINTER = [0.93, 0.90, 0.80];
+const UG_DRY = [0.86, 0.80, 0.62], UG_WET = [0.12, 0.30, 0.68], UG_HOT = [0.70, 0.20, 0.50], UG_MAGMA = [1.0, 0.45, 0.08], UG_RIM = [0.45, 0.10, 0.05];
+const PH_ACID = [0.92, 0.42, 0.12], PH_NEUTRAL = [0.45, 0.62, 0.55], PH_ALK = [0.32, 0.38, 0.88];
+const MAT_WHITE = [0.95, 0.94, 0.88], MAT_YELLOW = [0.95, 0.82, 0.25], MAT_ORANGE = [0.90, 0.48, 0.15], MAT_GREEN = [0.38, 0.52, 0.22], MAT_BROWN = [0.45, 0.32, 0.18];
+/** Microbial mat colour by water temperature (°C): white over 75, yellow, orange, then green and brown as it cools. */
+function matColor(t) { return t > 75 ? MAT_WHITE : t > 65 ? MAT_YELLOW : t > 52 ? MAT_ORANGE : t > 42 ? MAT_GREEN : MAT_BROWN; }
+const ASH_GROUND = [0.52, 0.50, 0.48];
 /** The world-dynamics overlays: value(world, i) 0…1 shown from `lo` to `hi` over grey land. */
 const OV_SIMPLE = {
   beetles: { lo: [0.86, 0.62, 0.30], hi: [0.62, 0.18, 0.10], value: (w, i) => (w.barkBeetle ? w.barkBeetle[i] : 0), base: (w, i) => (w.conifer && w.vegetation[i] > 0.6 && w.conifer[i] > 0.5 ? [0.40, 0.58, 0.42] : OV_LAND) },
@@ -969,6 +1032,7 @@ const OV_SIMPLE = {
   ruins: { lo: [0.62, 0.58, 0.52], hi: [0.30, 0.28, 0.26], value: (w, i) => (w.ruins ? w.ruins[i] : 0) },
   wetlands: { lo: [0.82, 0.62, 0.34], hi: [0.52, 0.30, 0.14], value: (w, i) => (w.drained && w.drained[i] ? 0.5 + 0.5 * (w.humus ? Math.min(1, w.humus[i]) : 0.5) : 0), base: (w, i) => (w.nearWater && w.soil && w.nearWater[i] > 0.5 && w.soil[i] > 0.7 && w.vegetation[i] > 0.35 ? [0.26, 0.52, 0.48] : OV_LAND) },
   bogs: { lo: [0.78, 0.66, 0.40], hi: [0.30, 0.20, 0.10], value: (w, i) => (w.peat && w.peat[i] > 0.05 && !(w.drained && w.drained[i]) ? Math.min(1, 0.15 + w.peat[i] / 4) : 0), base: (w, i) => (w.peat && w.peat[i] > 0.05 && w.drained && w.drained[i] ? [0.86, 0.46, 0.30] : OV_LAND) },
+  canopy: { lo: [0.86, 0.92, 0.62], hi: [0.05, 0.25, 0.12], value: (w, i) => canopyHeightAt(w, i) / 70 },
   heat: { lo: [0.98, 0.86, 0.50], hi: [0.86, 0.16, 0.10], value: (w, i) => (w.heatIsland ? w.heatIsland[i] / 2.5 : 0) },
   beaches: { lo: [0.96, 0.66, 0.40], hi: [0.80, 0.20, 0.14], value: (w, i) => (w.starved ? w.starved[i] : 0), base: (w, i) => (w.levee && w.levee[i] > 0 ? [0.20, 0.30, 0.80] : w.shore && w.shore[i] === 1 ? [0.94, 0.86, 0.62] : OV_LAND) },
   seeds: { lo: [0.86, 0.90, 0.70], hi: [0.10, 0.40, 0.20], value: (w, i) => { const S = w.speciesHere; if (!S || w.vegetation[i] < 0.2) return 0; let b = S[i], c = 0; while (b) { b &= b - 1; c++; } return c / 8; } },

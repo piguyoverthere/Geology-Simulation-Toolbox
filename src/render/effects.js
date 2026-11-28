@@ -48,6 +48,7 @@ export class Effects {
     this.frame = 0;
     this.shake = new THREE.Vector3();
     this.smoke = this.makeSmoke();
+    this.steam = this.makeSteam();
     this.flowCloud = this.makeFlowCloud(0x8f857a);
     this.dustCloud = this.makeFlowCloud(0x9a7f60); // landslide debris dust
     this.clouds = this.makeClouds();
@@ -457,9 +458,53 @@ export class Effects {
     this.smogLevel = Math.min(1, live / 900);
   }
 
+  /** Steam from volcanic zones (sim/vzones.js): wisps off vents and springs, columns from geysers and steam blasts. */
+  makeSteam() {
+    const M = 2500, geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(M * 3).fill(-9999), 3));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: softDot(), alphaTest: 0.01, color: 0xf4f6f8, size: 3.2, sizeAttenuation: true, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.scene.add(points);
+    return { points, M, life: new Float32Array(M), vel: new Float32Array(M * 3), next: 0, seen: null };
+  }
+
+  updateSteam(dt) {
+    const s = this.steam, w = this.world, V = w.steamVents;
+    s.points.visible = this.renderer.colorMode !== 'landuse';
+    const pos = s.points.geometry.attributes.position, N = w.N;
+    const a = (windAngleNow(this.climateParams) * Math.PI) / 180, wx = Math.cos(a) * windNow.factor, wz = Math.sin(a) * windNow.factor;
+    const emit = (i, up, spread, life) => {
+      const x = i % N + (Math.random() - 0.5) * spread, z = ((i / N) | 0) + (Math.random() - 0.5) * spread;
+      const p = this.renderer.toWorld(x, z, w.height[i] + (w.water[i] || 0) + 0.3);
+      const k = s.next; s.next = (s.next + 1) % s.M;
+      pos.setXYZ(k, p.x, p.y, p.z);
+      s.vel[k * 3] = (Math.random() - 0.5) * 0.6; s.vel[k * 3 + 1] = up * (0.7 + 0.6 * Math.random()); s.vel[k * 3 + 2] = (Math.random() - 0.5) * 0.6;
+      s.life[k] = life * (0.7 + 0.6 * Math.random());
+    };
+    if (V && V.length) {
+      // (bursts once, when a new list arrives: geysers and blasts)
+      if (V !== s.seen) {
+        s.seen = V;
+        for (const v of V) if (v.burst) { const n = v.burst === 3 ? 120 : v.burst === 2 ? 90 : 60; for (let q = 0; q < n; q++) emit(v.i, v.burst === 1 ? 9 : 6, v.burst === 2 ? 4 : 1.2, v.burst === 1 ? 2.2 : 3.2); }
+      }
+      // (wisps off the vents and springs, all the time)
+      const puffs = dt * 60;
+      for (let q = 0; q < puffs; q++) { const v = V[(Math.random() * V.length) | 0]; if (!v.burst) emit(v.i, 1.6 * (v.size || 0.6), 0.8, 2.5); }
+    }
+    for (let k = 0; k < s.M; k++) {
+      if (s.life[k] <= 0) continue;
+      s.life[k] -= dt;
+      if (s.life[k] <= 0) { pos.setY(k, -9999); continue; }
+      s.vel[k * 3] += wx * 1.2 * dt; s.vel[k * 3 + 2] += wz * 1.2 * dt; s.vel[k * 3 + 1] *= 1 - 0.6 * dt;
+      pos.setXYZ(k, pos.getX(k) + s.vel[k * 3] * dt, pos.getY(k) + s.vel[k * 3 + 1] * dt, pos.getZ(k) + s.vel[k * 3 + 2] * dt);
+    }
+    pos.needsUpdate = true;
+  }
+
   update(dt) {
     this.frame++;
     this.updatePlumes(dt);
+    this.updateSteam(dt);
     this.updateSmoke(dt);
     this.updateFlowCloud(this.flowCloud, this.world.flows, dt);
     this.updateFlowCloud(this.dustCloud, this.world.debris, dt);

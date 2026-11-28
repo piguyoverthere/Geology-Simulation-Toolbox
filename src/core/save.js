@@ -14,12 +14,12 @@ import { APP_VERSION } from '../version.js';
 
 const MAGIC = 'GEOLEVEL1';
 // Transient or derived state that isn't worth saving (rebuilt on the fly)
-const SKIP_ARRAYS = new Set(['flux', 'strataWarp0', 'pathU', 'pathV', 'popDensity', 'fishK', 'burnSize', 'seaCliff', 'shelter']);
+const SKIP_ARRAYS = new Set(['flux', 'strataWarp0', 'pathU', 'pathV', 'popDensity', 'fishK', 'burnSize', 'seaCliff', 'shelter', 'vzMask', 'geoHeat', 'gwTemp', 'hotSpring', 'fumarole', 'thermoMat', 'waterMineral', 'waterPH', 'drainDown', 'drainOrder']);
 // Plain-data lists and objects on the world that are saved as JSON
-const WORLD_JSON = ['sources', 'pollSources', 'currentPaths', 'animals', 'popHistory', 'statHistory', 'probes', 'towns', 'cones', 'geoRange', 'storms', 'holdovers', 'faults', 'landslides', 'portalsOut', 'settlersOut', 'footpaths', 'fireLog', 'fireCount', 'parkSites', 'biomeHistory', 'treeHistory', 'snowHistory', 'quakeLog'];
+const WORLD_JSON = ['sources', 'pollSources', 'currentPaths', 'animals', 'popHistory', 'statHistory', 'probes', 'towns', 'cones', 'geoRange', 'storms', 'holdovers', 'faults', 'landslides', 'portalsOut', 'settlersOut', 'footpaths', 'fireLog', 'fireCount', 'parkSites', 'biomeHistory', 'treeHistory', 'snowHistory', 'quakeLog', 'vzones'];
 // Settings objects on the app (all plain values)
 const PARAMS = ['waterParams', 'thermalParams', 'vegetationParams', 'climateParams', 'seasonParams', 'weatherParams',
-  'volcanoSettings', 'faultSettings', 'fireParams', 'landslideParams', 'coastParams', 'qualityParams', 'oceanParams', 'windParams', 'ecoParams', 'civParams', 'groundwaterParams', 'dynParams', 'riverParams', 'glacierParams', 'sim', 'gen', 'brush', 'drawSettings'];
+  'volcanoSettings', 'faultSettings', 'fireParams', 'landslideParams', 'coastParams', 'qualityParams', 'oceanParams', 'windParams', 'ecoParams', 'civParams', 'groundwaterParams', 'dynParams', 'riverParams', 'vzParams', 'glacierParams', 'sim', 'gen', 'brush', 'drawSettings'];
 
 // Settings as this version of the code starts them. Levels store only the settings you changed from
 // these, so improvements to the simulation's tuning in later versions still reach saved levels.

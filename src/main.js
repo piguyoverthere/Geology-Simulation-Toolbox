@@ -9,7 +9,7 @@ import { runDroplets } from './sim/droplet.js';
 import { thermalStep, thermalParams } from './sim/thermal.js';
 import { waterStep, waterParams } from './sim/water.js';
 import { initVegetation, vegetationStep, compositionStep, vegetationParams } from './sim/vegetation.js';
-import { climateParams, seasonParams, advanceSeason, seasonName, updateTemperature, updatePrecip, updateSnow, drySeason } from './sim/climate.js';
+import { climateParams, seasonParams, advanceSeason, seasonName, updateTemperature, updatePrecip, updateSnow, drySeason, seasonalCloud } from './sim/climate.js';
 import { phenologyStep } from './sim/phenology.js';
 import { updateForestComposition, steadySiteInputs } from './sim/species.js';
 import { weatherStep, weatherParams } from './sim/weather.js';
@@ -19,6 +19,8 @@ import { qualityParams } from './sim/waterQuality.js';
 import { oceanParams } from './sim/ocean.js';
 import { windParams, updateWind, windErosion } from './sim/wind.js';
 import { CurrentPaths } from './render/currentPaths.js';
+import { VZoneEditor } from './render/vzoneEditor.js';
+import { vzoneStep, vzParams } from './sim/vzones.js';
 import { ecoParams, ecologyStep } from './sim/ecology.js';
 import { fireFollowerStep } from './sim/fireFollowers.js';
 import { fungiStep } from './sim/fungi.js';
@@ -89,6 +91,7 @@ class App {
     this.ecoParams = ecoParams;
     this.dynParams = dynParams;
     this.riverParams = riverParams;
+    this.vzParams = vzParams;
     this.civParams = civParams;
     this.groundwaterParams = groundwaterParams;
 
@@ -118,6 +121,11 @@ class App {
     this.drawSettings = drawSettings;
     this.drawings = new Drawings(this.scene, this.world, this.renderer, document.getElementById('labels'));
     this.currentPaths = new CurrentPaths(this.scene, this.world, this.renderer);
+    this.vzEditor = new VZoneEditor(this.scene, this.world, this.renderer, (zone) => {
+      // (a new zone: show it, in its overlay, and list it in the panel)
+      if (zone) { this.renderer.colorMode = 'volcanic'; this.menubar?.refresh(); }
+      this.world.dirty = true; this.toolbox.renderZones?.();
+    });
     this.wildlife = new WildlifeMarkers(this.scene, this.world, this.renderer);
     this.townLabels = new TownLabels(document.getElementById('labels'), this);
     this.pathLabels = new PathLabels(document.getElementById('labels'), this);
@@ -282,7 +290,7 @@ class App {
     this.raycaster = new THREE.Raycaster();
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('dblclick', () => { if (TOOLS[this.tool].draw) this.drawings.finish(); if (TOOLS[this.tool].drawCurrent) this.currentPaths.finish(); });
+    canvas.addEventListener('dblclick', () => { if (TOOLS[this.tool].drawZone) this.vzEditor.finish(); if (TOOLS[this.tool].draw) this.drawings.finish(); if (TOOLS[this.tool].drawCurrent) this.currentPaths.finish(); });
     const track = (e) => {
       const rect = canvas.getBoundingClientRect();
       this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -301,6 +309,7 @@ class App {
       if (!hit) return;
       const t = TOOLS[this.tool];
       if (t.draw) { this.drawings.click(hit); return; }
+      if (t.drawZone) { this.vzEditor.click(hit, e.shiftKey); return; }
       if (t.drawCurrent) { this.currentPaths.click(hit, e.shiftKey, 0.4 + 1.6 * this.brush.strength, Math.max(3, Math.min(20, this.brush.radius))); return; }
       if (t.line) {
         // Drag tools: remember the start; placed on release
@@ -343,6 +352,11 @@ class App {
         if (e.key === 'Enter') { this.drawings.finish(); return; }
         if (e.key === 'Escape') { this.drawings.cancel(); return; }
         if (e.key === 'Backspace') { e.preventDefault(); this.drawings.undoPoint(); return; }
+      }
+      if (TOOLS[this.tool].drawZone && this.vzEditor.draft) {
+        if (e.key === 'Enter') { this.vzEditor.finish(); return; }
+        if (e.key === 'Escape') { this.vzEditor.cancel(); return; }
+        if (e.key === 'Backspace') { e.preventDefault(); this.vzEditor.undoPoint(); return; }
       }
       if (TOOLS[this.tool].drawCurrent && this.currentPaths.draft) {
         if (e.key === 'Enter') { this.currentPaths.finish(); return; }
@@ -685,7 +699,7 @@ class App {
    */
   updateSky() {
     const ph = seasonParams.phase;
-    const season = seasonParams.enabled ? smoothstep(0.49, 0.57, ph) * (1 - smoothstep(0.96, 0.995, ph)) : 0;
+    const season = seasonalCloud(); // (the Climate timeline's overcast for this time of year)
     const storms = this.world.storms ? Math.min(1, this.world.storms.length / 6) : 0;
     const o = Math.min(1, season * 0.85 + storms * 0.35 * (this.renderer.cloudsOn ? 1 : 0.5));
     this.overcast = o;
@@ -695,7 +709,10 @@ class App {
     const smog = this.effects.smogLevel || 0;
     this.sun.intensity *= 1 - 0.55 * smog;
     this.sun.color.copy(SUN_CLEAR).lerp(SUN_SMOKY, smog);
-    const sky = SKY_CLEAR.clone().lerp(SKY_GREY, o).lerp(SKY_SMOKE, Math.min(1, smog * 1.1));
+    let sky = SKY_CLEAR.clone().lerp(SKY_GREY, o).lerp(SKY_SMOKE, Math.min(1, smog * 1.1));
+    // A giant eruption's ash darkens the sky and dims the sun for months (shown with clouds on)
+    const ash = this.renderer.cloudsOn ? (this.world.ashSky || 0) : 0;
+    if (ash > 0.01) { sky = sky.lerp(SKY_ASH, Math.min(0.85, ash)); this.sun.intensity *= 1 - 0.6 * ash; this.hemi.intensity = 1.1 * (1 - 0.35 * ash); this.sun.color.lerp(SUN_SMOKY, ash * 0.6); }
     this.scene.background.copy(sky);
     this.scene.fog.color.copy(sky);
     this.effects.overcast = season;
@@ -913,7 +930,8 @@ class App {
       } // (towns, farms, roads and their pollution)
       if (this.frame % 30 === 25) diseaseStep(this.world); // (tree diseases you have introduced)
       if (this.frame % 30 === 5) steadySiteInputs(this.world); // (year-averaged wetness for the tree species)
-      if (this.frame % 30 === 28) fireFollowerStep(this.world); // (fireweed and fire poppies on recent small burns)
+      if (this.frame % 30 === 28) fireFollowerStep(this.world);
+      if (this.frame % 30 === 27) vzoneStep(this.world); // (volcanic zones: chambers, springs, vents, quakes, eruptions) // (fireweed and fire poppies on recent small burns)
       if (this.frame % 30 === 18) drownedGrassStep(this.world); // (grassland the sea covers becomes beach)
       if (this.frame % 30 === 22) fungiStep(this.world); // (fungal diversity, and honey-mushroom root rot)
       if (this.frame % 30 === 24) riverStep(this.world); // (rivers fed by their catchments)
@@ -976,7 +994,7 @@ class App {
   }
 }
 
-const SKY_CLEAR = new THREE.Color(0x9cc4e4), SKY_GREY = new THREE.Color(0x98a1aa), SKY_SMOKE = new THREE.Color(0xb59a78);
+const SKY_CLEAR = new THREE.Color(0x9cc4e4), SKY_GREY = new THREE.Color(0x98a1aa), SKY_SMOKE = new THREE.Color(0xb59a78), SKY_ASH = new THREE.Color(0x6e6862);
 const SUN_CLEAR = new THREE.Color(0xfff1dc), SUN_SMOKY = new THREE.Color(0xffa060);
 function smoothstep(e0, e1, x) { const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1); return t * t * (3 - 2 * t); }
 function fmt(v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v.toFixed(0); }

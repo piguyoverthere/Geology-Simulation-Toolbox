@@ -10,6 +10,7 @@ import { PRESETS } from '../core/generate.js';
 import { OVERLAYS, sortedOverlays } from '../render/terrainRenderer.js';
 import { ROCKS } from '../core/rocks.js';
 import { ERUPTION_TYPES, INTRUSION_TYPES } from '../sim/volcanism.js';
+import { vzParams, NEXT_TYPES, veiOf, ensureZones } from '../sim/vzones.js';
 import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
@@ -18,7 +19,7 @@ import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
 import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS } from '../sim/civilization.js';
-import { YEAR_KINDS } from '../sim/climate.js';
+import { YEAR_KINDS, autoRain, autoCloud, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
 import { HABITATS, PLANT_FOODS, HABITS, MIGRATION, newAnimal, removeAnimal, describeAnimal } from '../sim/ecology.js';
 import { MOD, listMods, addMod, setModEnabled, removeMod } from '../core/mods.js';
 import { spotOnHover, townMask, shapeMask, pathMask, animalMask, speciesMask, biomeMask, landUseMask } from './spotlight.js';
@@ -131,6 +132,31 @@ export class Toolbox {
       el('div', 'tb-group-label', 'Intrusion (◍ tool)'),
       select('Type', labels(INTRUSION_TYPES), app.volcanoSettings, 'intrusion',
         `Magma that cools underground.${helps(INTRUSION_TYPES)}`, this),
+      el('div', 'tb-group-label', 'Volcanic zones (🌋 tool)'),
+      el('div', 'tb-note', 'Outline a zone with the 🌋 tool: it lives on its own over a magma chamber. The outline is hidden on the map; see it with the Volcanic zones and Underground overlays.'),
+      (this.zoneList = el('div', 'vz-list')),
+      el('div', 'tb-group-label', 'What volcanic zones do'),
+      ...[
+        ['enabled', 'Volcanic zones', 'Volcanic zones live: their chambers fill and erupt, their springs and vents work. Off: they sleep.'],
+        ['steamQuakes', 'Steam quakes', 'Groundwater seeping into thin cracks in the hot rock flashes to steam and cracks it: small underground earthquakes, more where the ground is hotter and wetter (on the seismograph).'],
+        ['swelling', 'Ground swelling', 'The ground over the chamber swells as it fills, by as much as the coming eruption is big, and sinks back after.'],
+        ['swarms', 'Quake swarms', 'Swarms of small quakes over the chamber in the run-up to an eruption, growing as it nears.'],
+        ['gasSurges', 'Gas surges', 'Sulfur vents puff harder and the sulfur dioxide output climbs before an eruption.'],
+        ['springsHeat', 'Springs heat up', 'Hot springs and the groundwater heat up (and turn more acid) as the magma rises.'],
+        ['hotSprings', 'Hot springs', 'Springs of hot water in the hollows where the groundwater is high, with archaea in the hottest, most acid ones.'],
+        ['vents', 'Sulfur vents', 'Fumaroles on the hot, drier ground, puffing steam and sulfur more often the hotter the groundwater.'],
+        ['geysers', 'Geysers', 'Some of the hottest springs erupt on a cycle: shorter the hotter and fuller the groundwater.'],
+        ['sinter', 'Sinter terraces', 'Springs lay down silica and lime around them, terrace upon terrace, and load the water with minerals (Water minerals & pH overlay).'],
+        ['thermophiles', 'Heat-loving microbes', 'Mats of microbes banded by the water\'s temperature as it runs off the springs: white, yellow, orange, then green and brown as it cools.'],
+        ['lahars', 'Lahars', 'Eruptions melt snow and empty crater lakes into mudflows that race down the valleys, burying and drowning what they hit.'],
+        ['ashfall', 'Ashfall', 'Ash drifts downwind: it smothers crops and thins plants for a season or so.'],
+        ['volcanicSoils', 'Volcanic soils', 'Old ash weathers into rich soil: forests and farms do better on it for years.'],
+        ['steamBlasts', 'Steam explosions', 'Now and then hot groundwater flashes all at once and blows out a small crater, with no lava.'],
+        ['calderas', 'Caldera collapse', 'After the biggest eruptions, the emptied chamber lets the ground over it collapse into a wide caldera.'],
+        ['craterLakes', 'Crater lakes', 'Craters and calderas in a zone fill up into lakes.'],
+        ['giants', 'Giant eruptions', 'Now and then an eruption is gigantic: its sulfur dioxide veils the sky for 0.1–2 years and cools the whole climate (below the Temperature setting), and its ash darkens the sky (shown with clouds on).'],
+        ['tourism', 'Hot-spring tourism', 'Hot springs and geysers draw visitors: towns near them get more food and trade and grow.'],
+      ].map(([k, label, help]) => toggle(label, vzParams, k, help, this)),
       el('div', 'tb-group-label', 'Fault (⫽ tool)'),
       select('Type', labels(FAULT_TYPES), app.faultSettings, 'type',
         `How the crust breaks.${helps(FAULT_TYPES)}`, this),
@@ -199,6 +225,7 @@ export class Toolbox {
         'How much the wind changes from day to day. Every couple of days brings a new spell of weather: the wind veers off the prevailing direction (now and then coming from somewhere else entirely) and blows harder or softer, from calm days to gales (windier in winter). Waves, sea currents, spray, clouds and smoke follow it. The rain still comes mostly on the prevailing wind. 0 = always the prevailing wind.', this),
       slider('Dry summers', app.climateParams, 'summerDry', 0, 1, 0.05,
         'With Seasons on: how much of the year\'s rain comes from autumn to spring instead of summer. High values give a Mediterranean-type climate like the Pacific Northwest: wet, stormy winters that build the snowpack, and dry summers with fewer storms and a wildfire season. The Cascade Range preset sets this.', this),
+      climateTimeline(app, this),
     );
 
     // --- Seasons -------------------------------------------------------------------------------
@@ -822,7 +849,65 @@ export class Toolbox {
     this.drawStats();
   }
 
+  /** The list of volcanic zones, each with its controls (rebuilt when zones come and go). */
+  renderZones() {
+    const L = this.zoneList;
+    if (!L) return;
+    const zs = this.app.world.vzones || [];
+    const key = zs.map((z) => z.id).join(',') + ':' + this.app.world.N;
+    if (key === this.zoneKey && L.childElementCount) return;
+    this.zoneKey = key;
+    L.innerHTML = '';
+    if (!zs.length) { L.append(el('div', 'tb-note', 'No zones yet.')); return; }
+    const types = Object.fromEntries(Object.entries(ERUPTION_TYPES).map(([k, v]) => [k, v.label]));
+    for (const z of zs) {
+      const card = el('div', 'vz-card');
+      const head = el('div', 'vz-head');
+      head.append(el('b', '', z.name));
+      card.append(head,
+        slider('Eruptions per decade', z, 'freq', 0, 10, 0.1, 'How fast the chamber refills: how many eruptions a decade on average (stable zones fewer but bigger).', this),
+        slider('Average strength', z, 'strength', 0.3, 2.5, 0.1, 'How big its eruptions are on average (the size of the Erupt tool), and how deep and big its chamber is.', this, () => { this.app.world.vzKey = null; }),
+        slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this),
+        select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this),
+        select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this),
+        (z.readout = el('div', 'vz-readout')));
+      const row = el('div', 'tb-row');
+      row.append(
+        button('Erupt now', () => { z.fill = 1; }, '', 'Fill the chamber: it erupts at the next zone step, with its expected size and the type set above.', this),
+        button('Focus', () => { if (z.ch) this.app.focusOn(Math.round(z.ch.x), Math.round(z.ch.z)); }, '', 'Look at the zone.', this),
+        button('Remove', () => { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone (what it made stays).', this));
+      card.append(row);
+      L.append(card);
+    }
+    this.updateZones();
+  }
+
+  /** The zones' live readouts. */
+  updateZones() {
+    const w = this.app.world;
+    for (const z of w.vzones || []) {
+      if (!z.readout) continue;
+      if (!z.ch) { try { ensureZones(w); } catch { /* none */ } }
+      const ch = z.ch;
+      if (!ch) { z.readout.textContent = 'Too small: draw it bigger.'; continue; }
+      const fill = Math.min(1, z.fill || 0), rate = (z.freq / 10) * (1.25 - 0.6 * z.stability);
+      const yrs = rate > 0 ? Math.max(0, (1 - fill) / rate) : Infinity;
+      const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant);
+      const type = (z.next && z.next !== 'auto') ? z.next : z.type;
+      let springs = 0, vents = 0;
+      const M = w.vzMask, k = (w.vzones || []).indexOf(z) + 1;
+      if (M && w.hotSpring) for (let i = 0; i < M.length; i++) if (M[i] === k) { if (w.hotSpring[i] > 0) springs++; if (w.fumarole && w.fumarole[i] > 0) vents++; }
+      const geysers = Object.keys(w.geysers || {}).filter((i) => M && M[i] === k).length;
+      z.readout.innerHTML = `Magma chamber ${Math.round(Math.max(0, (z.topH ?? 0) - ch.top))} deep, ${Math.round(ch.R * 2)} wide, <b>${Math.round(fill * 100)}% full</b>` +
+        `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
+        `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${z.nextGiant ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
+        `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
+        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}` : '');
+    }
+  }
+
   drawStats() {
+    this.renderZones(); this.updateZones();
     if (this.graphWin && !this.graphWin.classList.contains('open')) return;
     if (this.graphTab && this.graphTab !== 'map') { this.drawProbe(); return; }
     const hist = this.app.world.statHistory || {};
@@ -1002,6 +1087,7 @@ export class Toolbox {
         cropPests: ['Crop pests and blight in the fields', 'clean field', 'blighted', [[0.92, 0.80, 0.40], [0.52, 0.32, 0.12]], 'Every field, coloured by its pests: a blighted field yields up to 60% less. Hedgerows and Crop rotation hold them back.', 'cropPests'],
         soilSalt: ['Salt in the soil', 'a little', 'salted up', [[0.86, 0.82, 0.62], [0.98, 0.98, 0.96]], 'Salt left behind by irrigation in dry, hot country (blue: irrigated fields). The crop falls as it builds up, and a field too salty to farm is abandoned.', 'salinisation'],
         ruins: ['Ruins of abandoned towns', 'crumbled', 'standing', [[0.62, 0.58, 0.52], [0.30, 0.28, 0.26]], 'Streets and buildings of towns that were abandoned, and old roads, crumbling over the decades as the forest grows up through them.', 'ruins'],
+        canopy: ['Canopy height', 'low', '70 m+', [[0.86, 0.92, 0.62], [0.05, 0.25, 0.12]], 'How tall the forest canopy stands: set by the tree species (sequoias and redwoods tallest, pines and spruces mid, aspen and scrub low), how old the stand is (young stands are short) and the wind (exposed ridges and coasts: wind-shorn, stunted trees). Grey: no forest.', 'canopy'],
         bogs: ['Peat bogs: depth of peat', 'thin', 'deep (4+)', [[0.78, 0.66, 0.40], [0.30, 0.20, 0.10]], 'Peat built up from bog moss over the ages on cool, flat, waterlogged ground: the deeper, the more carbon it holds (orange: drained bogs drying out and rotting away).', 'bogs'],
         wetlands: ['Drained wetlands', 'drained', 'deep peat', [[0.82, 0.62, 0.34], [0.52, 0.30, 0.14]], 'Wetlands the towns have ditched and drained (teal: wetlands still wet). Darker where there\'s deep peat to rot away, sink and smoulder if it burns.', 'wetlandDrainage'],
         heat: ['Urban heat (warmer than the country round)', '+0', '+2.5 °C', [[0.98, 0.86, 0.50], [0.86, 0.16, 0.10]], 'How much warmer the towns are than the land round them: paved streets and buildings soak up the sun. Smog builds up here on still days.', 'urbanHeat'],
@@ -1010,6 +1096,39 @@ export class Toolbox {
       }[mode];
       ramp(K[0], K[1], K[2], K[3]);
       L.append(el('div', 'tb-note', K[4] + (D[K[5]] === false ? ' (Switched off in its settings.)' : '')));
+    }
+    else if (mode === 'volcanic') {
+      items('Volcanic zones (🌋 tool)', [
+        { label: 'Zone (edge dark red)', color: [0.55, 0.08, 0.06], help: 'A volcanic zone you outlined. Set it up under Volcanism & tectonics.' },
+        { label: 'Hot ground', color: [0.95, 0.55, 0.35], help: 'Heated from the magma chamber below: hottest over the chamber, more as it fills.' },
+        { label: 'Hot spring', color: [0.20, 0.78, 0.80], help: 'Hot water rising where the groundwater is high; archaea live in the hottest, most acid ones.' },
+        { label: 'Geyser', color: [0.97, 0.98, 1.0], help: 'A hot spring that erupts on a cycle: shorter the hotter and fuller the groundwater.' },
+        { label: 'Sulfur vent', color: [0.93, 0.86, 0.22], help: 'A fumarole puffing steam and sulfur, more often the hotter the groundwater (and before an eruption).' },
+        { label: 'Sinter terraces', color: [0.93, 0.90, 0.80], help: 'Silica and lime laid down by the springs.' },
+        { label: 'Microbial mats: >75 °C', color: [0.95, 0.94, 0.88], help: 'Heat-loving microbes (archaea and bacteria) in the hottest run-off: pale.' },
+        { label: '65–75 °C', color: [0.95, 0.82, 0.25], help: 'Yellow mats.' },
+        { label: '52–65 °C', color: [0.90, 0.48, 0.15], help: 'Orange mats.' },
+        { label: '42–52 °C', color: [0.38, 0.52, 0.22], help: 'Green mats (cyanobacteria) as the water cools.' },
+        { label: 'Cooler', color: [0.45, 0.32, 0.18], help: 'Brown mats.' },
+      ]);
+    }
+    else if (mode === 'underground') {
+      items('Underground', [
+        { label: 'Groundwater: dry', color: [0.86, 0.80, 0.62], help: 'Little water in the ground.' },
+        { label: 'Groundwater: full', color: [0.12, 0.30, 0.68], help: 'The aquifer full to the surface.' },
+        { label: 'Hot groundwater', color: [0.70, 0.20, 0.50], help: 'Groundwater heated by the magma below: where it flashes to steam in cracks there are steam quakes.' },
+        { label: 'Magma chamber', color: [1.0, 0.45, 0.08], help: 'Under each volcanic zone: brighter the fuller it is. Its depth shows in the Cross-section tool.' },
+        { label: 'Zone edge', color: [0.55, 0.08, 0.06], help: 'A volcanic zone\'s outline.' },
+      ]);
+    }
+    else if (mode === 'minerals') {
+      items('Water minerals & pH', [
+        { label: 'Acid (pH 2–5)', color: [0.92, 0.42, 0.12], help: 'Sulfur springs and vents, and peat bogs.' },
+        { label: 'Neutral (pH 7)', color: [0.45, 0.62, 0.55], help: 'Most fresh water.' },
+        { label: 'Alkaline (pH 8–9)', color: [0.32, 0.38, 0.88], help: 'Water off limestone and marble, sinter-building hot springs, and the sea.' },
+        { label: 'Darker = more minerals', color: [0.20, 0.28, 0.25], help: 'Dissolved minerals: hot springs and sinter load the water, carried off downstream and fading as fresh water joins.' },
+        { label: 'Sinter terraces', color: [0.93, 0.90, 0.80], help: 'Mineral deposits round the springs.' },
+      ]);
     }
     else if (mode === 'permafrost') {
       items('Permafrost (ground frozen all year)', [
@@ -1342,6 +1461,7 @@ export class Toolbox {
     this.app.menubar?.refresh();
     document.querySelectorAll('[data-sync]').forEach((n) => n.sync());
     if (this.animalList) this.renderAnimals();
+    this.renderZones();
     // (after loading a level: rebuild the probe tabs if the probes are different)
     const pk = (this.app.world.probes || []).map((p) => p.id).join(',');
     if (pk !== this.probeKey) { this.probeKey = pk; this.renderGraphTabs(); }
@@ -1400,6 +1520,77 @@ function toggle(label, obj, key, help, tb, onChange) {
   row.sync();
   tb.helpOn(row, `<b>${label}</b> — ${help}`);
   return row;
+}
+
+/**
+ * The Climate timeline: month by month, how overcast the sky is and how much rain falls (× the
+ * year's average). Drag the bars to shape the year; until you do, they show (and follow) the
+ * automatic pattern from Dry summers. "Automatic" puts one back.
+ */
+const TL_MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const TL_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const midPhase = (m) => { let d = 0; for (let k = 0; k < m; k++) d += TL_DAYS[k]; d += TL_DAYS[m] / 2; return ((((d - 78) / 365) % 1) + 1) % 1; };
+function climateTimeline(app, tb) {
+  const cp = app.climateParams;
+  const wrap = el('div', 'tl-wrap');
+  const cv = el('canvas', 'tl-canvas');
+  const W = 262, Hh = 132, top = 14, rowH = 46, gap = 18, colW = (W - 30) / 12, x0 = 28;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px';
+  const rows = [
+    { key: 'monthCloud', label: 'Overcast', max: 1, auto: autoCloud, color: '#9aa7b4', fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'monthRain', label: 'Rain', max: 2, auto: autoRain, color: '#5aa0e6', fmt: (v) => `×${v.toFixed(2)}` },
+  ];
+  const values = (r) => (Array.isArray(cp[r.key]) && cp[r.key].length === 12 ? cp[r.key] : TL_MONTHS.map((_, m) => r.auto(midPhase(m))));
+  const draw = () => {
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, Hh);
+    g.font = '10px system-ui, sans-serif';
+    rows.forEach((r, k) => {
+      const y0 = top + k * (rowH + gap), v = values(r), custom = Array.isArray(cp[r.key]);
+      g.fillStyle = '#c9d0d8'; g.textAlign = 'left';
+      g.fillText(`${r.label}${custom ? '' : ' (automatic)'}`, 0, y0 - 3);
+      g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x0, y0, colW * 12, rowH);
+      v.forEach((val, m) => {
+        const h = Math.max(1, (Math.min(r.max, val) / r.max) * rowH);
+        g.fillStyle = custom ? r.color : r.color + '99';
+        g.fillRect(x0 + m * colW + 1, y0 + rowH - h, colW - 2, h);
+      });
+      g.fillStyle = '#8b95a1'; g.textAlign = 'right';
+      g.fillText(r.max === 1 ? '100%' : '×2', x0 - 3, y0 + 8); g.fillText(r.max === 1 ? '0' : '0', x0 - 3, y0 + rowH);
+    });
+    g.textAlign = 'center'; g.fillStyle = '#8b95a1';
+    TL_MONTHS.forEach((t, m) => g.fillText(t, x0 + (m + 0.5) * colW, Hh - 2));
+    // (now)
+    if (SEASONS.enabled) { const x = x0 + (monthAt() / 12) * colW * 12; g.fillStyle = '#ffd24a'; g.fillRect(x - 0.5, top, 1.5, Hh - top - 12); }
+  };
+  let drag = null;
+  const setAt = (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const m = Math.floor((x - x0) / colW);
+    if (m < 0 || m > 11) return;
+    const k = drag ?? (y < top + rowH + gap / 2 ? 0 : 1), row = rows[k];
+    drag = k;
+    const y0 = top + k * (rowH + gap);
+    const v = Math.max(0, Math.min(row.max, ((y0 + rowH - y) / rowH) * row.max));
+    if (!Array.isArray(cp[row.key])) cp[row.key] = values(row).map((q) => +q.toFixed(3));
+    cp[row.key][m] = +v.toFixed(3);
+    draw();
+  };
+  cv.addEventListener('pointerdown', (e) => { drag = null; setAt(e); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if (drag !== null) setAt(e); });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  const btns = el('div', 'tb-row');
+  btns.append(
+    button('Automatic overcast', () => { cp.monthCloud = null; draw(); }, '', 'Back to the automatic pattern: grey skies from autumn into spring.', tb),
+    button('Automatic rain', () => { cp.monthRain = null; draw(); }, '', 'Back to the automatic wet and dry seasons from the Dry summers setting.', tb));
+  wrap.append(el('div', 'tb-group-label', 'Climate timeline'), cv, btns);
+  wrap.sync = draw; wrap.dataset.sync = '';
+  setInterval(() => { if (wrap.isConnected && wrap.offsetParent) draw(); }, 2000); // (the month marker moves on)
+  tb.helpOn(wrap, '<b>Climate timeline</b> — month by month, how overcast the sky is (grey light, dimmer sun) and how much rain falls (× the year\'s average: the wet and dry seasons, which also set the fire season). Drag the bars to shape your own year; until you do they follow the automatic pattern (pale bars). Yellow line: now. Needs Seasons on.');
+  draw();
+  return wrap;
 }
 
 function select(label, options, obj, key, help, tb, onChange) {

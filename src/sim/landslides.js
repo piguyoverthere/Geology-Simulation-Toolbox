@@ -162,6 +162,18 @@ export function debrisStep(world, dt) {
     const load = dead ? drop + p.mass : drop;
     const r = Math.min(18, (dead ? 4 : 2.5) + Math.sqrt(load) * 0.9);
     if (!out) spread(world, p.x, p.z, load, r);
+    // (a lahar: a slurry of ash, rock and meltwater that buries and drowns what it runs over)
+    if (p.lahar && !out) {
+      const cx = Math.round(p.x), cz = Math.round(p.z), rr = Math.ceil(r);
+      for (let dz = -rr; dz <= rr; dz++) for (let dx = -rr; dx <= rr; dx++) {
+        const x = cx + dx, z = cz + dz;
+        if (x < 1 || z < 1 || x > N - 2 || z > N - 2 || dx * dx + dz * dz > r * r) continue;
+        const i = z * N + x;
+        world.vegetation[i] *= 0.4; if (world.forestAge) world.forestAge[i] = 0;
+        world.water[i] += 0.05 * load;
+      }
+      for (const t of world.towns || []) if (Math.hypot(t.x - p.x, t.z - p.z) < r + 2) t.pop *= 0.97;
+    }
     // Debris that runs into the sea churns up a cloud of mud
     if (!out && world.meanSea > -999 && world.sampleHeight(p.x, p.z) < world.meanSea + 0.5) addSiltAt(world, p.x, p.z, load * 0.6, r + 3);
     if (dead) { D.splice(k, 1); if (!out) settled.push({ x: p.x, z: p.z, r: r + 8 }); }

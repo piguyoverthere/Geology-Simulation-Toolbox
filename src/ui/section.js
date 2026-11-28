@@ -50,9 +50,19 @@ export class CrossSection {
     }
     const sea = w.seaLevel > -999 ? w.seaLevel : null;
     if (sea !== null) top = Math.max(top, sea);
-    // Show some depth below the lowest point, so the layers can be read
+    // Magma chambers under volcanic zones (sim/vzones.js) the slice passes over
+    const chambers = [];
+    for (const zn of w.vzones || []) {
+      const c = zn.ch;
+      if (!c) continue;
+      let near = false;
+      for (let q = 0; q <= 20 && !near; q++) { const t = q / 20; if (Math.hypot(a.x + (b.x - a.x) * t - c.x, a.z + (b.z - a.z) * t - c.z) < c.R) near = true; }
+      if (near) chambers.push({ c, mid: c.top - c.rv, fill: Math.min(1, zn.fill || 0) });
+    }
+    // Show some depth below the lowest point, so the layers can be read (and any chamber)
     const relief = Math.max(8, top - bottom);
-    const yTop = top + relief * 0.08, yBot = bottom - relief * 0.45;
+    let yTop = top + relief * 0.08, yBot = bottom - relief * 0.45;
+    for (const ch of chambers) yBot = Math.min(yBot, ch.mid - ch.c.rv - relief * 0.08);
     const plotH = Hpx - PAD_B - PAD_T;
     const toPx = (e) => PAD_T + ((yTop - e) / (yTop - yBot)) * plotH;
     const ctx = this.canvas.getContext('2d');
@@ -61,8 +71,21 @@ export class CrossSection {
     const rgb = (c) => [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)];
     const rockRGB = ROCKS.map((r) => rgb(r.color));
     const SKY = [236, 241, 246], SOIL = [104, 78, 52], SNOW = [252, 253, 255], ICE = [168, 208, 238], WATER = [70, 130, 190];
+    const MAGMA = [255, 110, 20], MAGMA_DIM = [120, 40, 20], GWB = [60, 110, 200], GWHOT = [170, 60, 150];
     for (let c = 0; c < cols; c++) {
       const s = S[c], px = PAD_L + c;
+      const t = c / (cols - 1), sx = a.x + (b.x - a.x) * t, sz = a.z + (b.z - a.z) * t;
+      // (this column's chamber span, if any)
+      let mLo = Infinity, mHi = -Infinity, mFill = 0;
+      for (const ch of chambers) {
+        const d = Math.hypot(sx - ch.c.x, sz - ch.c.z) / ch.c.R;
+        if (d >= 1) continue;
+        const hh = ch.c.rv * Math.sqrt(1 - d * d);
+        mLo = Math.min(mLo, ch.mid - hh); mHi = Math.max(mHi, ch.mid + hh); mFill = ch.fill;
+      }
+      // (the saturated ground below the water table: deeper water table where the aquifer is low)
+      const g = w.groundwater ? w.groundwater[s.i] : 0, gt = w.gwTemp ? w.gwTemp[s.i] : 0;
+      const wt = s.ground - (1 - g) * 4, wb = s.ground - 8;
       for (let y = PAD_T; y < PAD_T + plotH; y++) {
         const e = yTop - ((y - PAD_T) / plotH) * (yTop - yBot);
         let col;
@@ -74,8 +97,15 @@ export class CrossSection {
           else col = SKY;
         } else if (s.ground - e < s.soil) {
           col = SOIL;
+        } else if (e >= mLo && e <= mHi) {
+          // (magma: the fuller the chamber, the more of it glows, filling from the bottom)
+          col = (e - mLo) / (mHi - mLo || 1) <= mFill ? MAGMA : MAGMA_DIM;
         } else {
           col = rockRGB[w.rockAt(e, s.i)] || [128, 128, 128];
+          if (g > 0.05 && e <= wt && e >= wb) {
+            const tint = gt > 30 ? GWHOT : GWB, f = 0.35;
+            col = [col[0] * (1 - f) + tint[0] * f, col[1] * (1 - f) + tint[1] * f, col[2] * (1 - f) + tint[2] * f];
+          }
         }
         put(px, y, col);
       }

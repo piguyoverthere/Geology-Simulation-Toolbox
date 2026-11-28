@@ -13,6 +13,7 @@
 // dynamicsStep(world) runs every 30 frames; it returns news of anything big (for the status line).
 
 import { recordShock } from './seismo.js';
+import { ashCropFactor } from './vzones.js';
 import { boxBlur } from '../core/grid.js';
 import { seasonParams, seasonalAt, climateParams } from './climate.js';
 import { waterParams } from './water.js';
@@ -714,5 +715,6 @@ export function cropHealth(world, i) {
   let f = 1;
   if (world.cropPest) f *= 1 - 0.6 * world.cropPest[i];
   if (world.soilSalt) f *= 1 - 0.8 * world.soilSalt[i];
+  f *= ashCropFactor(world, i); // (fresh volcanic ash smothers them; old ash makes rich soil: sim/vzones.js)
   return f;
 }

@@ -30,6 +30,9 @@ export const climateParams = {
   snowstorms: 1,      // how many mountain snowstorms come each year (× the default; 0 = none)
   meltRunoff: 0.05,   // runoff per unit of snow melted (snow is mostly air, and much of the melt soaks in)
   summerDry: 0,       // 0 = rain all year; 1 = almost all of it from autumn to spring, dry summers
+  monthCloud: null,   // month-by-month overcast (12 values 0–1, Jan…Dec), or null: automatic (grey from autumn to spring)
+  monthRain: null,    // month-by-month rain (12 multipliers 0–2), or null: automatic (from Dry summers)
+  aerosol: 0,         // °C a giant eruption's sulfur veil is cooling the climate by (sim/vzones.js; fades over 0.1–2 years)
   warming: 0,         // °C the climate has warmed (climate change, see sim/climateChange.js): every temperature includes it
 };
 
@@ -111,10 +114,35 @@ export function seasonOffset() {
  * high-pressure ridge. `summerDry` sets how strong that swing is; wettest around midwinter, driest
  * in late summer. Even without it, storms are a little more frequent in winter.
  */
+/** Where in the calendar a phase falls, in months (0 = start of January … 12). */
+export function monthAt(phase = seasonParams.phase) { return (((phase * 365 + 78) % 365) / 365) * 12; }
+/** A month-by-month timeline's value at a phase (smoothly between mid-months). */
+export function timelineAt(arr, phase = seasonParams.phase) {
+  const m = monthAt(phase) - 0.5, a = Math.floor(m), f = m - a;
+  const v0 = arr[((a % 12) + 12) % 12], v1 = arr[(((a + 1) % 12) + 12) % 12];
+  return v0 + (v1 - v0) * f;
+}
+/** The automatic rain pattern (from Dry summers) at a phase: what the timeline shows until you change it. */
+export function autoRain(phase) {
+  const s = Math.max(0.3, climateParams.summerDry);
+  return Math.max(0.05, 1 + s * Math.cos(2 * Math.PI * (phase - 0.83)));
+}
+/** The automatic overcast (grey skies from autumn into spring) at a phase. */
+export function autoCloud(phase) {
+  const sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  return sm(0.49, 0.57, phase) * (1 - sm(0.96, 0.995, phase));
+}
+/** Overcast now (0–1), from the Climate timeline (or the automatic pattern). */
+export function seasonalCloud() {
+  if (!seasonParams.enabled) return 0;
+  const c = climateParams.monthCloud;
+  return Array.isArray(c) && c.length === 12 ? Math.max(0, Math.min(1, timelineAt(c))) : autoCloud(seasonParams.phase);
+}
+
 export function seasonalRain() {
   if (!seasonParams.enabled) return 1;
-  const s = Math.max(0.3, climateParams.summerDry);
-  const base = Math.max(0.05, 1 + s * Math.cos(2 * Math.PI * (seasonParams.phase - 0.83)));
+  const r = climateParams.monthRain;
+  const base = Array.isArray(r) && r.length === 12 ? Math.max(0.02, timelineAt(r)) : autoRain(seasonParams.phase);
   // Drought years: the rain all but stops; mild summers: showers keep coming
   const a = yearAnomaly();
   return a > 0 ? base * (1 - 0.85 * Math.min(1, a)) : base * (1 - 2 * a);
@@ -131,7 +159,14 @@ export function drySeason() {
   if (!seasonParams.enabled) return 0;
   const d = seasonParams.phase - 0.43; // late summer
   const bump = Math.abs(d) < 0.16 ? Math.cos((d / 0.16) * Math.PI * 0.5) ** 2 : 0;
-  const normal = bump * (0.4 + 0.6 * climateParams.summerDry);
+  let normal = bump * (0.4 + 0.6 * climateParams.summerDry);
+  // (with your own rain timeline: fuels are driest a few weeks into the dry months, wherever they fall)
+  const r = climateParams.monthRain;
+  if (Array.isArray(r) && r.length === 12) {
+    let dry = 0;
+    for (let k = 1; k <= 4; k++) dry += Math.max(0, 1 - timelineAt(r, seasonParams.phase - k * 0.02));
+    normal = Math.min(1, dry / 4) * (0.6 + 0.4 * (1 - Math.min(1, timelineAt(r))));
+  }
   // A drought year dries the fuels out early and the whole summer burns; a mild one barely does
   const a = yearAnomaly();
   return a > 0 ? Math.min(1.2, normal + 0.9 * a) : normal * (1 + 0.85 * a);
@@ -228,7 +263,7 @@ export function updateTemperature(world) {
   world.seasonT = seasonOffset();
   updateGroundLag(world);
   const T = world.temperature;
-  const base = p.seaTemp + (p.warming || 0);
+  const base = p.seaTemp + (p.warming || 0) - (p.aerosol || 0); // (a giant eruption's sulfur veil cools it: sim/vzones.js)
   for (let i = 0; i < N * N; i++) T[i] = base - p.lapse * Math.max(0, H[i]) + p.sunEffect * sun[i];
   updateEvaporation(world);
   // (towns are warmer than the country round them: the urban heat island, sim/dynamics.js)
@@ -422,7 +457,7 @@ export function updateSnow(world, steps = 1, runoff = false) {
 export function cloudTempAt(world, i) {
   const p = climateParams;
   const base = world.cloudBase ? world.cloudBase[i] : Math.max(0, world.height[i]) + p.cloudLift;
-  return p.seaTemp + (p.warming || 0) - p.lapse * base + seasonalAt(world, i);
+  return p.seaTemp + (p.warming || 0) - (p.aerosol || 0) - p.lapse * base + seasonalAt(world, i);
 }
 
 /**
