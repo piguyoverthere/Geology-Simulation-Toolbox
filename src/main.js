@@ -919,7 +919,7 @@ class App {
       }
       seismoSample(this.world); // (the seismograph's trace)
       if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
-      if (!(this.world.despiked >= 2)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
+      if (!(this.world.despiked >= 3)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame
       if (this.sim.thermal && this.frame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
@@ -1041,9 +1041,26 @@ function inZone(z, p) {
  * above their surroundings, once per world.
  */
 function despike(w) {
-  if (!w || w.despiked >= 2) return;
+  if (!w || w.despiked >= 3) return;
   const N = w.N, H = w.height;
   let fixed = 0;
+  // (clusters of spires: a cell standing more than 2.5 above five or more of its eight neighbours is
+  // brought down toward them, pass after pass, so a block of spires wears down from all sides; a
+  // straight cliff edge, with only about three lower neighbours, is left as it is)
+  for (let pass = 0; pass < 8; pass++) {
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+      const i = z * N + x;
+      if (w.builtUp && w.builtUp(i)) continue;
+      let low = 0, sum = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const h = H[i + dz * N + dx];
+        sum += h;
+        if (H[i] - h > 2.5) low++;
+      }
+      if (low >= 5) { const m = sum / 8; H[i] = m + 0.8; if (w.prevHeight) w.prevHeight[i] = H[i]; fixed++; }
+    }
+  }
   for (let pass = 0; pass < 3; pass++) {
     for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
       const i = z * N + x;
@@ -1053,7 +1070,7 @@ function despike(w) {
       if (H[i] - nb[1] > 3.5) { H[i] = nb[1] + 0.8; if (w.prevHeight) w.prevHeight[i] = H[i]; fixed++; }
     }
   }
-  w.despiked = 2; // (2: the second, stricter clean-up)
+  w.despiked = 3; // (3: the clean-up of spire clusters too)
   if (fixed) w.dirty = true;
   return fixed;
 }

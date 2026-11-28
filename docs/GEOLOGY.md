@@ -1882,6 +1882,16 @@ sea. Needles already in a saved map (standing more than 3.5 above their second-h
 smoothed down once. In a test with the sea on and Cliff cutting at 3, needles went from growing
 (102 → 251 in ~370 frames) to shrinking (133 → 104).
 
+*1.7.1d: open sea only, and no spires.* Waves only work the open sea, joined to the map's edge
+(world.openSea, a flood in from the edges): a hollow inland that dips below sea level (a steam-blast
+crater, a caldera, a low basin) is a lake or a dry basin and gets no cliffs, stacks, surf or wave
+erosion. Before, such hollows were cut into fields of rock spires. Stacks of tough rock aren't held
+sheer, so they weather into rounded rocky islets. A stronger one-time clean-up also wears down
+clusters of spires: a cell standing more than 2.5 above five or more of its eight neighbours is
+brought down toward them, pass after pass; a straight cliff edge (about three lower neighbours) and
+ordinary hills are left alone. In a test a 3×3 block of spires 10 high came down to a low mound
+(4.8), a cliff step and a hill were untouched, and a basin dug below sea level got no cliffs.
+
 Waves don't grade every coast into a sloping beach. Where the land rises from the sea they cut a
 notch along its foot at the waterline (world.notch) until the rock above, undercut, falls: the cell
 is cut down to a wave-cut platform just under low tide and the coast steps back a cell. A rising

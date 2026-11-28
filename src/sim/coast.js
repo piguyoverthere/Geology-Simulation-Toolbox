@@ -175,8 +175,11 @@ export function coastStep(world) {
   const LUw = world.landUse;
   const seaMask = C.mask && C.mask.length === n ? C.mask : (C.mask = new Float32Array(n));
   const lowSea = sea - half;
+  // (only the open sea, joined to the map's edge, has waves: a hollow inland that dips below sea level
+  // is a lake or a dry basin, and gets no cliffs, stacks or surf)
+  const OPEN = openSea(world, lowSea);
   for (let i = 0; i < n; i++) {
-    const m = H[i] < lowSea ? 1 : 0;
+    const m = OPEN[i];
     seaMask[i] = m;
     if (m) { cnt++; sig = (sig + Math.imul(i, 2654435761)) | 0; }
     if (LUw && LUw[i] === 14) bsig = (bsig + Math.imul(i + 7, 40503)) | 0;
@@ -494,7 +497,8 @@ function cliffStep(world, sea, half, exposure, erodeK) {
   const n = N * N, LU = world.landUse;
   if (!cliffSea || cliffSea.length !== n) cliffSea = new Uint8Array(n);
   const S = cliffSea;
-  for (let i = 0; i < n; i++) S[i] = H[i] < low && !(LU && LU[i]) ? 1 : 0;
+  const OPEN = world.openSea && world.openSea.length === n ? world.openSea : openSea(world, low);
+  for (let i = 0; i < n; i++) S[i] = OPEN[i] && !(LU && LU[i]) ? 1 : 0;
   const isSea = (j) => S[j] === 1;
   for (let z = 2; z < N - 2; z++) {
     for (let x = 2; x < N - 2; x++) {
@@ -528,7 +532,9 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       let rate = k * ex * (1.25 - 0.6 * hard) * (1 + 3 * storm) * (1 + 0.35 * (seaSides - 1));
       if ((w && e) || (nn && s)) rate *= 3; // (a neck with the sea on both sides is cut through)
       if (lone) rate *= 12;
-      if (p.stacks > 0 && stackRock(x, z) > 0.74 - 0.08 * Math.min(2, p.stacks)) rate *= 0.05;
+      // (a knot of tough rock holds out, left as a stack; it isn't held sheer, so it weathers into a
+      // rounded rocky islet rather than a spire)
+      if (p.stacks > 0 && stackRock(x, z) > 0.74 - 0.08 * Math.min(2, p.stacks)) { rate *= 0.05; CL[i] = 0; }
       NT[i] += rate;
       if (NT[i] < 1) continue;
       // The undercut face falls: the cell is cut down to the wave-cut platform below low tide
@@ -573,6 +579,23 @@ function cliffStep(world, sea, half, exposure, erodeK) {
     if (CL[i] || H[i] < low) continue;
     if ((CL[i - N - 1] || CL[i - N + 1] || CL[i + N - 1] || CL[i + N + 1]) && (isSea(i - N - 1) || isSea(i - N + 1) || isSea(i + N - 1) || isSea(i + N + 1))) CL[i] = 2;
   }
+}
+
+/** world.openSea: the sea joined to the map's edge (a flood in from the edges through sea cells). */
+function openSea(world, low) {
+  const N = world.N, n = N * N, H = world.height;
+  const O = world.openSea && world.openSea.length === n ? world.openSea : (world.openSea = new Uint8Array(n));
+  O.fill(0);
+  const stack = [];
+  for (let k = 0; k < N; k++) for (const i of [k, (N - 1) * N + k, k * N, k * N + N - 1]) if (H[i] < low && !O[i]) { O[i] = 1; stack.push(i); }
+  while (stack.length) {
+    const i = stack.pop(), x = i % N;
+    if (x > 0 && !O[i - 1] && H[i - 1] < low) { O[i - 1] = 1; stack.push(i - 1); }
+    if (x < N - 1 && !O[i + 1] && H[i + 1] < low) { O[i + 1] = 1; stack.push(i + 1); }
+    if (i >= N && !O[i - N] && H[i - N] < low) { O[i - N] = 1; stack.push(i - N); }
+    if (i < n - N && !O[i + N] && H[i + N] < low) { O[i + N] = 1; stack.push(i + N); }
+  }
+  return O;
 }
 
 const blurCache = {};
