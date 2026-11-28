@@ -151,5 +151,11 @@
     "date": "2026-11-28",
     "notes": "Test version: big 3D ash clouds with lightning; the biggest eruptions can collapse the mountain into a crater lake",
     "prerelease": true
+  },
+  {
+    "version": "1.7.0-beta.6",
+    "date": "2026-11-28",
+    "notes": "Test version: drowned beaches recover in years (salt gone in ~3-7 years of rain, beach in ~10-22)",
+    "prerelease": true
   }
 ]
