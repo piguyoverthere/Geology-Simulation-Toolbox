@@ -627,6 +627,7 @@ function smoothstep(e0, e1, x) {
  * recover fully, at ordinary rainfall). Built-over ground is washed away instead (civilization.js).
  * Runs every 30 frames.
  */
+let drownPhase = null;
 export function drownedGrassStep(world) {
   const sea = world.meanSea;
   if (sea === undefined || sea <= -999) return;
@@ -640,6 +641,12 @@ export function drownedGrassStep(world) {
   }
   const BS = world.beachSand, WG = world.wasGrass, BT = world.beachType, SH = world.shore, SALT = world.beachSalt;
   const rainNow = seasonalRain();
+  // (how many years since the last time: the land takes drowned ground back at a pace in years,
+  // whatever the speed of the seasons)
+  const ph = seasonParams.phase;
+  let years = seasonParams.enabled && drownPhase !== null ? (ph - drownPhase + 1) % 1 : 1 / 120;
+  if (years > 0.05) years = 0.05;
+  drownPhase = ph;
   const high = sea + 0.5 * coastParams.tideRange;
   // (a storm surge floods the low ground behind the shore too)
   const reach = high + Math.max(0, world.surge || 0);
@@ -655,9 +662,11 @@ export function drownedGrassStep(world) {
       // then turf, creep back over it. In dry country a drowned shore stays a salt-crusted beach.
       if (BS[i] > 0 && h >= high) {
         const rain = (world.precip ? Math.min(1.2, world.precip[i]) : 0.5) * rainNow;
-        if (SALT[i] > 0) SALT[i] = Math.max(0, SALT[i] - 0.0005 * rain);
+        // (salt: gone in ~3 years of heavy rain, ~7 of moderate, ~17 in dry country; then the
+        // beach greens over in ~8, ~17 or ~40 years more)
+        if (SALT[i] > 0) SALT[i] = Math.max(0, SALT[i] - 0.3 * rain * years);
         const fresh = 1 - SALT[i];
-        BS[i] = Math.max(0, BS[i] - 0.00009 * rain * fresh * fresh);
+        BS[i] = Math.max(0, BS[i] - 0.12 * rain * fresh * years);
         if (BS[i] === 0) SALT[i] = 0;
       }
       continue;

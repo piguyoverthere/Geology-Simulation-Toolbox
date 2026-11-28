@@ -1508,17 +1508,15 @@ there can't grow past what the beach allows: bare at first, then dune grass or s
 slowly the land it was. At this map's average rain (0.39, 3,600 frames a year) it looks like
 grassland again after about 55 years and has fully recovered after about 90.
 
-**Reclaimed only as the rain washes the salt out** (1.6.0b, world.beachSalt). Ground the sea covers
-is soaked with salt (1 each time it's under water). Above high tide the rain leaches it out, 0.0005
-a step × the place's rain × the season's (none in a dry spell), and only the freshened beach is
-taken back: it shrinks by 0.00009 × rain × (1 − salt)² a step (1.6.x: 0.0004 and 0.00006; a little
-faster since 1.7.0-beta.4, so the forest comes back sooner: 48% reclaimed in the wet test after
-9,000 steps instead of 28%), and its plants are held back by the
-salt as well as the sand. So in wet country the salt is gone after a few thousand steps and the
-beach then greens over very slowly; in dry country a drowned shore stays a salt-crusted beach. In a
-test (drowned-land steps, every 30 frames): after 3,000 steps the wet sites' salt was down to 0.16
-and the dry sites' to 0.79, the beach not yet shrinking; after 9,000 the wet sites were salt-free and
-28% reclaimed, the dry sites still 99% beach.
+**Reclaimed only as the rain washes the salt out** (world.beachSalt). Ground the sea covers is soaked
+with salt (1 each time it's under water). Above high tide the rain leaches it out, and only the
+freshened beach is taken back; both go by simulated years (since 1.7.0-beta.6), whatever the speed of
+the seasons: salt −0.3 × rain a year and beach −0.12 × rain × (1 − salt) a year, where rain is the
+place's rain (up to 1.2) × the season's (none in a dry spell). Its plants are held back by the salt
+as well as the sand. In a test (stepping the calendar), at moderate rain (0.4–0.6) the salt was gone
+by about year 7 and the beach by about year 22; in wet country (0.9+) the salt by year 3 and the
+beach by year 10; then the forest grows back as usual. (Before, the rates went per step and a
+drowned shore could stay beach for 60 years and more.)
 
 In a test, the sea was raised 3 over 3,603 cells of land and then lowered again. All 3,603 became
 beach: 2,317 of grass and scrub, 977 of bare ground and 309 of forest. On that map's hard rock most
