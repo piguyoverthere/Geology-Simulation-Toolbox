@@ -537,3 +537,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .vz-readout b { color: var(--text); }
 .tl-wrap { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 4px; }
 .tl-canvas { display: block; cursor: ns-resize; touch-action: none; }
+/* (a zone card's buttons wrap onto a second row rather than running off the panel) */
+.vz-card .tb-row { flex-wrap: wrap; gap: 4px; }
+.vz-card .tb-row > button { flex: 1 1 30%; min-width: 0; white-space: normal; }
