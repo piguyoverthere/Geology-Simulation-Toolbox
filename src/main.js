@@ -937,6 +937,7 @@ class App {
       // Wind (recomputed only when the wind, sea or land changes) and its very slow erosion
       if (this.frame % 30 === 15) {
         civStep(this.world); this.addTownParks(); gridTick(this);
+        if (this.world.footpathsChanged) { this.world.footpathsChanged = false; this.toolbox.renderFootpaths?.(); } // (trails no one walks have grown over)
         this.washAway(); // (towns, roads and parks the sea has covered)
         carbonStep(this.world); // (the land's carbon: released by clearing and fire, taken up by regrowth)
         // (climate change: the sea creeps up as it warms, applied a little at a time)

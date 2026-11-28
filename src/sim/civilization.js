@@ -1435,8 +1435,17 @@ export function buildRoad(world, pts) {
 
 /** One civilization step (a couple of times a second). */
 export function civStep(world) {
-  // (footpaths stay trodden: plants don't close over them, though nothing maintains them)
-  if (world.footpaths && world.footpaths.length) markFootpaths(world);
+  // (footpaths stay trodden while there are people to walk them; with no civilization, Civilization
+  // off or every town gone, the trails the towns made aren't walked any more: plants close over
+  // them and after a couple of years they're gone. Footpaths you drew yourself stay.)
+  if (world.footpaths && world.footpaths.length) {
+    const walked = civParams.enabled && world.towns && world.towns.length > 0;
+    for (const fp of world.footpaths) if (!fp.user) fp.idle = walked ? 0 : (fp.idle || 0) + 1;
+    const before = world.footpaths.length;
+    world.footpaths = world.footpaths.filter((fp) => fp.user || (fp.idle || 0) < 240);
+    if (world.footpaths.length !== before) world.footpathsChanged = true;
+    markFootpaths(world);
+  }
   if (world.footpaths && world.footpaths.length > 3 && Math.random() < 0.1) thinFootpaths(world);
   if (!civParams.enabled) return;
   ensureCiv(world);
@@ -2923,18 +2932,20 @@ export function markFootpaths(world) {
   world.footpath.fill(0);
   // (a footpath with no ground left to it, e.g. from an old level, is dropped)
   if (world.footpaths && world.footpaths.some((fp) => !fp.pts || fp.pts.length < 2)) world.footpaths = world.footpaths.filter((fp) => fp.pts && fp.pts.length >= 2);
-  const tread = (x, z) => {
+  const tread = (x, z, walk = true) => {
     if (x < 0 || z < 0 || x >= N || z >= N) return;
     const i = z * N + x;
     world.footpath[i] = 1;
-    world.vegetation[i] = Math.min(world.vegetation[i], 0.4); // (trodden: no trees on the path itself)
+    if (walk) world.vegetation[i] = Math.min(world.vegetation[i], 0.4); // (trodden: no trees on the path itself)
   };
   for (const fp of world.footpaths || []) for (let k = 0; k < fp.pts.length; k++) {
     const p = fp.pts[k];
-    tread(p.x, p.z);
+    // (a trail no one walks any more is still there for a while, but plants grow back over it)
+    const walk = !(fp.idle > 0);
+    tread(p.x, p.z, walk);
     // (a diagonal step: the corner between is trodden too, so the trail is continuous)
     const q = fp.pts[k + 1];
-    if (q && q.x !== p.x && q.z !== p.z) tread(q.x, p.z);
+    if (q && q.x !== p.x && q.z !== p.z) tread(q.x, p.z, walk);
   }
   world.dirty = true;
 }

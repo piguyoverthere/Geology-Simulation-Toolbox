@@ -1635,6 +1635,14 @@ a few at a time (a tenth of the excess a step, at least 20 cells) and go back to
 fields. In a test with towns held at 4,000 people, farmland at 1.44% of the land fell to a 1% cap
 over nine town steps and stayed there.
 
+## Trails need walkers (1.7.1b)
+
+Footpaths stay trodden while there are people to walk them. With no civilization (Civilization off,
+or every town gone), the trails the towns made aren't walked any more: they're no longer kept bare,
+so plants close over them, and after 240 town steps (about two years at the usual speed) they're
+gone from the map and the Footpaths list. Footpaths you drew with the Footpath tool are yours and
+stay. (Before, every footpath was re-trodden every step, civilization or not.)
+
 ## Keeping trails from getting too dense
 
 Towns' trails (park trails, old-growth trails, wilderness trails) used to pile up: each one was
