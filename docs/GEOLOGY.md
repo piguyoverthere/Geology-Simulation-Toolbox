@@ -1931,6 +1931,20 @@ Overlay *Peat bogs*; the inspector shows the depth and carbon.
 In a test on a flattened, wet, cool patch: seeded at 1.36 deep, 1.91 after 1,500 steps (the *Peat bog*
 biome, 15.7 t of carbon a cell); drained, it was down to 1.53 after 300 steps and showed as shrubland.
 
+## Crust age (`src/sim/crustAge.js`)
+
+How long ago the rock at the surface formed (overlay *Crust age*, log colour scale; the inspector
+gives it in words). Rock made during the simulation is dated from the year it formed: every new
+surface deposit (lava, ash, blast and pyroclastic deposits) and every pluton or dike records its year
+(world.rockBorn, world.intrusionBorn), so a fresh flow shows red and ages from there. The original
+bedrock is dated by its province, varying a little from region to region: gneiss 1.1–1.5 billion
+years, schist 0.6–0.8 billion, marble 0.35–0.45 billion; granite cores 200–400 million; sedimentary
+layers 15–25 million at the top of the pile to a few hundred million at the bottom (so erosion
+cutting down exposes older rock); volcanic plateau lavas 10–25 million; a stratovolcano tens of
+thousands of years near its summit to ~1 million at its base. In a test on a 256 map the medians
+were: metamorphic 1.15 billion, granite 312 million, sedimentary 207 million, volcanic plateau 18
+million; a basalt flow cooled into rock that read "formed this year".
+
 ## Explosive rhyolite (`src/sim/volcanism.js`)
 
 Rhyolitic eruptions (the Erupt tool's Rhyolitic type, or a zone's) are the explosive ones:

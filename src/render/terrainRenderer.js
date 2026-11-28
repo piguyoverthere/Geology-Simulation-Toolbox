@@ -6,6 +6,7 @@ import { forestColor } from '../sim/forests.js';
 import { SHORES, SHORE, MARINE, MARINE_ID, seaTemp, waterTempAt, marineShown, marineColor, coastParams } from '../sim/coast.js';
 import { waterQuality } from '../sim/waterQuality.js';
 import { dominantAnimal } from '../sim/ecology.js';
+import { crustAgeAt } from '../sim/crustAge.js';
 import { SPECIES, OPEN, steadyCover, canopyHeightAt } from '../sim/species.js';
 import { DISEASE_BY_ID } from '../sim/disease.js';
 import { carbonAt } from '../sim/forestCarbon.js';
@@ -66,6 +67,7 @@ export const OVERLAYS = {
   ruins: 'Ruins',
   wetlands: 'Drained wetlands',
   bogs: 'Peat bogs',
+  crustAge: 'Crust age',
   canopy: 'Canopy height',
   volcanic: 'Volcanic zones',
   underground: 'Underground: groundwater & magma',
@@ -445,6 +447,14 @@ export class TerrainRenderer {
             const t = o.value(w, i);
             col = t > 0.02 ? mix(o.lo, o.hi, Math.min(1, t), S3) : (o.base ? o.base(w, i) : OV_LAND).slice();
           }
+          shade(col, 0.72 + 0.28 * ny, col);
+        } else if (mode === 'crustAge') {
+          // Crust age, on a log scale: rock formed during the simulation red-orange, through yellow
+          // (thousands of years) and green (millions) to blue and violet (hundreds of millions to
+          // billions)
+          crustAgeAt(w, i, CA_OUT);
+          col = ageColor(CA_OUT.age).slice();
+          if (h < (w.meanSea > -999 ? w.meanSea : -1e9)) mix(col, OV_SEA, 0.45, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'volcanic') {
           // Volcanic zones: the zone pale red (its edge dark red), hotter ground warmer; hot springs
@@ -1016,6 +1026,20 @@ const WATER_SEA = [0.16, 0.42, 0.62], WATER_SHALLOW = [0.40, 0.68, 0.82], WATER_
 const BED_TMP = [0, 0, 0];
 const SPOT_WHITE = [0.97, 0.97, 0.96];
 const OV_LAND = [0.80, 0.80, 0.78], OV_SEA = [0.30, 0.38, 0.48];
+// Crust age colour stops: log10(years) → colour
+const CA_OUT = {};
+export const AGE_STOPS = [[0, [0.92, 0.18, 0.12]], [2, [0.98, 0.45, 0.12]], [4, [0.98, 0.80, 0.25]], [6, [0.62, 0.82, 0.30]], [7, [0.22, 0.66, 0.42]], [8, [0.18, 0.55, 0.72]], [8.7, [0.25, 0.32, 0.78]], [9.3, [0.45, 0.20, 0.62]]];
+function ageColor(y) {
+  const t = Math.log10(Math.max(1, y));
+  if (t <= AGE_STOPS[0][0]) return AGE_STOPS[0][1];
+  for (let k = 1; k < AGE_STOPS.length; k++) {
+    if (t <= AGE_STOPS[k][0]) {
+      const [t0, c0] = AGE_STOPS[k - 1], [t1, c1] = AGE_STOPS[k], f = (t - t0) / (t1 - t0);
+      return [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
+    }
+  }
+  return AGE_STOPS[AGE_STOPS.length - 1][1];
+}
 // Volcanic zones (sim/vzones.js)
 const VZ_HOT = [0.95, 0.55, 0.35], VZ_ZONE = [0.90, 0.40, 0.30], VZ_EDGE = [0.55, 0.08, 0.06], SPRING = [0.20, 0.78, 0.80], GEYSER = [0.97, 0.98, 1.0], SULFUR = [0.93, 0.86, 0.22], SINTER = [0.93, 0.90, 0.80];
 const UG_DRY = [0.86, 0.80, 0.62], UG_WET = [0.12, 0.30, 0.68], UG_HOT = [0.70, 0.20, 0.50], UG_MAGMA = [1.0, 0.45, 0.08], UG_RIM = [0.45, 0.10, 0.05];

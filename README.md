@@ -100,6 +100,8 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
 - **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls
   (the wet and dry seasons, which also set the fire season). Drag the bars; until you do they follow
   the automatic pattern.
+- **Crust age** overlay: how long ago the rock at the surface formed, from rock made this year by an
+  eruption to billion-year-old gneiss; sedimentary rock gets older as erosion cuts deeper.
 - **Canopy height** overlay: how tall the forest stands, from its species, age and the wind.
 - **Peat bogs**: on cool, flat (or, in very wet climates, gently sloping) waterlogged ground, bog
   moss piles up as peat over the ages. A bog holds its own water, so once formed it lasts and spreads;

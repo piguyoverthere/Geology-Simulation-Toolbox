@@ -1109,6 +1109,17 @@ export class Toolbox {
       ramp(K[0], K[1], K[2], K[3]);
       L.append(el('div', 'tb-note', K[4] + (D[K[5]] === false ? ' (Switched off in its settings.)' : '')));
     }
+    else if (mode === 'crustAge') {
+      items('Crust age (how long ago the rock formed)', [
+        { label: 'Formed in this simulation', color: [0.92, 0.18, 0.12], help: 'Lava, ash and pyroclastic deposits, plutons and dikes made since the simulation began: red when fresh, orange after a hundred years.' },
+        { label: 'Thousands of years', color: [0.98, 0.80, 0.25], help: 'Very young rock: the upper slopes of a stratovolcano.' },
+        { label: 'A million years', color: [0.62, 0.82, 0.30], help: 'Young volcanic rock: the base of a stratovolcano.' },
+        { label: 'Tens of millions', color: [0.22, 0.66, 0.42], help: 'Flood lavas of a volcanic plateau, and the youngest sedimentary layers at the top of a basin.' },
+        { label: 'Hundreds of millions', color: [0.18, 0.55, 0.72], help: 'Deeper sedimentary layers (older the deeper erosion has cut), and granite that cooled deep underground.' },
+        { label: '~500 million', color: [0.25, 0.32, 0.78], help: 'Marble and schist of the metamorphic belts.' },
+        { label: 'Over a billion years', color: [0.45, 0.20, 0.62], help: 'Gneiss: the ancient basement rock of the metamorphic belts.' },
+      ]);
+    }
     else if (mode === 'volcanic') {
       items('Volcanic zones (🌋 tool)', [
         { label: 'Zone (edge dark red)', color: [0.55, 0.08, 0.06], help: 'A volcanic zone you outlined. Set it up under Volcanism & tectonics.' },

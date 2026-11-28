@@ -1,3 +1,4 @@
+import { crustAgeAt, ageText } from '../sim/crustAge.js';
 // Readout for the Inspect tool: everything the simulation knows about the cell under the cursor.
 
 import { BIOMES, classifyBiome } from '../render/biomes.js';
@@ -125,6 +126,7 @@ export class Inspector {
         w.cropPest && w.cropPest[i] > 0.05 ? ['Crop pests', `${bar(Math.min(1, w.cropPest[i]), '#8a6a30')} ${dim(`harvest down ${Math.round(60 * w.cropPest[i])}%`)}`] : null,
         w.soilSalt && w.soilSalt[i] > 0.05 && !wet ? ['Salt', `${bar(Math.min(1, w.soilSalt[i]), '#ddd8c8')} ${dim(w.soilSalt[i] > 0.6 ? 'salted up: crops failing' : 'salt building up from irrigation')}`] : null,
         w.ruins && w.ruins[i] > 0.05 ? ['Ruins', dim(w.landUse && w.landUse[i] === 3 ? 'an old, abandoned road' : 'the ruins of an abandoned town')] : null,
+        ['Crust age', (() => { const o = crustAgeAt(w, i); return `${ageText(o.age)} ${dim(o.formed ? 'formed in this simulation' : 'the bedrock')}`; })()],
         w.vzMask && w.vzMask[i] && w.vzones && w.vzones[w.vzMask[i] - 1] ? ['Volcanic zone', `${w.vzones[w.vzMask[i] - 1].name} ${dim(`chamber ${Math.round(Math.min(1, w.vzones[w.vzMask[i] - 1].fill || 0) * 100)}% full`)}`] : null,
         w.gwTemp && w.gwTemp[i] > 25 ? ['Groundwater heat', `${Math.round(w.gwTemp[i])} °C ${dim(w.gwTemp[i] > 90 ? 'near boiling: flashing to steam in the cracks' : 'heated by magma below')}`] : null,
         w.hotSpring && w.hotSpring[i] > 0 ? ['Hot spring', `${Math.round(w.hotSpring[i])} °C ${dim(`${w.geysers && w.geysers[i] ? `a geyser, every ~${Math.round(w.geysers[i].period || 0)} s` : 'a hot pool'}${w.hotSpring[i] > 80 && w.waterPH && w.waterPH[i] < 4 ? ' · archaea (Sulfolobus) in the acid water' : w.hotSpring[i] > 80 ? ' · archaea and heat-loving bacteria' : ''}`)}`] : null,

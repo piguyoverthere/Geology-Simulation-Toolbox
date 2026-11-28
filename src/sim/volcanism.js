@@ -25,6 +25,7 @@ import { recordShock } from './seismo.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
+import { simYear } from './crustAge.js';
 
 export const ERUPTION_TYPES = {
   basaltic: {
@@ -337,6 +338,11 @@ function layAshAndBurn(world, cx, cz, amount, r) {
   });
 }
 
+function bornIntrusion(world, i) {
+  if (!world.intrusionBorn || world.intrusionBorn.length !== world.height.length) world.intrusionBorn = new Float32Array(world.height.length);
+  world.intrusionBorn[i] = simYear();
+}
+
 /** Add `thick` of new rock on top of cell i, recording it as a surface deposit. */
 function depositRock(world, i, thick, rock) {
   const h = world.height[i];
@@ -345,6 +351,9 @@ function depositRock(world, i, thick, rock) {
   if (!(exposed && world.surfaceRock[i] === rock)) {
     world.surfaceRock[i] = rock;
     world.surfaceBase[i] = h;
+    // (when it formed: sim/crustAge.js)
+    if (!world.rockBorn || world.rockBorn.length !== world.height.length) world.rockBorn = new Float32Array(world.height.length);
+    world.rockBorn[i] = simYear();
   }
   world.height[i] = h + thick;
   world.prevHeight[i] = world.height[i]; // the vegetation step shouldn't count this as erosion
@@ -439,7 +448,7 @@ function plutonUpdate(world, ev, dt) {
     // The granite body: its top sits a few units below the surface at the centre and dives deeper
     // toward the edges, so erosion of the dome exposes the core first.
     forDisc(N, ev.x, ev.z, ev.r, (i, f) => {
-      world.intrusionRock[i] = ROCK_INDEX.granite;
+      world.intrusionRock[i] = ROCK_INDEX.granite; bornIntrusion(world, i);
       world.intrusionTop[i] = H[i] - 3 - (1 - f) * ev.r * 0.8;
     });
   }
@@ -470,7 +479,7 @@ function dikeUpdate(world, ev, dt) {
   for (let s = p0 * len; s <= p1 * len; s += 0.5) {
     const x = ev.a.x + (ev.b.x - ev.a.x) * s / len, z = ev.a.z + (ev.b.z - ev.a.z) * s / len;
     forDisc(N, x, z, 1.6, (i) => {
-      world.intrusionRock[i] = ROCK_INDEX.basalt;
+      world.intrusionRock[i] = ROCK_INDEX.basalt; bornIntrusion(world, i);
       world.intrusionTop[i] = Infinity; // reaches the surface
       world.height[i] += 0.04;          // magma pressure bulges the ground a little
       world.prevHeight[i] = world.height[i];
