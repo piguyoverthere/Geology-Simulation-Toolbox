@@ -133,7 +133,7 @@ export class Toolbox {
       select('Type', labels(INTRUSION_TYPES), app.volcanoSettings, 'intrusion',
         `Magma that cools underground.${helps(INTRUSION_TYPES)}`, this),
       el('div', 'tb-group-label', 'Volcanic zones (🌋 tool)'),
-      el('div', 'tb-note', 'Outline a zone with the 🌋 tool: it lives on its own over a magma chamber. The outline is hidden on the map; see it with the Volcanic zones and Underground overlays.'),
+      el('div', 'tb-note', 'Outline a zone with the 🌋 tool, like a polygon: it lives on its own over a magma chamber. It shows on the map as a thin orange outline (also listed under Drawings, where ✕ removes it); see its heat and chamber in the Volcanic zones and Underground overlays.'),
       (this.zoneList = el('div', 'vz-list')),
       el('div', 'tb-group-label', 'What volcanic zones do'),
       ...[
@@ -549,7 +549,7 @@ export class Toolbox {
       txt.title = d.describe(s);
       row.append(dot, txt);
       // A closed shape can be made a protected zone (kept wild: no towns, farms or industry)
-      if (s !== d.current && s.closed) {
+      if (s !== d.current && s.closed && !s.vzone) {
         const prot = el('button', 'draw-protect' + (s.protected ? ' on' : ''), '🛡');
         prot.title = s.protected ? 'Protected zone: no towns, farms, industry or new roads inside. Click to unprotect.' : 'Make this a protected zone: towns, farms and industry can\'t expand into it, and roads between towns go round it.';
         prot.addEventListener('click', () => { s.protected = !s.protected; d.onChange(); });
@@ -870,26 +870,35 @@ export class Toolbox {
         slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this),
         select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this),
         select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this),
-        (z.readout = el('div', 'vz-readout')));
+        this.zoneReadout(z));
       const row = el('div', 'tb-row');
       row.append(
         button('Erupt now', () => { z.fill = 1; }, '', 'Fill the chamber: it erupts at the next zone step, with its expected size and the type set above.', this),
         button('Focus', () => { if (z.ch) this.app.focusOn(Math.round(z.ch.x), Math.round(z.ch.z)); }, '', 'Look at the zone.', this),
-        button('Remove', () => { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone (what it made stays).', this));
+        button('Remove', () => { const s = this.app.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.app.drawings.remove(s.id); else { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; } this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone and its outline (what it made stays).', this));
       card.append(row);
       L.append(card);
     }
     this.updateZones();
   }
 
+  /** A zone's readout element (kept here, not on the zone: the zone is saved, an element can't be). */
+  zoneReadout(z) {
+    if (!this.zoneReadouts) this.zoneReadouts = new Map();
+    const e = el('div', 'vz-readout');
+    this.zoneReadouts.set(z.id, e);
+    return e;
+  }
+
   /** The zones' live readouts. */
   updateZones() {
     const w = this.app.world;
     for (const z of w.vzones || []) {
-      if (!z.readout) continue;
+      const ro = this.zoneReadouts && this.zoneReadouts.get(z.id);
+      if (!ro) continue;
       if (!z.ch) { try { ensureZones(w); } catch { /* none */ } }
       const ch = z.ch;
-      if (!ch) { z.readout.textContent = 'Too small: draw it bigger.'; continue; }
+      if (!ch) { ro.textContent = 'Too small: draw it bigger.'; continue; }
       const fill = Math.min(1, z.fill || 0), rate = (z.freq / 10) * (1.25 - 0.6 * z.stability);
       const yrs = rate > 0 ? Math.max(0, (1 - fill) / rate) : Infinity;
       const vei = veiOf(z.nextSize ?? z.strength, z.nextGiant);
@@ -898,7 +907,7 @@ export class Toolbox {
       const M = w.vzMask, k = (w.vzones || []).indexOf(z) + 1;
       if (M && w.hotSpring) for (let i = 0; i < M.length; i++) if (M[i] === k) { if (w.hotSpring[i] > 0) springs++; if (w.fumarole && w.fumarole[i] > 0) vents++; }
       const geysers = Object.keys(w.geysers || {}).filter((i) => M && M[i] === k).length;
-      z.readout.innerHTML = `Magma chamber ${Math.round(Math.max(0, (z.topH ?? 0) - ch.top))} deep, ${Math.round(ch.R * 2)} wide, <b>${Math.round(fill * 100)}% full</b>` +
+      ro.innerHTML = `Magma chamber ${Math.round(Math.max(0, (z.topH ?? 0) - ch.top))} deep, ${Math.round(ch.R * 2)} wide, <b>${Math.round(fill * 100)}% full</b>` +
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
         `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${z.nextGiant ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +

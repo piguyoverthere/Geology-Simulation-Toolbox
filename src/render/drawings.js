@@ -49,6 +49,7 @@ function simplifyRun(sub, eps, out) {
   return out;
 }
 
+export const VZONE_COLOR = '#ff7a3d';
 export const DRAW_COLORS = { '#ffd24a': 'Yellow', '#ff5a4f': 'Red', '#4fc3ff': 'Blue', '#7dff6a': 'Green', '#ffffff': 'White', '#c77dff': 'Purple' };
 
 const LIFT = 0.45;  // how far lines float above the ground (avoids z-fighting)
@@ -78,12 +79,13 @@ export class Drawings {
 
   // --- Editing ---------------------------------------------------------------------------------
 
-  /** Click with the draw tool at grid point p. */
-  click(p) {
+  /** Click with the draw tool at grid point p (opts.vzone: the Volcanic zone tool, always a polygon). */
+  click(p, opts = {}) {
     if (!this.current) {
-      this.current = { id: this.nextId++, points: [], closed: false, color: drawSettings.color, obj: null, label: null };
-      this.current.name = `${drawSettings.shape === 'polygon' ? 'Polygon' : 'Path'} ${this.current.id}`;
-      this.current.wantPolygon = drawSettings.shape === 'polygon';
+      this.current = { id: this.nextId++, points: [], closed: false, color: opts.vzone ? VZONE_COLOR : drawSettings.color, obj: null, label: null };
+      this.current.name = opts.vzone ? 'Volcanic zone' : `${drawSettings.shape === 'polygon' ? 'Polygon' : 'Path'} ${this.current.id}`;
+      this.current.wantPolygon = opts.vzone || drawSettings.shape === 'polygon';
+      if (opts.vzone) this.current.vzoneDraft = true;
     }
     const pts = this.current.points;
     // Clicking the first point closes the shape into a polygon
@@ -105,11 +107,13 @@ export class Drawings {
     this.current = null;
     this.band.visible = false;
     const closed = close ?? s.wantPolygon;
-    if (s.points.length < 2 || (closed && s.points.length < 3)) { this.dispose(s); this.onChange(); return; }
-    s.closed = closed;
+    if (s.points.length < 2 || (closed && s.points.length < 3) || (s.vzoneDraft && s.points.length < 3)) { this.dispose(s); this.onChange(); return; }
+    s.closed = closed || !!s.vzoneDraft;
     if (closed && s.name.startsWith('Path')) s.name = s.name.replace('Path', 'Polygon');
     if (!closed && s.name.startsWith('Polygon')) s.name = s.name.replace('Polygon', 'Path');
     this.shapes.push(s);
+    // (a volcanic zone: the zone itself is made by the app, sim/vzones.js)
+    if (s.vzoneDraft) { delete s.vzoneDraft; if (this.onZone) this.onZone(s); }
     this.build(s);
     this.onChange();
   }
@@ -134,8 +138,10 @@ export class Drawings {
   remove(id) {
     const k = this.shapes.findIndex((s) => s.id === id);
     if (k < 0) return;
-    this.dispose(this.shapes[k]);
+    const s = this.shapes[k];
+    this.dispose(s);
     this.shapes.splice(k, 1);
+    if (s.vzone && this.onZoneRemoved) this.onZoneRemoved(s);
     this.onChange();
   }
 
@@ -194,9 +200,11 @@ export class Drawings {
       const d = this.drape(pts, closed);
       // WebGL lines are always 1 px wide, so the line is a ribbon lying on the ground, with a
       // wider dark halo under it so it reads on any colour of ground
-      const halo = new THREE.Mesh(this.ribbon(d, 1.5), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide }));
+      // (volcanic zones: a thinner outline)
+      const thin = s.vzone || s.vzoneDraft ? 0.5 : 1;
+      const halo = new THREE.Mesh(this.ribbon(d, 1.5 * thin), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide }));
       halo.renderOrder = 8;
-      const line = new THREE.Mesh(this.ribbon(d, 0.85), new THREE.MeshBasicMaterial({ color, depthTest: false, side: THREE.DoubleSide }));
+      const line = new THREE.Mesh(this.ribbon(d, 0.85 * thin), new THREE.MeshBasicMaterial({ color, depthTest: false, side: THREE.DoubleSide }));
       line.renderOrder = 9;
       obj.add(halo, line);
     }
@@ -208,7 +216,7 @@ export class Drawings {
     });
     const vg = new THREE.BufferGeometry();
     vg.setAttribute('position', new THREE.BufferAttribute(vp, 3));
-    const dots = new THREE.Points(vg, new THREE.PointsMaterial({ color, size: 9, sizeAttenuation: false, depthTest: false }));
+    const dots = new THREE.Points(vg, new THREE.PointsMaterial({ color, size: s.vzone || s.vzoneDraft ? 6 : 9, sizeAttenuation: false, depthTest: false }));
     dots.renderOrder = 10;
     if (edges) obj.add(dots);
     if (closed) obj.add(this.fill(pts, color));
@@ -328,8 +336,9 @@ export class Drawings {
       this.container.append(s.label);
     }
     // (a town's park or a National Forest is labelled with its name alone)
-    s.label.innerHTML = s.park ? `<b style="color:${s.color}">${s.name}</b>` : `<b style="color:${s.color}">${s.name}</b><br>${this.describe(s)}`;
-    s.label.classList.toggle('park-label', !!s.park);
+    // (and so is a volcanic zone)
+    s.label.innerHTML = s.park || s.vzone ? `<b style="color:${s.color}">${s.vzone ? '🌋 ' : ''}${s.name}</b>` : `<b style="color:${s.color}">${s.name}</b><br>${this.describe(s)}`;
+    s.label.classList.toggle('park-label', !!(s.park || s.vzone));
   }
 
   dispose(s) {
@@ -379,7 +388,7 @@ export class Drawings {
     for (const s of all) {
       if (!s.label) continue;
       // (parks follow the View → Show park names setting; your own drawings, Drawings → labels)
-      const shown = s.park ? this.renderer.showParkNames !== false : drawSettings.labels;
+      const shown = s.park || s.vzone ? this.renderer.showParkNames !== false : drawSettings.labels;
       if (!shown || !s.points.length) { s.label.style.display = 'none'; continue; }
       // Anchor: the centroid of a polygon, the last point of a path
       let ax, az;

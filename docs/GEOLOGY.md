@@ -1933,8 +1933,10 @@ biome, 15.7 t of carbon a cell); drained, it was down to 1.53 after 300 steps an
 
 ## Volcanic zones (`src/sim/vzones.js`, the 🌋 tool)
 
-Outline an area with the Volcanic zone tool (click points, close it; shift-click removes one). The
-outline is hidden on the map, seen only in the *Volcanic zones* and *Underground* overlays. Each
+Outline an area with the Volcanic zone tool, the way you draw a polygon (click points, close it;
+shift-click removes one). Like a park it's a drawn polygon (world.vzones keeps the zone; its outline,
+thinner than a park's and orange, is in the Drawings list, where ✕ removes both), and its heat and
+chamber show in the *Volcanic zones* and *Underground* overlays. Each
 zone (world.vzones, saved) is set up under Volcanism & tectonics and runs every 30 frames, on top of
 any eruptions you start by hand. Every part below is a setting (vzParams), all on to begin with.
 

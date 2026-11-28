@@ -19,8 +19,7 @@ import { qualityParams } from './sim/waterQuality.js';
 import { oceanParams } from './sim/ocean.js';
 import { windParams, updateWind, windErosion } from './sim/wind.js';
 import { CurrentPaths } from './render/currentPaths.js';
-import { VZoneEditor } from './render/vzoneEditor.js';
-import { vzoneStep, vzParams } from './sim/vzones.js';
+import { vzoneStep, vzParams, newZone, removeZoneAt } from './sim/vzones.js';
 import { ecoParams, ecologyStep } from './sim/ecology.js';
 import { fireFollowerStep } from './sim/fireFollowers.js';
 import { fungiStep } from './sim/fungi.js';
@@ -57,7 +56,7 @@ import { Home } from './ui/home.js';
 import { MenuBar } from './ui/menubar.js';
 import { APP_VERSION, tooNew } from './version.js';
 import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen } from './core/worldGrid.js';
-import { Drawings, drawSettings } from './render/drawings.js';
+import { Drawings, drawSettings, VZONE_COLOR } from './render/drawings.js';
 import { lavaStep, flowStep, volcanoSettings } from './sim/volcanism.js';
 import { fireStep, fireParams, fuelStep } from './sim/fire.js';
 import { landslideCheck, debrisStep, landslideParams } from './sim/landslides.js';
@@ -120,12 +119,15 @@ class App {
     this.effects = new Effects(this.scene, this.world, this.renderer);
     this.drawSettings = drawSettings;
     this.drawings = new Drawings(this.scene, this.world, this.renderer, document.getElementById('labels'));
+    // Volcanic zones are drawn polygons like parks (thinner): the outline makes the zone (sim/vzones.js)
+    this.drawings.onZone = (s) => { const z = newZone(this.world, s.points); s.vzone = z.id; s.name = z.name; this.world.dirty = true; this.toolbox?.renderZones?.(); };
+    this.drawings.onZoneRemoved = (s) => {
+      const zs = this.world.vzones || [], k = zs.findIndex((z) => z.id === s.vzone);
+      if (k >= 0) zs.splice(k, 1);
+      this.world.vzKey = null; this.world.dirty = true; this.toolbox?.renderZones?.();
+    };
     this.currentPaths = new CurrentPaths(this.scene, this.world, this.renderer);
-    this.vzEditor = new VZoneEditor(this.scene, this.world, this.renderer, (zone) => {
-      // (a new zone: show it, in its overlay, and list it in the panel)
-      if (zone) { this.renderer.colorMode = 'volcanic'; this.menubar?.refresh(); }
-      this.world.dirty = true; this.toolbox.renderZones?.();
-    });
+
     this.wildlife = new WildlifeMarkers(this.scene, this.world, this.renderer);
     this.townLabels = new TownLabels(document.getElementById('labels'), this);
     this.pathLabels = new PathLabels(document.getElementById('labels'), this);
@@ -290,7 +292,7 @@ class App {
     this.raycaster = new THREE.Raycaster();
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('dblclick', () => { if (TOOLS[this.tool].drawZone) this.vzEditor.finish(); if (TOOLS[this.tool].draw) this.drawings.finish(); if (TOOLS[this.tool].drawCurrent) this.currentPaths.finish(); });
+    canvas.addEventListener('dblclick', () => { if (TOOLS[this.tool].draw || TOOLS[this.tool].drawZone) this.drawings.finish(); if (TOOLS[this.tool].drawCurrent) this.currentPaths.finish(); });
     const track = (e) => {
       const rect = canvas.getBoundingClientRect();
       this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -309,7 +311,12 @@ class App {
       if (!hit) return;
       const t = TOOLS[this.tool];
       if (t.draw) { this.drawings.click(hit); return; }
-      if (t.drawZone) { this.vzEditor.click(hit, e.shiftKey); return; }
+      if (t.drawZone) {
+        // (shift-click: remove the zone under the pointer, and its outline)
+        if (e.shiftKey) { const zs = this.world.vzones || [], z = zs.find((q) => inZone(q, hit)); if (z) { const s = this.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.drawings.remove(s.id); else removeZoneAt(this.world, hit.x, hit.z); this.toolbox.renderZones?.(); } return; }
+        this.drawings.click(hit, { vzone: true });
+        return;
+      }
       if (t.drawCurrent) { this.currentPaths.click(hit, e.shiftKey, 0.4 + 1.6 * this.brush.strength, Math.max(3, Math.min(20, this.brush.radius))); return; }
       if (t.line) {
         // Drag tools: remember the start; placed on release
@@ -348,15 +355,10 @@ class App {
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this.redo(); return; } // (Ctrl+Y: redo, as on Windows)
       if (e.key === ' ') { e.preventDefault(); this.toggleSim(); return; }
-      if (TOOLS[this.tool].draw && this.drawings.current) {
+      if ((TOOLS[this.tool].draw || TOOLS[this.tool].drawZone) && this.drawings.current) {
         if (e.key === 'Enter') { this.drawings.finish(); return; }
         if (e.key === 'Escape') { this.drawings.cancel(); return; }
         if (e.key === 'Backspace') { e.preventDefault(); this.drawings.undoPoint(); return; }
-      }
-      if (TOOLS[this.tool].drawZone && this.vzEditor.draft) {
-        if (e.key === 'Enter') { this.vzEditor.finish(); return; }
-        if (e.key === 'Escape') { this.vzEditor.cancel(); return; }
-        if (e.key === 'Backspace') { e.preventDefault(); this.vzEditor.undoPoint(); return; }
       }
       if (TOOLS[this.tool].drawCurrent && this.currentPaths.draft) {
         if (e.key === 'Enter') { this.currentPaths.finish(); return; }
@@ -414,7 +416,7 @@ class App {
   // --- Actions (called by the toolbox) ---------------------------------------------------------
 
   setTool(id) {
-    if (this.tool === 'draw' && id !== 'draw' && this.drawings) this.drawings.finish();
+    if ((this.tool === 'draw' || this.tool === 'vzone') && id !== this.tool && this.drawings) this.drawings.finish();
     this.tool = id;
     const M = THREE.MOUSE;
     // Free the left button for painting unless the orbit tool is active
@@ -486,7 +488,21 @@ class App {
     if (names.length) this.setSaveStatus(`Washed away by the sea: ${names.join(', ')}`);
   }
 
+  /** Every volcanic zone has its outline among the drawings (and every zone outline its zone). */
+  syncZoneShapes() {
+    const d = this.drawings, zs = this.world.vzones || [];
+    for (const z of zs) {
+      const s = d.shapes.find((q) => q.vzone === z.id);
+      if (!s) {
+        const sh = { id: d.nextId++, name: z.name, points: z.pts.map((p) => ({ ...p })), closed: true, color: VZONE_COLOR, protected: false, limited: false, restrict: {}, vzone: z.id, obj: null, label: null };
+        d.shapes.push(sh); d.build(sh);
+      } else if (s.name !== z.name) { s.name = z.name; d.updateLabel(s); }
+    }
+    for (const s of [...d.shapes]) if (s.vzone && !zs.some((z) => z.id === s.vzone)) { d.dispose(s); d.shapes.splice(d.shapes.indexOf(s), 1); }
+  }
+
   afterLoad() {
+    this.syncZoneShapes();
     const w = this.world;
     updateTemperature(w);
     updatePrecip(w);
@@ -1004,3 +1020,14 @@ function clampI(v, n) { return Math.min(n - 1, Math.max(0, Math.round(v))); }
 loadMods().catch((err) => console.warn('Mods could not be loaded', err)).finally(() => { window.app = new App(); });
 // (full screen with the first click or key press, if the setting is on: ui/fullscreen.js)
 armAutoFullscreen();
+
+/** Whether grid point p is inside a volcanic zone's outline. */
+function inZone(z, p) {
+  const pts = z.pts;
+  let inside = false;
+  for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+    const A = pts[a], B = pts[b];
+    if ((A.z > p.z) !== (B.z > p.z) && p.x < ((B.x - A.x) * (p.z - A.z)) / (B.z - A.z) + A.x) inside = !inside;
+  }
+  return inside;
+}

@@ -232,7 +232,7 @@ export const TOOLS = {
   },
   vzone: {
     label: 'Volcanic zone', group: 'Tectonics', icon: '🌋', editsTerrain: false, drawZone: true,
-    help: 'Outline a volcanic zone: click points around it and close it (click the first point, double-click or Enter; Backspace takes a point back, Escape cancels). It lives on its own over a magma chamber: hot springs, sulfur vents and geysers, steam quakes, swelling and quake swarms before eruptions, eruptions of its own, lahars, ash, calderas and crater lakes. The outline is hidden on the map: see it with the Volcanic zones and Underground overlays, and set each zone up under Volcanism & tectonics. Shift-click inside a zone removes it.',
+    help: 'Outline a volcanic zone: click points around it and close it (click the first point, double-click or Enter; Backspace takes a point back, Escape cancels). It lives on its own over a magma chamber: hot springs, sulfur vents and geysers, steam quakes, swelling and quake swarms before eruptions, eruptions of its own, lahars, ash, calderas and crater lakes. It shows as a thin orange outline, like a park, and is listed under Drawings; see its heat and magma chamber in the Volcanic zones and Underground overlays, and set each zone up under Volcanism & tectonics. Shift-click inside a zone (or ✕ in the Drawings list) removes it.',
     apply() {},
   },
   intrude: {

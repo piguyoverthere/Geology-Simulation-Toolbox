@@ -75,8 +75,8 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   sandy shores stay beaches, so coasts vary along their length. Knots of tougher rock are left
   standing in the sea as **stacks and small islands** (trees still on top), and narrow necks are cut
   through, so headlands break off into islands (Sea: **Cliff cutting**, **Sea stacks & islands**).
-- **Volcanic zones** (🌋 tool): outline a volcanic area (hidden on the map; seen in the *Volcanic
-  zones* and *Underground* overlays). Each sits over a magma chamber (shown in the Cross-section tool
+- **Volcanic zones** (🌋 tool): outline a volcanic area like a park polygon (a thin orange outline, listed
+  under Drawings; its heat and chamber in the *Volcanic zones* and *Underground* overlays). Each sits over a magma chamber (shown in the Cross-section tool
   and the Underground overlay) that fills and erupts on its own: **Eruptions per decade**, **Average
   strength**, **Stability**, **Eruption type** and a **Next eruption** override, with live readouts
   (how full, swelling, SO₂, expected VEI and when). Groundwater heated by it flashes to steam in the
