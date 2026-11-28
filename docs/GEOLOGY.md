@@ -1970,7 +1970,8 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   3.5% × (0.5 + Stability) × (0.6 + 0.4 × strength) of them are gigantic (VEI 7). Its type is the
   zone's Eruption type unless Next eruption overrides it (once). The vent is the hottest spot near the
   middle (a fissure for basalt). The panel shows the chamber's depth, width and fill, the swelling,
-  the SO₂, the expected VEI and roughly when.
+  the SO₂, the expected VEI and roughly when; −10% / +10% magma buttons drain or fill the chamber by
+  hand, and Erupt now fills it.
 - **Warning signs**: the ground over the chamber swells by fill × (0.6 + 1.1 × size) (×1.8 for a
   giant) and sinks back after; swarms of M 1.8–3.8 quakes over the chamber once it's over 72% full;
   the vents' gas (SO₂ t/day) surges × (1 + 6 × fill³); the groundwater and springs heat up by up to

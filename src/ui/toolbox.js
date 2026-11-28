@@ -874,6 +874,8 @@ export class Toolbox {
         this.zoneReadout(z));
       const row = el('div', 'tb-row');
       row.append(
+        button('−10% magma', () => { z.fill = Math.max(0, (z.fill || 0) - 0.1); this.updateZones(); }, '', 'Drain 10% of the magma from the chamber (the swelling, quakes and gas ease off; it erupts later).', this),
+        button('+10% magma', () => { z.fill = Math.min(1, (z.fill || 0) + 0.1); this.updateZones(); }, '', 'Fill the magma chamber by another 10% (the ground swells, quakes and gas build as it fills; at 100% it erupts).', this),
         button('Erupt now', () => { z.fill = 1; }, '', 'Fill the chamber: it erupts at the next zone step, with its expected size and the type set above.', this),
         button('Focus', () => { if (z.ch) this.app.focusOn(Math.round(z.ch.x), Math.round(z.ch.z)); }, '', 'Look at the zone.', this),
         button('Remove', () => { const s = this.app.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.app.drawings.remove(s.id); else { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; } this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone and its outline (what it made stays).', this));
