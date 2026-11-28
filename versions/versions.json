@@ -121,5 +121,11 @@
     "version": "1.6.1",
     "date": "2026-11-28",
     "notes": "Faster coasts, cliffs on hard rock, rivers form more easily, peat bogs"
+  },
+  {
+    "version": "1.7.0-beta.1",
+    "date": "2026-11-28",
+    "notes": "Test version: volcanic zones, water minerals & pH, climate timeline, canopy height, deleted simulations stay deleted",
+    "prerelease": true
   }
 ]
