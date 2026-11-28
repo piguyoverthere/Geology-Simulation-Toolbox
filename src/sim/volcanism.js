@@ -94,8 +94,14 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
 
 function eruptionUpdate(world, ev, dt) {
   const N = world.N, type = ev.type;
+  // A small eruption in a lake builds a cinder cone that rises out of the water: a conical island
+  // with a little crater on top (Wizard Island, in Crater Lake)
+  if (ev.t === 0 && (ev.vei || 3) <= 3) {
+    const v0 = ev.vents[0], i0 = Math.round(v0.z) * N + Math.round(v0.x);
+    if (world.water[i0] > 0.4) { coneIsland(world, ev, v0, world.height[i0] + world.water[i0]); ev.cone = true; }
+  }
   // Opening blast: excavate a crater and shake the ground
-  if (ev.t === 0 && ev.crater > 0) {
+  if (ev.t === 0 && ev.crater > 0 && !ev.cone) {
     for (const v of ev.vents) {
       forDisc(N, v.x, v.z, 2 + ev.crater, (i, f) => {
         world.height[i] -= ev.crater * f * f;
@@ -134,7 +140,7 @@ function eruptionUpdate(world, ev, dt) {
 
   // Lava pours out of each vent, fastest early on and tapering off
   const pulse = 1 - 0.7 * (ev.t / ev.duration);
-  const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
+  const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : ev.cone ? 0.2 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
   for (const v of ev.vents) {
     let w = 0;
     forDisc(N, v.x, v.z, 2, (i, f) => { w += f; });
@@ -168,6 +174,7 @@ function ashFall(world, vx, vz, radius, amount) {
     const thick = amount * Math.exp(-2.2 * d) * Math.min(1, f * 2);
     if (thick < 0.002) return;
     depositRock(world, i, thick, ROCK_INDEX.tuff);
+    ashCover(world, i, thick * 4); // (grey ash over everything, bare ground too)
     // A dusting of ash weighs plants down a little; only a thick fall buries them
     world.vegetation[i] *= 1 - Math.min(0.5, thick * 3);
     // Ash weathers into soil fairly quickly; thick beds take longer
@@ -228,11 +235,30 @@ export function flowStep(world, dt) {
   return true;
 }
 
+/** A cinder cone built up from the lake floor to a little above the water at `level`. */
+function coneIsland(world, ev, v, level) {
+  const N = world.N, H = world.height;
+  const top = level + 1.5 + 1.2 * ev.size, slope = 0.75; // (cinder piles at ~35°)
+  const rc = Math.min(14, (top - H[Math.round(v.z) * N + Math.round(v.x)]) / slope + 1);
+  forDisc(N, v.x, v.z, rc, (i) => {
+    const x = i % N, z = (i / N) | 0, d = Math.hypot(x - v.x, z - v.z);
+    let target = top - d * slope;
+    if (d < 1.2) target -= 0.7 * (1 - d / 1.2); // (the little crater on top)
+    if (target > H[i]) {
+      const add = target - H[i];
+      depositRock(world, i, add, ev.type.rock);
+      world.water[i] = Math.max(0, world.water[i] - add);
+    }
+  });
+  world.dirty = true;
+}
+
 /**
  * The whole volcano falls into its emptied magma chamber: the mountain around the vent, out to where
- * its slopes level off, drops into a deep, steep-walled caldera well below the land around it, which
- * fills with water to its lowest rim: a giant crater lake (Crater Lake, Oregon, from Mount Mazama).
- * The lake is kept up by the rain afterwards (world.calderaLakes, sim/vzones.js).
+ * its slopes level off, drops into a wide, flat-floored caldera a few units below its rim. Nothing
+ * fills it by hand: the rain and the streams running in fill it into a crater lake over time
+ * (Crater Lake, Oregon, from Mount Mazama), and small eruptions in the lake later build cone
+ * islands (Wizard Island).
  */
 export function collapseMountain(world, ev) {
   const N = world.N, H = world.height, v = ev.vents[Math.floor(ev.vents.length / 2)];
@@ -251,25 +277,23 @@ export function collapseMountain(world, ev) {
   }
   if (!isFinite(rim)) return;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
-  const depth = 8 + 7 * ev.size, floor = rim - depth;
+  // (a few units deep, not a pit: and kept above the sea, unless the rim itself is that low, so the
+  // sea doesn't pour in and the coast doesn't treat its walls as sea cliffs)
+  const depth = 3 + 1.6 * ev.size;
+  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : rim - depth;
   for (let z = Math.max(1, cz - R - 1); z <= Math.min(N - 2, cz + R + 1); z++) for (let x = Math.max(1, cx - R - 1); x <= Math.min(N - 2, cx + R + 1); x++) {
     const d = Math.hypot(x - cx, z - cz) / R;
     if (d >= 1) continue;
     const i = z * N + x;
-    // (a flat floor, then steep walls up to the rim)
-    const t = d < 0.7 ? 0 : (d - 0.7) / 0.3, target = floor + (rim - 0.3 - floor) * t * t * (3 - 2 * t);
+    // (a flat floor, then walls sloping up to the rim)
+    const t = d < 0.55 ? 0 : (d - 0.55) / 0.45, target = floor + (rim - 0.3 - floor) * t * t * (3 - 2 * t);
     if (H[i] > target) { H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; }
     world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
     world.lava[i] = 0;
   }
-  // The crater lake: filled to just below the lowest rim (unless the sea gets in)
-  const level = Math.max(rim - 0.6, sea);
-  for (let z = Math.max(1, cz - R); z <= Math.min(N - 2, cz + R); z++) for (let x = Math.max(1, cx - R); x <= Math.min(N - 2, cx + R); x++) {
-    if (Math.hypot(x - cx, z - cz) >= R) continue;
-    const i = z * N + x;
-    if (H[i] < level) world.water[i] = Math.max(world.water[i], level - H[i]);
-  }
-  (world.calderaLakes ||= []).push({ x: cx, z: cz, R, level: +level.toFixed(2) });
+  // (the broken walls slump to a stable slope: no spires left standing)
+  for (let q = 0; q < 8; q++) thermalStep(world, { x: cx, z: cz, r: R + 3 }, 1);
+  // The basin fills with a lake by itself, from the rain and the water running into it (sim/water.js)
   world.quake = 2.5;
   recordShock(world, 'collapse', 6.2 + 0.6 * ev.size, cx, cz);
   world.dirty = true;
@@ -300,7 +324,7 @@ function blastRing(world, ev, r0, r1) {
       if (world.forestAge) world.forestAge[i] = 0;
       if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.3);
     }
-    if (f > 0.1) depositRock(world, i, 0.15 * f, ROCK_INDEX.tuff);
+    if (f > 0.1) { depositRock(world, i, 0.15 * f, ROCK_INDEX.tuff); ashCover(world, i, 0.5 * f); }
     world.water[i] *= 1 - 0.5 * f;
   }
   for (const t of world.towns || []) {
@@ -331,11 +355,19 @@ function layAshAndBurn(world, cx, cz, amount, r) {
       const thick = amount * f / wsum;
       depositRock(world, i, thick, ROCK_INDEX.tuff);
       world.freshRock[i] = Math.min(0.9, world.freshRock[i] + thick * 3);
+      ashCover(world, i, thick * 3);
     }
     // Hot enough to set plants alight (the wildfire then does the rest)
     if (fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0) world.fire[i] = 0.9;
     world.water[i] *= 0.8;
   });
+}
+
+/** Fresh grey ash lying on the ground at cell i (fades into soil: sim/vzones.js), bare ground included. */
+function ashCover(world, i, amt) {
+  const n = world.height.length;
+  if (!world.ashFall || world.ashFall.length !== n) world.ashFall = new Float32Array(n);
+  world.ashFall[i] = Math.min(1, world.ashFall[i] + amt);
 }
 
 function bornIntrusion(world, i) {

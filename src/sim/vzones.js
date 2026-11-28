@@ -23,7 +23,7 @@
 // Eruptions melt snow and empty crater lakes into lahars (mudflows racing down the valleys), drop
 // ash downwind that smothers crops for a season but weathers into rich volcanic soil over the
 // years, and the biggest leave the chamber empty, so the ground over it collapses into a caldera;
-// craters and calderas fill with lakes. Hot springs and geysers draw visitors to the towns near
+// the rain fills craters and calderas into lakes by itself. Hot springs and geysers draw visitors to the towns near
 // them (tourism). Every one of these is a setting (vzParams), all on to begin with.
 
 import { recordShock } from './seismo.js';
@@ -31,6 +31,7 @@ import { startEruption, ERUPTION_TYPES } from './volcanism.js';
 import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
+import { thermalStep } from './thermal.js';
 
 export const vzParams = {
   enabled: true,
@@ -48,7 +49,6 @@ export const vzParams = {
   ashfall: true,       // ash smothers crops downwind for a season
   steamBlasts: true,   // steam explosions blow out small craters
   calderas: true,      // the biggest eruptions leave a collapsed caldera
-  craterLakes: true,   // craters and calderas fill with lakes
   giants: true,        // now and then a gigantic eruption cools the climate and darkens the sky
   tourism: true,       // hot springs and geysers draw visitors to towns
   volcanicSoils: true, // old ash weathers into rich soil
@@ -207,7 +207,6 @@ export function vzoneStep(world) {
   if (years > 0.05) years = 0.05;
   lastPhase = ph;
   decayAtmosphere(world, years);
-  calderaLakes(world);
   ashAndSoils(world, years);
   waterMinerals(world);
   const zs = world.vzones || [];
@@ -328,8 +327,6 @@ export function vzoneStep(world) {
     }
     // --- Steam explosions: groundwater flashing all at once blows out a small crater ---
     if (vzParams.steamBlasts && rnd() < wetHeat * 0.012 * (0.5 + zone.freq * 0.25)) steamBlast(world, zone, k, vents);
-    // --- Crater lakes: hollows in the zone fill (rain, and the springs feeding them) ---
-    if (vzParams.craterLakes) craterLakes(world, zone, k);
     // --- Landslides unloading the volcano: rock sliding off its flanks takes weight off the chamber,
     // the pressure on the magma drops, its gas comes out of solution and, if it's well filled, it
     // erupts (Mount St Helens, 1980). Only a big slide does it: a giant one, or one 24+ cells across,
@@ -379,20 +376,6 @@ function steamBlast(world, zone, k, vents) {
   world.dirty = true;
 }
 
-/** Hollows in the zone (closed basins) slowly fill with water: crater lakes. */
-function craterLakes(world, zone, k) {
-  const N = world.N, H = world.height, M = world.vzMask, W = world.water, b = zone.box;
-  for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
-    const i = z * N + x;
-    if (M[i] !== k + 1) continue;
-    const s = H[i] + W[i];
-    // (the bottom of a hollow: lower than all around it)
-    if (s < H[i - 1] + W[i - 1] && s < H[i + 1] + W[i + 1] && s < H[i - N] + W[i - N] && s < H[i + N] + W[i + N]) {
-      const g = world.groundwater ? world.groundwater[i] : 0.5;
-      W[i] += 0.02 * (0.4 + g) * (world.precip ? Math.min(1.2, world.precip[i] + 0.3) : 0.8);
-    }
-  }
-}
 
 /** The zone erupts. */
 function erupt(world, zone, k, vents) {
@@ -486,35 +469,26 @@ function ashfall(world, vx, vz, strength) {
 
 function caldera(world, zone, giant) {
   const N = world.N, H = world.height, ch = zone.ch, R = ch.R * (giant ? 1 : 0.8);
-  const depth = (giant ? 9 : 5) * (0.7 + 0.3 * zone.strength);
+  const depth = (giant ? 5 : 3) * (0.7 + 0.3 * zone.strength);
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
   for (let z = Math.max(1, Math.floor(ch.z - R - 2)); z <= Math.min(N - 2, Math.ceil(ch.z + R + 2)); z++) for (let x = Math.max(1, Math.floor(ch.x - R - 2)); x <= Math.min(N - 2, Math.ceil(ch.x + R + 2)); x++) {
     const d = Math.hypot(x - ch.x, z - ch.z) / R;
     if (d >= 1.15) continue;
     // (a flat floor dropped inside ring faults, a steep wall at the edge)
     const s = d < 0.85 ? 1 : d < 1.15 ? 1 - (d - 0.85) / 0.3 : 0;
     const i = z * N + x;
-    H[i] -= depth * s;
+    // (not below the sea, so the sea doesn't pour in: the rain fills it into a lake by itself)
+    const target = Math.max(H[i] - depth * s, H[i] > sea + 2 ? sea + 1.2 : -Infinity);
+    if (target < H[i]) H[i] = target;
     if (world.prevHeight) world.prevHeight[i] = H[i];
     if (s > 0.5) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] = 0; }
   }
+  for (let q = 0; q < 6; q++) thermalStep(world, { x: ch.x, z: ch.z, r: R + 3 }, 1); // (no spires left on the walls)
   zone.calderas = (zone.calderas || 0) + 1; // (the swelling still sinks back gradually, as after any eruption)
   ensureZones(world); world.vzKey = null; // (the chamber sits lower under the collapsed ground)
   world.dirty = true;
 }
 
-/** Calderas left by collapsed mountains stay lakes: rain and springs keep them up to their rim. */
-function calderaLakes(world) {
-  const L = world.calderaLakes;
-  if (!L || !L.length) return;
-  const N = world.N, H = world.height, W = world.water;
-  for (const c of L) {
-    for (let z = Math.max(1, c.z - c.R); z <= Math.min(N - 2, c.z + c.R); z++) for (let x = Math.max(1, c.x - c.R); x <= Math.min(N - 2, c.x + c.R); x++) {
-      if (Math.hypot(x - c.x, z - c.z) >= c.R) continue;
-      const i = z * N + x, top = H[i] + W[i];
-      if (top < c.level) W[i] += Math.min(0.05, (c.level - top) * 0.1) * (world.precip ? 0.4 + Math.min(1, world.precip[i]) : 1);
-    }
-  }
-}
 
 /** The sulfur veil and the ash in the sky fade. */
 function decayAtmosphere(world, years) {

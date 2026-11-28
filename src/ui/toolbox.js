@@ -154,7 +154,6 @@ export class Toolbox {
         ['slideTrigger', 'Landslides trigger eruptions', 'Landslides off a volcano take weight off its magma chamber: the pressure drops, the gas comes out of the magma and, if the chamber is more than about a third full, a big slide over it (a giant one, or one 24+ cells across) sets off an eruption, as at Mount St Helens in 1980. Small slides do not.'],
         ['steamBlasts', 'Steam explosions', 'Now and then hot groundwater flashes all at once and blows out a small crater, with no lava.'],
         ['calderas', 'Caldera collapse', 'After the biggest eruptions, the emptied chamber lets the ground over it collapse into a wide caldera.'],
-        ['craterLakes', 'Crater lakes', 'Craters and calderas in a zone fill up into lakes.'],
         ['giants', 'Giant eruptions', 'Now and then an eruption is gigantic: its sulfur dioxide veils the sky for 0.1–2 years and cools the whole climate (below the Temperature setting), and its ash darkens the sky (shown with clouds on).'],
         ['tourism', 'Hot-spring tourism', 'Hot springs and geysers draw visitors: towns near them get more food and trade and grow.'],
       ].map(([k, label, help]) => toggle(label, vzParams, k, help, this)),

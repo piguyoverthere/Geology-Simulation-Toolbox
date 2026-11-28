@@ -480,7 +480,7 @@ function vnoise(x, z, scale, s) {
   return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
 }
 /** How tough the rock is at a spot against the waves (high = a knot that becomes a sea stack). */
-export function stackRock(x, z) { return 0.6 * vnoise(x, z, 3.2, 7) + 0.4 * vnoise(x, z, 1.6, 9); }
+export function stackRock(x, z) { return 0.65 * vnoise(x, z, 7, 7) + 0.35 * vnoise(x, z, 4, 9); } // (knots several cells across: stacks and islets, not one-cell needles)
 
 let cliffSea = null;
 const CRYSTALLINE = new Set(['basalt', 'andesite', 'rhyolite', 'granite', 'gneiss', 'schist', 'marble', 'tuff'].map((id) => ROCK_INDEX[id]));
@@ -516,12 +516,18 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       const hard = world.hardnessAt(h, i);
       const character = 0.75 * vnoise(x, z, 22, 3) + 0.25 * hard + Math.min(0.25, rise * 0.03) + (crystalline ? 0.35 : 0);
       if (character < 0.42) continue;
-      CL[i] = 1;
+      // (a lone pillar one cell wide, the sea on three sides or more, can't stand: it isn't held up,
+      // and the waves bring it down fast)
+      // (and a fin, a sliver of rock with the sea on opposite sides, isn't a cliff face either: only
+      // rock with land behind it, opposite the sea, is held up sheer)
+      const lone = seaSides >= 3 || (w && e) || (nn && s);
+      CL[i] = lone ? 0 : 1;
       // The notch deepens: exposed, stormy, soft coasts fastest; tough knots of rock barely
       const ex = Math.max(0.05, exposure[i]);
       const storm = world.stormWave ? Math.min(1.6, world.stormWave[i]) : 0;
       let rate = k * ex * (1.25 - 0.6 * hard) * (1 + 3 * storm) * (1 + 0.35 * (seaSides - 1));
       if ((w && e) || (nn && s)) rate *= 3; // (a neck with the sea on both sides is cut through)
+      if (lone) rate *= 12;
       if (p.stacks > 0 && stackRock(x, z) > 0.74 - 0.08 * Math.min(2, p.stacks)) rate *= 0.05;
       NT[i] += rate;
       if (NT[i] < 1) continue;
@@ -539,6 +545,26 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       addSilt(world, i, Math.min(3, fell * 0.06 * (1.3 - hard)));
       world.cliffFalls = (world.cliffFalls || 0) + 1;
       if (fell > 22 && Math.random() < 0.25) recordShock(world, 'cliff', Math.min(3, 1 + fell * 0.05), x, z); // (a big fall of rock shows on the seismograph)
+      // (whatever it leaves standing alone goes with it: a cell now with the sea on three sides, or
+      // a sliver with the sea on opposite sides, falls too, and so on along the face, so the cliff
+      // steps back cleanly instead of leaving needles; stacks survive only as knots of several cells)
+      S[i] = 1;
+      const todo = [i - 1, i + 1, i - N, i + N];
+      for (let guard = 0; todo.length && guard < 60; guard++) {
+        const j = todo.pop(), jx = j % N, jz = (j / N) | 0;
+        if (jx < 2 || jz < 2 || jx > N - 3 || jz > N - 3 || S[j] || H[j] < low) continue;
+        if (world.builtUp(j)) continue;
+        const a1 = S[j - 1], a2 = S[j + 1], a3 = S[j - N], a4 = S[j + N];
+        if (a1 + a2 + a3 + a4 < 3 && !(a1 && a2) && !(a3 && a4)) continue;
+        const fl = low - 0.3 - 0.5 * hash2(jx, jz, 3), drop = H[j] - fl;
+        H[j] = fl; if (world.prevHeight) world.prevHeight[j] = fl;
+        world.vegetation[j] = 0; if (world.forestAge) world.forestAge[j] = 0;
+        SAND[j] = Math.min(3, SAND[j] + 0.15);
+        addSilt(world, j, Math.min(3, drop * 0.05));
+        S[j] = 1; NT[j] = 0; CL[j] = 0;
+        world.cliffFalls++;
+        todo.push(j - 1, j + 1, j - N, j + N);
+      }
     }
   }
   // (the faces next to a cliff cell's fallen neighbours hold steep too)

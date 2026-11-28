@@ -94,7 +94,8 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   send pyroclastic flows like hot avalanches racing down the valleys and spreading far; at VEI 4+ a
   blast front flattens the forest and towns, across the whole map at VEI 6+. Explosive eruptions raise
   big 3D ash clouds (a billowing column, an umbrella drifting downwind, volcanic lightning), and the
-  biggest can collapse the whole mountain into a giant crater lake.
+  biggest can collapse the whole mountain into a caldera that the rain fills into a crater lake; small
+  eruptions in a lake build cone islands (like Wizard Island); ash greys bare ground too.
 - **Water minerals & pH** overlay: dissolved minerals and pH of the water, from the rock, peat, hot
   springs, vents and sinter, carried downstream.
 - **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls

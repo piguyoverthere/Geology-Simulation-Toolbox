@@ -79,10 +79,13 @@ export function thermalStep(world, region = null, strength = 1) {
         if (drop <= 0) continue;
         const move = Math.min(slope * 0.5, slope - tanLimit, drop * 0.4) * scale;
         delta[i] -= move;
-        delta[j] += move * (1 - fx) * (1 - fz);
-        delta[j + 1] += move * fx * (1 - fz);
-        delta[j + N] += move * (1 - fx) * fz;
-        delta[j + N + 1] += move * fx * fz;
+        // (rock that would land on top of a sea cliff goes over the edge into the sea instead, where
+        // the waves carry it off: a held cliff face can't shed, so it mustn't pile up)
+        const CLF = world.seaCliff;
+        if (!CLF || !CLF[j]) delta[j] += move * (1 - fx) * (1 - fz);
+        if (!CLF || !CLF[j + 1]) delta[j + 1] += move * fx * (1 - fz);
+        if (!CLF || !CLF[j + N]) delta[j + N] += move * (1 - fx) * fz;
+        if (!CLF || !CLF[j + N + 1]) delta[j + N + 1] += move * fx * fz;
         continue;
       }
 
@@ -106,7 +109,7 @@ export function thermalStep(world, region = null, strength = 1) {
       for (let k = 0; k < 8; k++) {
         if (diffs[k] > 0) {
           const j = (z + NEIGHBORS[k][1]) * N + (x + NEIGHBORS[k][0]);
-          delta[j] += move * (diffs[k] / total);
+          if (!world.seaCliff || !world.seaCliff[j]) delta[j] += move * (diffs[k] / total); // (not onto a held sea cliff)
         }
       }
     }

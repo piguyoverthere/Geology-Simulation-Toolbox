@@ -918,6 +918,7 @@ class App {
         this.weatherDt = 0;
       }
       seismoSample(this.world); // (the seismograph's trace)
+      if (!(this.world.despiked >= 2)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame
       if (this.sim.thermal && this.frame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
@@ -1031,3 +1032,27 @@ function inZone(z, p) {
   }
   return inside;
 }
+
+/**
+ * Lone one-cell needles (cells standing more than 3.5 above all four neighbours, which no real hill
+ * does on this grid: older versions' sea stacks and caldera walls left some) are brought down to just
+ * above their surroundings, once per world.
+ */
+function despike(w) {
+  if (!w || w.despiked >= 2) return;
+  const N = w.N, H = w.height;
+  let fixed = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+      const i = z * N + x;
+      if (w.builtUp && w.builtUp(i)) continue;
+      // (standing above its second-highest side catches pairs and zigzags of needles too)
+      const nb = [H[i - 1], H[i + 1], H[i - N], H[i + N]].sort((p, q) => q - p);
+      if (H[i] - nb[1] > 3.5) { H[i] = nb[1] + 0.8; if (w.prevHeight) w.prevHeight[i] = H[i]; fixed++; }
+    }
+  }
+  w.despiked = 2; // (2: the second, stricter clean-up)
+  if (fixed) w.dirty = true;
+  return fixed;
+}
+

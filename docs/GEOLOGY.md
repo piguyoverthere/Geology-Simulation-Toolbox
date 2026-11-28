@@ -1856,6 +1856,16 @@ every cell of it fully paved.
 
 ## Cliffs, sea stacks and wave-cut islands (`cliffStep`, `src/sim/coast.js`)
 
+*1.7.0b: no needles.* Earlier versions left one-cell rock needles along cliff coasts and in craters
+and calderas below the sea: the tough-rock pattern was only 1–2 cells across, lone pillars were held
+up, and rock slumping from the slope above landed on the held cliff cells, which could never shed it,
+so they grew. Now the knots of tough rock are several cells across; a cell with the sea on three
+sides, or on opposite sides (a fin), isn't held and falls fast; when a cell falls, any neighbour it
+leaves standing alone falls with it; and rock slumping onto a held cliff goes over the edge into the
+sea. Needles already in a saved map (standing more than 3.5 above their second-highest side) are
+smoothed down once. In a test with the sea on and Cliff cutting at 3, needles went from growing
+(102 → 251 in ~370 frames) to shrinking (133 → 104).
+
 Waves don't grade every coast into a sloping beach. Where the land rises from the sea they cut a
 notch along its foot at the waterline (world.notch) until the rock above, undercut, falls: the cell
 is cut down to a wave-cut platform just under low tide and the coast steps back a cell. A rising
@@ -1971,15 +1981,23 @@ cells on a 256 map, then spreading out sideways into an umbrella that drifts dow
 minute or more. It opens with a ring of ash bursting out along the ground, and at VEI 4+ volcanic
 lightning flickers in the column.
 
-**Mountain collapse into a crater lake** (`collapseMountain`, src/sim/volcanism.js): the biggest
-explosive eruptions can empty the chamber so fast the whole volcano falls in (80% of VEI 7+, 50% of
-VEI 6, 16% of VEI 5), a third of the way through the eruption. The mountain out to where its slopes
-level off (8 + 4 × size to 16 + 14 × size cells) drops into a flat-floored, steep-walled caldera
-8 + 7 × size below its lowest rim, which then fills with water to just under that rim: a giant
-crater lake, kept up by the rain afterwards (world.calderaLakes). Only a trickle of lava comes up on
-the caldera floor after. A caldera-collapse quake of M 6.2 + 0.6 × size shows on the seismograph.
-In a test (VEI 6), a 48.9-high peak fell to a caldera floor at −14 and a lake 64 across filled it
-(2,168 cells, M 7.4).
+**Mountain collapse into a caldera** (`collapseMountain`, src/sim/volcanism.js): the biggest explosive
+eruptions can empty the chamber so fast the whole volcano falls in (80% of VEI 7+, 50% of VEI 6, 16%
+of VEI 5), a third of the way through the eruption. The mountain out to where its slopes level off
+drops into a wide, flat-floored caldera only 3 + 1.6 × size below its lowest rim, with sloping walls,
+relaxed afterwards so no spires are left, and kept above the sea unless the rim itself is that low.
+Nothing fills it by hand (since 1.7.0b): the rain and the streams running in fill it into a crater
+lake over time. Only a trickle of lava comes up on the caldera floor after. A caldera-collapse quake
+of M 6.2 + 0.6 × size shows on the seismograph.
+
+**Cone islands**: a small eruption (VEI 3 or less) whose vent is under a lake builds a cinder cone
+(sides at ~35°, a little summit crater) up to 1.5 + 1.2 × size above the water: a conical island, as
+Wizard Island rose in Crater Lake. Only a little lava comes out. In a test a VEI 2 basaltic eruption
+in a 3-deep lake made a 25-cell island with its top 1.5 above the water.
+
+**Ash on bare ground**: every ash fall, pyroclastic deposit and blast also lays grey ash
+(world.ashFall) over the ground, bare rock and desert as well as plants, fading over a few years into
+volcanic soil (sim/vzones.js).
 
 ## Volcanic zones (`src/sim/vzones.js`, the 🌋 tool)
 
@@ -2015,6 +2033,8 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   every 8–180 "geyser seconds", shorter the hotter and fuller the groundwater; **sinter** laid down
   round the springs, building low terraces; **microbial mats** down the run-off, banded by its
   temperature (pale over 75 °C, yellow, orange, green, brown). Steam rises off them all on the map.
+- **Crater lakes form by themselves** (1.7.0b): no water is poured or topped up by code; the zone's
+  craters and calderas are shallow basins kept above the sea that the rain fills.
 - **Hydrothermal fields** (1.7.0-beta.3): springs and vents don't dot the whole hot area. They
   gather where a smooth pattern of fields (about 5–6 cells across) passes 0.82–0.9 with the heat:
   springs on the field's low ground (or on their own sinter mound, once built), vents on its hot,
