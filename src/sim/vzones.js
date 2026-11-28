@@ -327,15 +327,16 @@ export function vzoneStep(world) {
     if (vzParams.craterLakes) craterLakes(world, zone, k);
     // --- Landslides unloading the volcano: rock sliding off its flanks takes weight off the chamber,
     // the pressure on the magma drops, its gas comes out of solution and, if it's well filled, it
-    // erupts (Mount St Helens, 1980). Too many slides over the chamber set it off ---
+    // erupts (Mount St Helens, 1980). Only a big slide does it: a giant one, or one 24+ cells across,
+    // over the chamber, with the chamber more than a third full ---
     if (vzParams.slideTrigger) {
+      let big = false;
       for (const sl of world.landslides || []) {
         if (!(sl.time > (world.vzSlideT ?? -Infinity))) continue;
-        if (Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) zone.unload = (zone.unload || 0) + (sl.mega ? 3 : 1) * Math.min(2, 0.4 + (sl.volume || 20) / 60);
+        if ((sl.mega || sl.r >= 12) && Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) big = true;
       }
-      zone.unload = (zone.unload || 0) * 0.97;
-      if (zone.unload > 2.5 && zone.fill > 0.35 && zone.fill < 1) {
-        zone.fill = 1; zone.unload = 0; zone.slideTriggered = true;
+      if (big && zone.fill > 0.35 && zone.fill < 1) {
+        zone.fill = 1; zone.slideTriggered = true;
         world.vzNews = `${zone.name}: landslides off its flanks have unloaded the magma chamber, and it is erupting`;
       }
     }

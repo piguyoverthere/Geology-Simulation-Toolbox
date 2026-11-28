@@ -1979,11 +1979,9 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
   fades out (pine 1, shore/lodgepole pine 0.9, juniper 0.55, birch 0.25 of their usual share), the
   cover thins on very hot ground, and nothing grows in a pool or on a vent.
 - **Wildlife** won't live in a pool or on a vent; steaming ground and fresh ash are poor habitat.
-- **Landslides set off eruptions** (Landslides trigger eruptions): slides within 1.8 chamber widths
-  of the chamber unload it (by 0.4 + volume/60, up to 2; ×3 for a giant slide; fading 3% a step);
-  past 2.5, with the chamber over a third full, it erupts (the readout shows how close; the eruption
-  is marked "set off by landslides"). In a test one slide unloaded it 0.87; three more set off a
-  VEI 3 eruption.
+- **Big landslides set off eruptions** (Landslides trigger eruptions): a big slide (a giant one, or
+  one 24+ cells across, radius 12+) within 1.8 chamber widths of the chamber unloads it; with the
+  chamber over a third full, it erupts (marked "set off by landslides"). Small slides don't.
 - **Eruption hazards**: **lahars** (snow melted and crater lakes emptied pour down as mudflows, as
   debris flows that bury plants, flood the ground and hurt towns), **ashfall** downwind (crops
   smothered by up to 85% for a season or so; plants thinned), weathering into **volcanic soil**

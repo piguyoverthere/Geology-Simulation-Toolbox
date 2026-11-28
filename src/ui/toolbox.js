@@ -151,7 +151,7 @@ export class Toolbox {
         ['lahars', 'Lahars', 'Eruptions melt snow and empty crater lakes into mudflows that race down the valleys, burying and drowning what they hit.'],
         ['ashfall', 'Ashfall', 'Ash drifts downwind: it smothers crops and thins plants for a season or so.'],
         ['volcanicSoils', 'Volcanic soils', 'Old ash weathers into rich soil: forests and farms do better on it for years.'],
-        ['slideTrigger', 'Landslides trigger eruptions', 'Landslides off a volcano take weight off its magma chamber: the pressure drops, the gas comes out of the magma and, if the chamber is more than about a third full, enough slides over it set off an eruption (as at Mount St Helens in 1980).'],
+        ['slideTrigger', 'Landslides trigger eruptions', 'Landslides off a volcano take weight off its magma chamber: the pressure drops, the gas comes out of the magma and, if the chamber is more than about a third full, a big slide over it (a giant one, or one 24+ cells across) sets off an eruption, as at Mount St Helens in 1980. Small slides do not.'],
         ['steamBlasts', 'Steam explosions', 'Now and then hot groundwater flashes all at once and blows out a small crater, with no lava.'],
         ['calderas', 'Caldera collapse', 'After the biggest eruptions, the emptied chamber lets the ground over it collapse into a wide caldera.'],
         ['craterLakes', 'Crater lakes', 'Craters and calderas in a zone fill up into lakes.'],
@@ -912,7 +912,6 @@ export class Toolbox {
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
         `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${z.nextGiant ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
-        ((z.unload || 0) > 0.3 ? `<br>Unloaded by landslides: ${Math.round(Math.min(1, z.unload / 2.5) * 100)}% of the way to setting it off` : '') +
         (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}` : '');
     }
   }

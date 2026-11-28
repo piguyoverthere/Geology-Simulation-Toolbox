@@ -88,8 +88,8 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   giant one veils the sky with sulfur (the climate cools for 0.1–2 years) and darkens it with ash.
   Towns near springs and geysers get tourists. Springs and vents gather in a few hydrothermal
   fields; springs build sinter terraces that step down as level pools; only pines and a few hardy
-  trees grow by the vents, and animals keep off them; landslides off a volcano can unload its chamber
-  and set off an eruption. Every part is a setting (Volcanism & tectonics).
+  trees grow by the vents, and animals keep off them; big landslides off a volcano can unload its
+  chamber and set off an eruption. Every part is a setting (Volcanism & tectonics).
 - **Water minerals & pH** overlay: dissolved minerals and pH of the water, from the rock, peat, hot
   springs, vents and sinter, carried downstream.
 - **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls
