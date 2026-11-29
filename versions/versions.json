@@ -197,5 +197,10 @@
     "version": "1.7.2c",
     "date": "2026-11-28",
     "notes": "Buried trails and roads disappear; tree graph shows share of the land"
+  },
+  {
+    "version": "1.7.2d",
+    "date": "2026-11-28",
+    "notes": "Zone cards: next sideways blast and blast direction"
   }
 ]
