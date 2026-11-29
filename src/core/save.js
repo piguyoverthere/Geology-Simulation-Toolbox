@@ -48,7 +48,7 @@ export function snapshot(app) {
   for (const k of WORLD_JSON) if (w[k] !== undefined && w[k] !== null) json[k] = w[k];
   // (the volcanic zones as plain data only: anything else on them, such as an element a panel kept
   // there, would make the browser refuse the whole save)
-  if (json.vzones) json.vzones = JSON.parse(JSON.stringify(json.vzones, (key, v) => (key === 'readout' || (typeof Node !== 'undefined' && v instanceof Node) ? undefined : v)));
+  if (json.vzones) json.vzones = JSON.parse(JSON.stringify(json.vzones, (key, v) => (key === 'readout' || key === 'activeEv' || (typeof Node !== 'undefined' && v instanceof Node) ? undefined : v)));
   const params = {};
   for (const k of PARAMS) {
     if (!app[k]) continue;

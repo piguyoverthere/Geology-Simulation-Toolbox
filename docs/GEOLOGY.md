@@ -2192,6 +2192,20 @@ few hundred frames, with steam quakes on the seismograph. Its first eruption hap
 VEI 7 (M 7.2), a caldera about 10 deep, the climate 1.1 °C cooler for about 1.4 years, the sky full of
 ash and ash over much of the map.
 
+**Zone craters, aftermath and chain reactions** (1.7.3):
+- *Craters by size*: a zone's VEI 6+ eruption makes a crater of the whole zone: the land inside the
+  outline drops to a floor 3 + 1.2 × (VEI − 5) + 0.6 × strength below the lowest point of its rim (kept
+  above the sea unless the rim is lower), the walls sloping up over the six cells inside the outline
+  (instead of the mountain's own collapse); a VEI 5 makes a crater 1.25× the chamber's width. The rain
+  fills them. In a test (VEI 6), the floor fell to 18.1 on average (15.7 lowest) inside a rim of 21.
+- *Aftermath*: when a zone's eruption ends, the ground inside the zone is smoothed over (three gentle
+  passes toward each cell's neighbours: the rough debris goes, the crater, cones and fans stay); in the
+  test the ground inside ended 0.07 from its neighbours' average. A zone doesn't erupt again while its
+  last eruption is still running.
+- *Chain reactions*: a VEI 4+ eruption stirs up the zones round about (out to 60 + 25 × VEI cells):
+  their chambers fill by (VEI − 3) × 0.25, less the farther away. One pushed full erupts early, its
+  card saying which zone set it off. In the test a 60%-full zone next door erupted (VEI 3).
+
 ## Water minerals & pH (`waterMinerals`, `src/sim/vzones.js`)
 
 world.waterMineral (0–1) and world.waterPH, every 30 frames: from the rock under the water

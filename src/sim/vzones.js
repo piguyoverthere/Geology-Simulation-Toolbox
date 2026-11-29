@@ -354,8 +354,10 @@ export function vzoneStep(world) {
         world.vzNews = `${zone.name}: landslides off its flanks have unloaded the magma chamber, and it is erupting`;
       }
     }
+    // --- After an eruption: the ground smoothed over once it's done ---
+    if (zone.activeEv && !(world.events || []).includes(zone.activeEv)) { zone.activeEv = null; zoneAftermath(world, zone, k); }
     // --- Eruption ---
-    if (zone.fill >= 1) erupt(world, zone, k, vents);
+    if (zone.fill >= 1 && !zone.activeEv) erupt(world, zone, k, vents);
   });
   for (const key of Object.keys(geysers)) if (!seenGeyser.has(+key)) delete geysers[key];
   for (const sl of world.landslides || []) if (sl.time > (world.vzSlideT ?? -Infinity)) world.vzSlideT = sl.time;
@@ -418,9 +420,12 @@ function erupt(world, zone, k, vents) {
   // (sideways: set off by a landslide, out the side it took away; or as the card says)
   const nl = zone.nextLateral || 'auto';
   const lateral = zone.slideTriggered && zone.slideDir !== undefined && nl !== 'no' ? zone.slideDir : nl === 'yes' ? 'always' : nl === 'no' ? 'never' : 'auto';
-  const evx = startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral, lateralDir: zone.lateralDir || 'auto' });
+  // (VEI 6+: the zone's own crater, below, rather than the mountain's collapse)
+  const evx = startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas && vei < 6 ? undefined : false, lateral, lateralDir: zone.lateralDir || 'auto' });
+  zone.activeEv = evx; // (smoothed over when it ends: zoneAftermath)
   zone.history = (zone.history || []).slice(-19);
-  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined });
+  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined, by: zone.triggeredBy || undefined });
+  zone.triggeredBy = undefined;
   zone.slideTriggered = false;
   zone.last = zone.history[zone.history.length - 1];
   recordShock(world, giant ? 'giant' : 'zone', giant ? 7.2 : 3.5 + 1.2 * size, vx, vz);
@@ -430,11 +435,92 @@ function erupt(world, zone, k, vents) {
   if (vzParams.ashfall && type !== 'basaltic') ashfall(world, vx, vz, size * (giant ? 3 : 1));
   // The chamber empties; after the biggest the ground over it collapses into a caldera
   // (a giant one brings the whole mountain down: sim/volcanism.js; a big one, the ground over the chamber)
-  if (vzParams.calderas && !giant && size >= 2.2) caldera(world, zone, false);
+  if (vzParams.calderas && vei >= 6) zoneCrater(world, zone, k, vei);
+  else if (vzParams.calderas && vei === 5) caldera(world, zone, false, 1.25);
+  // (the shaking and the emptying chamber stir up the volcanic zones round about)
+  if (vei >= 4) stirNeighbours(world, zone, vei);
   // (a giant eruption's sulfur veil and ash sky: sim/volcanism.js, for every giant eruption)
   zone.fill = 0.02; zone.next = 'auto'; zone.nextVEI = 'auto'; zone.nextLateral = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
   rollNext(zone);
   vents.push({ i: best, burst: 3 });
+}
+
+/**
+ * A VEI 6+ eruption from a zone empties its chamber so far that the whole zone falls in: the land
+ * inside the outline drops into one wide crater a few units below the lowest point of its rim (kept
+ * above the sea unless the rim is lower), its walls sloping up to the outline; the rain fills it.
+ */
+function zoneCrater(world, zone, k, vei) {
+  const N = world.N, n = N * N, H = world.height, M = world.vzMask, b = zone.box;
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
+  // (the rim: the lowest ground along the zone's edge)
+  let rim = Infinity;
+  for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
+    const i = z * N + x;
+    if (M[i] !== k + 1) continue;
+    if (M[i - 1] !== k + 1 || M[i + 1] !== k + 1 || M[i - N] !== k + 1 || M[i + N] !== k + 1) rim = Math.min(rim, H[i]);
+  }
+  if (!isFinite(rim)) return;
+  const depth = 3 + 1.2 * (vei - 5) + 0.6 * zone.strength;
+  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : rim - depth;
+  // (how far in from the edge each cell is, up to 6: the walls slope over that)
+  const inward = new Float32Array(n);
+  const pad = 2, x0 = Math.max(1, b.x0 - pad), x1 = Math.min(N - 2, b.x1 + pad), z0 = Math.max(1, b.z0 - pad), z1 = Math.min(N - 2, b.z1 + pad);
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; inward[i] = M[i] === k + 1 ? 6 : 0; }
+  for (let pass = 0; pass < 6; pass++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const i = z * N + x;
+    if (!inward[i]) continue;
+    inward[i] = Math.min(inward[i], inward[i - 1] + 1, inward[i + 1] + 1, inward[i - N] + 1, inward[i + N] + 1);
+  }
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const i = z * N + x;
+    if (!inward[i]) continue;
+    const t = Math.min(1, inward[i] / 6), s = t * t * (3 - 2 * t);
+    const target = rim - 0.3 + (floor - (rim - 0.3)) * s;
+    if (H[i] > target) { H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
+  }
+  for (let q = 0; q < 4; q++) thermalStep(world, { x: zone.ch.x, z: zone.ch.z, r: Math.max(b.x1 - b.x0, b.z1 - b.z0) * 0.6 + 4 }, 1);
+  zone.infl = 0;
+  zone.calderas = (zone.calderas || 0) + 1;
+  world.vzKey = null; // (the chamber sits under the new floor)
+  recordShock(world, 'collapse', 6 + 0.4 * (vei - 6), zone.ch.x, zone.ch.z);
+  world.dirty = true;
+}
+
+/**
+ * A big eruption (VEI 4+) stirs up the volcanic zones round about: the quakes crack their rock and
+ * the shift in pressure draws magma up, so their chambers fill by (VEI − 3) × 0.25, less the farther
+ * away (out to 60 + 25 per VEI cells). One already well filled erupts early.
+ */
+function stirNeighbours(world, zone, vei) {
+  const reach = 60 + 25 * vei;
+  for (const o of world.vzones || []) {
+    if (o === zone || !o.ch) continue;
+    const d = Math.hypot(o.ch.x - zone.ch.x, o.ch.z - zone.ch.z);
+    if (d >= reach) continue;
+    const boost = (vei - 3) * 0.25 * (1 - d / reach);
+    if (boost < 0.01) continue;
+    const before = o.fill || 0;
+    o.fill = Math.min(1.2, before + boost);
+    if (o.fill >= 1 && before < 1) { o.triggeredBy = zone.name; world.vzNews = `${zone.name}'s eruption has set off ${o.name}`; }
+  }
+}
+
+/** After a zone's eruption ends, the rough ground inside the zone is smoothed over (the shape stays). */
+function zoneAftermath(world, zone, k) {
+  const N = world.N, n = N * N, H = world.height, M = world.vzMask, b = zone.box;
+  const x0 = Math.max(1, b.x0), x1 = Math.min(N - 2, b.x1), z0 = Math.max(1, b.z0), z1 = Math.min(N - 2, b.z1);
+  for (let pass = 0; pass < 3; pass++) {
+    const out = new Float32Array(n);
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const i = z * N + x;
+      if (M[i] !== k + 1 || world.builtUp(i)) continue;
+      const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N] + H[i - N - 1] + H[i - N + 1] + H[i + N - 1] + H[i + N + 1]) / 8;
+      out[i] = H[i] + (avg - H[i]) * 0.45; // (the noise smoothed; the larger shape kept)
+    }
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; if (out[i]) { H[i] = out[i]; if (world.prevHeight) world.prevHeight[i] = H[i]; } }
+  }
+  world.dirty = true;
 }
 
 function lahars(world, zone, k, vx, vz, size) {
@@ -481,8 +567,8 @@ function ashfall(world, vx, vz, strength) {
   }
 }
 
-function caldera(world, zone, giant) {
-  const N = world.N, H = world.height, ch = zone.ch, R = ch.R * (giant ? 1 : 0.8);
+function caldera(world, zone, giant, scale = 1) {
+  const N = world.N, H = world.height, ch = zone.ch, R = ch.R * (giant ? 1 : 0.8) * scale;
   const depth = (giant ? 5 : 3) * (0.7 + 0.3 * zone.strength);
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
   for (let z = Math.max(1, Math.floor(ch.z - R - 2)); z <= Math.min(N - 2, Math.ceil(ch.z + R + 2)); z++) for (let x = Math.max(1, Math.floor(ch.x - R - 2)); x <= Math.min(N - 2, Math.ceil(ch.x + R + 2)); x++) {

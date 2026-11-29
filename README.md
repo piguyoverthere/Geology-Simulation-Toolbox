@@ -86,6 +86,8 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   eruption will be big), quake swarms grow, gas surges and springs heat up. Eruptions bring lahars,
   ashfall (crops smothered, then rich volcanic soil), calderas and crater lakes; now and then a
   giant one veils the sky with sulfur (the climate cools for 0.1–2 years) and darkens it with ash.
+  A zone's VEI 6+ eruption turns the whole zone into a crater; after an eruption the zone's ground
+  is smoothed over; big eruptions can set off the zones near them early.
   Towns near springs and geysers get tourists. Springs and vents gather in a few hydrothermal
   fields; springs build sinter terraces that step down as level pools; only pines and a few hardy
   trees grow by the vents, and animals keep off them; big landslides off a volcano can unload its

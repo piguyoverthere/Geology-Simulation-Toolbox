@@ -925,7 +925,7 @@ export class Toolbox {
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
         `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${(z.nextVEI && z.nextVEI !== 'auto') ? ' (chosen)' : ''}${vei >= 7 ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
-        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}${z.last.sideways ? ' — a sideways blast' : ''}` : '');
+        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}${z.last.sideways ? ' — a sideways blast' : ''}${z.last.by ? ` (set off by ${z.last.by})` : ''}` : '');
     }
   }
 
