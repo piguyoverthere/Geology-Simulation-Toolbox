@@ -2761,3 +2761,17 @@ near the vent.
 - In a test on flat ground, an andesitic VEI 5 eruption's ash reached 30–69 cells depending on
   direction, and nowhere changed by more than 0.2 from one cell to the next. Before, it changed by
   up to 0.96 at the edge of a disc.
+
+**Zones sink in natural shapes, not their outlines (1.7.4e)** (`zoneShape`, `src/sim/vzones.js`). A
+VEI 6+ zone crater used to drop the land inside the drawn outline, walls sloping up over 6 cells to
+it, so it sank in the outline's exact shape, straight sides and corners included. The smoothing after
+an eruption also stopped at the outline, leaving a seam along it.
+- **The new shape.** Both now use the zone's natural shape: as big as the zone, centred on its
+  chamber, its edge wandering in and out with direction (the zone's own seeded rim, at 1.6× the usual
+  wobble) and ragged in detail.
+- **The crater** drops to its floor over the inner half of that shape, and its walls rise over the
+  outer half and a little beyond.
+- **The smoothing** fades out over a band past the edge.
+- **Test.** A VEI 6 eruption in a pentagon-shaped zone sank the land out to 18–43 cells depending on
+  direction. The floor sank 2.9, the steepest step was 0.95, and no steep step lay along the drawn
+  outline.

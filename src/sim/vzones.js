@@ -498,19 +498,16 @@ function zoneCrater(world, zone, k, vei) {
   const rim = ringH[Math.floor(ringH.length * 0.25)];
   const depth = 2 + 0.8 * (vei - 5) + 0.4 * zone.strength; // (a few units: 3.2 at VEI 6, 4.8 at VEI 8)
   const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : Math.max(rim - depth, rim - 2); // (a low-lying zone: barely sinks, the sea isn't let in)
-  // (how far in from the edge each cell is, up to 6: the walls slope over that)
-  const inward = new Float32Array(n);
-  const pad = 2, x0 = Math.max(1, b.x0 - pad), x1 = Math.min(N - 2, b.x1 + pad), z0 = Math.max(1, b.z0 - pad), z1 = Math.min(N - 2, b.z1 + pad);
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; inward[i] = M[i] === k + 1 ? 6 : 0; }
-  for (let pass = 0; pass < 6; pass++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const i = z * N + x;
-    if (!inward[i]) continue;
-    inward[i] = Math.min(inward[i], inward[i - 1] + 1, inward[i + 1] + 1, inward[i - N] + 1, inward[i + N] + 1);
-  }
+  // (the crater's shape: not the outline you drew, straight sides and all, but a natural one of
+  // about the zone's size, round the chamber, with a wandering, ragged rim; the walls slope up
+  // over the outer half)
+  const shape = zoneShape(world, zone, k);
+  const { x0, x1, z0, z1 } = shape.box;
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const e = shape.e(x, z);
+    if (e >= 1.15) continue;
     const i = z * N + x;
-    if (!inward[i]) continue;
-    const t = Math.min(1, inward[i] / 6), s = t * t * (3 - 2 * t);
+    const t = 1 - Math.max(0, Math.min(1, (e - 0.5) / 0.65)), s = t * t * (3 - 2 * t);
     const target = rim - 0.3 + (floor - (rim - 0.3)) * s;
     if (H[i] > target) { if (H[i] - target > 0.3) wreckGround(world, i); H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
   }
@@ -544,19 +541,47 @@ function stirNeighbours(world, zone, vei) {
 
 /** After a zone's eruption ends, the rough ground inside the zone is smoothed over (the shape stays). */
 function zoneAftermath(world, zone, k) {
-  const N = world.N, n = N * N, H = world.height, M = world.vzMask, b = zone.box;
-  const x0 = Math.max(1, b.x0), x1 = Math.min(N - 2, b.x1), z0 = Math.max(1, b.z0), z1 = Math.min(N - 2, b.z1);
+  const N = world.N, n = N * N, H = world.height;
+  // (over the zone's natural shape, not its drawn outline, and fading out past its edge, so no seam
+  // is left along the lines you drew)
+  const shape = zoneShape(world, zone, k);
+  const { x0, x1, z0, z1 } = shape.box;
   for (let pass = 0; pass < 3; pass++) {
     const out = new Float32Array(n);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const i = z * N + x;
-      if (M[i] !== k + 1 || world.builtUp(i)) continue;
+      const e = shape.e(x, z);
+      if (e >= 1.4 || world.builtUp(i)) continue;
+      const wgt = 0.45 * (e < 1 ? 1 : 1 - (e - 1) / 0.4);
       const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N] + H[i - N - 1] + H[i - N + 1] + H[i + N - 1] + H[i + N + 1]) / 8;
-      out[i] = H[i] + (avg - H[i]) * 0.45; // (the noise smoothed; the larger shape kept)
+      out[i] = H[i] + (avg - H[i]) * wgt; // (the noise smoothed; the larger shape kept)
     }
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; if (out[i]) { H[i] = out[i]; if (world.prevHeight) world.prevHeight[i] = H[i]; } }
   }
   world.dirty = true;
+}
+
+/**
+ * A zone's natural shape, for what happens to the ground there (its crater, the smoothing after an
+ * eruption): a round-ish area as big as the zone, centred on its chamber, its edge wandering in and
+ * out with direction (the zone's own ring faults, the same each time) and ragged in detail. e(x, z)
+ * is 0 at the centre and 1 at the edge. Not the drawn outline: land doesn't sink in straight lines.
+ */
+function zoneShape(world, zone, k) {
+  const N = world.N, M = world.vzMask, b = zone.box;
+  let cells = 0;
+  for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) if (M[z * N + x] === k + 1) cells++;
+  const R = Math.max(4, Math.sqrt(Math.max(1, cells) / Math.PI));
+  zone.rimSeed ??= (Math.random() * 2 ** 31) | 0;
+  const wob = rimWobble(zone.rimSeed, 1.6), sd = zone.rimSeed % 1000;
+  const cx = zone.ch.x, cz = zone.ch.z;
+  const e = (x, z) => {
+    const r = Math.hypot(x - cx, z - cz) / (R * wob(Math.atan2(z - cz, x - cx)));
+    const rag = 0.07 * Math.sin(x * 0.31 + sd) * Math.sin(z * 0.27 + sd * 1.3) + 0.05 * Math.sin((x + z) * 0.53 + sd * 0.7);
+    return r + rag;
+  };
+  const B = R * 1.45 * 1.45 + 3;
+  return { e, R, box: { x0: Math.max(1, Math.floor(cx - B)), x1: Math.min(N - 2, Math.ceil(cx + B)), z0: Math.max(1, Math.floor(cz - B)), z1: Math.min(N - 2, Math.ceil(cz + B)) } };
 }
 
 function lahars(world, zone, k, vx, vz, size) {
