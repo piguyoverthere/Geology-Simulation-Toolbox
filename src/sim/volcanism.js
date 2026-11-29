@@ -25,7 +25,7 @@ import { recordShock } from './seismo.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
-import { despikeArea } from './landslides.js';
+import { despikeArea, collapseWalls } from './landslides.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
 
@@ -383,10 +383,31 @@ function bombStep(world, dt) {
  * An irregular rim: how far out, × the radius, the edge lies in each direction (about 0.8–1.2),
  * wandering round in bays and bulges, so calderas, craters and blasts aren't perfect circles.
  */
-export function rimWobble() {
+export function rimWobble(seed = null, amp = 1) {
+  // (a seed gives the same rim every time: a zone's repeated collapses follow its own ring faults
+  // instead of averaging out into a circle)
+  let st = seed === null ? (Math.random() * 2 ** 31) | 0 : seed | 0;
+  const rand = () => { st = (Math.imul(st, 1103515245) + 12345) | 0; return ((st >>> 8) & 0xffff) / 65536; };
   const terms = [];
-  for (let k = 2; k <= 7; k++) terms.push([k, (0.09 / Math.sqrt(k - 1)) * (0.6 + 0.8 * Math.random()), Math.random() * 6.283]);
-  return (ang) => { let s = 1; for (const [k, amp, ph] of terms) s += amp * Math.sin(k * ang + ph); return Math.max(0.72, Math.min(1.28, s)); };
+  for (let k = 2; k <= 7; k++) terms.push([k, ((0.09 * amp) / Math.sqrt(k - 1)) * (0.6 + 0.8 * rand()), rand() * 6.283]);
+  const lo = 1 - 0.28 * amp, hi = 1 + 0.28 * amp;
+  return (ang) => { let s = 1; for (const [k, a, ph] of terms) s += a * Math.sin(k * ang + ph); return Math.max(lo, Math.min(hi, s)); };
+}
+
+/**
+ * Ground that collapses (a caldera, a crater) takes whatever was built on it down with it: fields,
+ * roads, buildings, terraces and the like are wrecked, so the new walls slump to a natural slope
+ * instead of standing as sheer, kept faces and pillars. An interstate is closed for rebuilding.
+ */
+export function wreckGround(world, i) {
+  const LU = world.landUse;
+  if (world.interstate && world.interstate[i]) {
+    if (!world.istDamage || world.istDamage.length !== world.height.length) world.istDamage = new Uint8Array(world.height.length);
+    world.istDamage[i] = 1; world._istNew = true;
+  } else if (LU && LU[i]) { LU[i] = 0; if (world.civOwner) world.civOwner[i] = 0; if (world.bridge) world.bridge[i] = 0; }
+  if (world.paved) world.paved[i] = 0;
+  if (world.terraform) world.terraform[i] = 0;
+  if (world.roadCond) world.roadCond[i] = 0;
 }
 
 /** The extent of the volcano around (cx, cz): out to where its slopes level off, and its base there. */
@@ -512,11 +533,12 @@ export function collapseMountain(world, ev) {
     const i = z * N + x;
     // (a flat floor, then walls sloping up to the rim)
     const t = d < 0.55 ? 0 : (d - 0.55) / 0.45, target = floor + (rim - 0.3 - floor) * t * t * (3 - 2 * t);
-    if (H[i] > target) { H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; }
+    if (H[i] > target) { if (H[i] - target > 0.3) wreckGround(world, i); H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; }
     world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
     world.lava[i] = 0;
   }
   // (the broken walls slump to a stable slope: no spires left standing)
+  collapseWalls(world, cx, cz, R * 1.4 + 4); // (walls steeper than a landslide's slope fall in onto the floor)
   for (let q = 0; q < 8; q++) thermalStep(world, { x: cx, z: cz, r: R + 3 }, 1);
   // The basin fills with a lake by itself, from the rain and the water running into it (sim/water.js)
   world.quake = 2.5;

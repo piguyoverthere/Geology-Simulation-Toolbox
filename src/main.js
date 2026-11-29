@@ -902,7 +902,7 @@ class App {
         this.applySea();
         updateWind(w, true);
         this.effects.deck.ready = false;
-        w.despiked = 3; // (an imported shape is taken as it is)
+        w.despiked = 4; // (an imported shape is taken as it is)
         w.dirty = true;
         this.setSaveStatus(`Imported heightmap ${file.name} (${img.width}×${img.height} → ${N}×${N}, heights ${lo}–${hi})`);
         URL.revokeObjectURL(img.src);
@@ -953,7 +953,7 @@ class App {
       }
       seismoSample(this.world); // (the seismograph's trace)
       if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
-      if (!(this.world.despiked >= 3)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
+      if (!(this.world.despiked >= 4)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame
       if (this.sim.thermal && this.frame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
@@ -1076,9 +1076,28 @@ function inZone(z, p) {
  * above their surroundings, once per world.
  */
 function despike(w) {
-  if (!w || w.despiked >= 3) return;
+  if (!w || w.despiked >= 4) return;
   const N = w.N, H = w.height;
   let fixed = 0;
+  // (4: pillars of built ground, fields, roads and the like, left standing over land that collapsed
+  // or blew away round them in 1.7.4 and before: anything standing more than 3 above every one of
+  // its eight neighbours is brought down onto them, and what was built on it is wrecked; repeated so
+  // a cluster comes down from its edges in)
+  for (let pass = 0; pass < 12; pass++) {
+    let n = 0;
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+      const i = z * N + x;
+      let hi = -Infinity, sum = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const h = H[i + dz * N + dx]; sum += h; if (h > hi) hi = h; }
+      if (H[i] - hi <= 3) continue;
+      H[i] = sum / 8 + 0.5; if (w.prevHeight) w.prevHeight[i] = H[i];
+      if (!(w.interstate && w.interstate[i])) { if (w.landUse) w.landUse[i] = 0; if (w.paved) w.paved[i] = 0; if (w.terraform) w.terraform[i] = 0; }
+      n++;
+    }
+    fixed += n;
+    if (!n) break;
+  }
+  if (w.despiked >= 3) { w.despiked = 4; if (fixed) w.dirty = true; return fixed; }
   // (clusters of spires: a cell standing more than 2.5 above five or more of its eight neighbours is
   // brought down toward them, pass after pass, so a block of spires wears down from all sides; a
   // straight cliff edge, with only about three lower neighbours, is left as it is)
@@ -1105,7 +1124,7 @@ function despike(w) {
       if (H[i] - nb[1] > 3.5) { H[i] = nb[1] + 0.8; if (w.prevHeight) w.prevHeight[i] = H[i]; fixed++; }
     }
   }
-  w.despiked = 3; // (3: the clean-up of spire clusters too)
+  w.despiked = 4; // (3: the clean-up of spire clusters too; 4: pillars of built ground)
   if (fixed) w.dirty = true;
   return fixed;
 }

@@ -27,11 +27,12 @@
 // them (tourism). Every one of these is a setting (vzParams), all on to begin with.
 
 import { recordShock } from './seismo.js';
-import { startEruption, ERUPTION_TYPES, rimWobble } from './volcanism.js';
+import { startEruption, ERUPTION_TYPES, rimWobble, wreckGround } from './volcanism.js';
 import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { thermalStep } from './thermal.js';
+import { collapseWalls } from './landslides.js';
 
 export const vzParams = {
   enabled: true,
@@ -462,7 +463,7 @@ function erupt(world, zone, k, vents) {
   // The chamber empties; after the biggest the ground over it collapses into a caldera
   // (a giant one brings the whole mountain down: sim/volcanism.js; a big one, the ground over the chamber)
   if (vzParams.calderas && vei >= 6) zoneCrater(world, zone, k, vei);
-  else if (vzParams.calderas && vei === 5) caldera(world, zone, false, 1.25);
+  else if (vzParams.calderas && vei === 5) caldera(world, zone, false, 1.25, type);
   // (the shaking and the emptying chamber stir up the volcanic zones round about)
   if (vei >= 4) stirNeighbours(world, zone, vei);
   // (a giant eruption's sulfur veil and ash sky: sim/volcanism.js, for every giant eruption)
@@ -503,8 +504,9 @@ function zoneCrater(world, zone, k, vei) {
     if (!inward[i]) continue;
     const t = Math.min(1, inward[i] / 6), s = t * t * (3 - 2 * t);
     const target = rim - 0.3 + (floor - (rim - 0.3)) * s;
-    if (H[i] > target) { H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
+    if (H[i] > target) { if (H[i] - target > 0.3) wreckGround(world, i); H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
   }
+  collapseWalls(world, zone.ch.x, zone.ch.z, Math.max(b.x1 - b.x0, b.z1 - b.z0) * 0.65 + 6); // (the walls fall in where too steep)
   for (let q = 0; q < 4; q++) thermalStep(world, { x: zone.ch.x, z: zone.ch.z, r: Math.max(b.x1 - b.x0, b.z1 - b.z0) * 0.6 + 4 }, 1);
   zone.infl = 0;
   zone.calderas = (zone.calderas || 0) + 1;
@@ -594,24 +596,40 @@ function ashfall(world, vx, vz, strength) {
   }
 }
 
-function caldera(world, zone, giant, scale = 1) {
+function caldera(world, zone, giant, scale = 1, type = zone.type) {
   const N = world.N, H = world.height, ch = zone.ch, R = ch.R * (giant ? 1 : 0.8) * scale;
-  const depth = (giant ? 5 : 3) * (0.7 + 0.3 * zone.strength);
+  // (a basaltic caldera is a pit the lava drains out of, shallower)
+  const depth = (giant ? 5 : 3) * (0.7 + 0.3 * zone.strength) * (type === 'basaltic' ? 0.6 : 1);
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
-  const wob = rimWobble(); // (ring faults don't run in a perfect circle)
-  for (let z = Math.max(1, Math.floor(ch.z - R * 1.45 - 2)); z <= Math.min(N - 2, Math.ceil(ch.z + R * 1.45 + 2)); z++) for (let x = Math.max(1, Math.floor(ch.x - R * 1.45 - 2)); x <= Math.min(N - 2, Math.ceil(ch.x + R * 1.45 + 2)); x++) {
+  // (ring faults don't run in a perfect circle, and each zone keeps its own: a collapse follows the
+  // same faults as the last one, so collapses one after another don't round it off)
+  zone.rimSeed ??= (Math.random() * 2 ** 31) | 0;
+  const wob = rimWobble(zone.rimSeed, 1.4);
+  // (no deeper than so far below the land round it: repeated collapses widen and settle the floor,
+  // they don't dig an ever deeper pit)
+  let ring = 0, rc = 0;
+  for (let a = 0; a < 48; a++) {
+    const ang = (a / 48) * 6.283, r = R * 1.5 * wob(ang);
+    const x = Math.round(ch.x + Math.cos(ang) * r), z = Math.round(ch.z + Math.sin(ang) * r);
+    if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+    ring += H[z * N + x]; rc++;
+  }
+  const minFloor = rc ? ring / rc - (giant ? 10 : 6) * (0.7 + 0.3 * zone.strength) : -Infinity;
+  const B = R * 1.85 + 2;
+  for (let z = Math.max(1, Math.floor(ch.z - B)); z <= Math.min(N - 2, Math.ceil(ch.z + B)); z++) for (let x = Math.max(1, Math.floor(ch.x - B)); x <= Math.min(N - 2, Math.ceil(ch.x + B)); x++) {
     const d = Math.hypot(x - ch.x, z - ch.z) / (R * wob(Math.atan2(z - ch.z, x - ch.x)));
-    if (d >= 1.15) continue;
-    // (a flat floor dropped inside ring faults, a steep wall at the edge)
-    const s = d < 0.85 ? 1 : d < 1.15 ? 1 - (d - 0.85) / 0.3 : 0;
+    if (d >= 1.3) continue;
+    // (a flat floor dropped inside ring faults, a wall sloping up to the edge)
+    const t = d < 0.7 ? 1 : 1 - (d - 0.7) / 0.6, s = t * t * (3 - 2 * t);
     const i = z * N + x;
     // (not below the sea, so the sea doesn't pour in: the rain fills it into a lake by itself)
-    const target = Math.max(H[i] - depth * s, H[i] > sea + 2 ? sea + 1.2 : -Infinity);
-    if (target < H[i]) H[i] = target;
+    const target = Math.max(H[i] - depth * s, minFloor + (1 - s) * (H[i] - minFloor), H[i] > sea + 2 ? sea + 1.2 : -Infinity);
+    if (target < H[i]) { if (H[i] - target > 0.3) wreckGround(world, i); H[i] = target; }
     if (world.prevHeight) world.prevHeight[i] = H[i];
     if (s > 0.5) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] = 0; }
   }
-  for (let q = 0; q < 6; q++) thermalStep(world, { x: ch.x, z: ch.z, r: R + 3 }, 1); // (no spires left on the walls)
+  collapseWalls(world, ch.x, ch.z, R * 1.6 + 4); // (walls steeper than a landslide's slope fall in onto the floor)
+  for (let q = 0; q < 6; q++) thermalStep(world, { x: ch.x, z: ch.z, r: R * 1.3 + 3 }, 1); // (no spires left on the walls)
   zone.calderas = (zone.calderas || 0) + 1; // (the swelling still sinks back gradually, as after any eruption)
   ensureZones(world); world.vzKey = null; // (the chamber sits lower under the collapsed ground)
   world.dirty = true;

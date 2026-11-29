@@ -2961,6 +2961,7 @@ export function thinFootpaths(world) {
  * repave it. A few years for a long stretch.
  */
 function interstateRepair(world) {
+  interstateSettle(world);
   const D = world.istDamage, IST = world.interstate;
   if (!D || !IST) return;
   const N = world.N, n = N * N, H = world.height, IH = world.istH, L = world.lava, A = world.ashFall;
@@ -2971,7 +2972,10 @@ function interstateRepair(world) {
     if ((L && L[i] > 0.02) || Math.random() > 0.05) { left++; continue; }
     D[i] = 0; fixed++;
     if (A) for (const j of [i, i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < n) A[j] = 0;
-    if (IH && IH[i] === IH[i]) { H[i] = IH[i]; world.prevHeight[i] = H[i]; }
+    // (rebuilt on the ground as it is now, not its old grade: where a blast or a crater took the
+    // land down round it, putting it back up would leave the road standing on a wall)
+    const g = istGround(world, i);
+    if (g !== null) { H[i] = g; world.prevHeight[i] = g; if (IH) IH[i] = g; }
     if (world.roadH) world.roadH[i] = H[i];
     world.paved[i] = 1; if (world.roadCond) world.roadCond[i] = 1; if (world.roadCore) world.roadCore[i] = 1;
     world.vegetation[i] = 0; world.water[i] = 0;
@@ -2980,6 +2984,50 @@ function interstateRepair(world) {
   if (!left) { if (world.istClosedNews) world.civNews = 'Interstate reopened'; world.istClosedNews = false; world.istDamage = null; }
   world._istNew = false;
   if (fixed) world.dirty = true;
+}
+
+/** The ground an interstate cell sits on: the mean of the land beside it (not road) within 2 cells, kept above the sea. */
+function istGround(world, i) {
+  const N = world.N, H = world.height, IST = world.interstate, x = i % N, z = (i / N) | 0, sea = seaOf(world);
+  let s = 0, c = 0;
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+    const xx = x + dx, zz = z + dz;
+    if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
+    const j = zz * N + xx;
+    if (IST[j]) continue;
+    s += H[j]; c++;
+  }
+  if (!c) return null;
+  return Math.max(s / c, sea > -1e8 ? sea + 1.2 : -Infinity);
+}
+
+/**
+ * An interstate doesn't stand on a wall: where the land beside it has been taken down (a blast, a
+ * crater, a lahar's ravine) so that the road stands more than 1.5 above it on both sides, the road
+ * is regraded down onto it, a step at a time (its embankment above the sea is kept).
+ */
+function interstateSettle(world) {
+  const IST = world.interstate;
+  if (!IST) return;
+  const N = world.N, n = N * N, H = world.height, IH = world.istH;
+  let moved = 0;
+  for (let i = 0; i < n; i++) {
+    if (!IST[i] || (world.bridge && world.bridge[i])) continue;
+    const g = istGround(world, i);
+    if (g === null || H[i] - g <= 1.5) continue;
+    H[i] = g + (H[i] - g) * 0.3; world.prevHeight[i] = H[i];
+    if (IH) IH[i] = H[i];
+    if (world.roadH) world.roadH[i] = H[i];
+    moved++;
+  }
+  // (and the road kept even along its length: no cell left far above both its road neighbours)
+  if (moved) for (let pass = 0; pass < 2; pass++) for (let i = N; i < n - N; i++) {
+    if (!IST[i] || (world.bridge && world.bridge[i])) continue;
+    let lo = Infinity, cnt = 0, sum = 0;
+    for (const j of [i - 1, i + 1, i - N, i + N, i - N - 1, i - N + 1, i + N - 1, i + N + 1]) if (IST[j]) { sum += H[j]; cnt++; lo = Math.min(lo, H[j]); }
+    if (cnt >= 2 && H[i] - sum / cnt > 0.6) { H[i] = sum / cnt + 0.3; world.prevHeight[i] = H[i]; if (IH) IH[i] = H[i]; }
+  }
+  if (moved) world.dirty = true;
 }
 
 function buryRoads(world) {

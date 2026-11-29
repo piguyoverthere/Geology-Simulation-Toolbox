@@ -140,6 +140,48 @@ export function triggerLandslide(world, site) {
 }
 
 /**
+ * The walls of a fresh caldera or crater fall in (within r of (cx, cz)): wherever a wall is steeper
+ * than the slope a landslide would start at (stableSlope, without the hold that built ground gets:
+ * whatever stands on the wall goes with it), rock slides off it onto the floor below, pass after
+ * pass, until the wall stands no steeper than that. So a collapse leaves a wider, shallower bowl
+ * with rubble slopes round a filled-in floor, never a deep shaft; and each later collapse in the
+ * same place fills the old one in as it goes.
+ */
+export function collapseWalls(world, cx, cz, r, passes = 24) {
+  const N = world.N, H = world.height;
+  const x0 = Math.max(1, Math.floor(cx - r)), x1 = Math.min(N - 2, Math.ceil(cx + r)), z0 = Math.max(1, Math.floor(cz - r)), z1 = Math.min(N - 2, Math.ceil(cz + r));
+  const bw = x1 - x0 + 1, bh = z1 - z0 + 1, lim = new Float32Array(bw * bh);
+  const base = Math.tan((thermalParams.talusAngle * Math.PI) / 180);
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const i = z * N + x;
+    // (the landslide threshold here, built ground or not; a fresh wall is shattered rock, so
+    // hardness counts for less)
+    lim[(z - z0) * bw + (x - x0)] = base * (0.8 + 0.3 * world.hardnessAt(H[i], i)) * (1 - landslideParams.satWeakening * saturation(world, i));
+  }
+  let moved = 0;
+  for (let pass = 0; pass < passes; pass++) {
+    let any = 0;
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const i = z * N + x, L = lim[(z - z0) * bw + (x - x0)];
+      let j = -1, best = 0;
+      for (const q of [i - 1, i + 1, i - N, i + N]) { const d = H[i] - H[q] - L; if (d > best) { best = d; j = q; } }
+      if (j < 0 || best < 0.05) continue;
+      const m = best * 0.45; // (half the excess over the threshold slides down, so the pair levels out to it)
+      H[i] -= m; H[j] += m; any += m;
+      world.prevHeight[i] = H[i]; world.prevHeight[j] = H[j];
+      if (m > 0.2) {
+        world.vegetation[i] *= 0.5; world.vegetation[j] *= 0.5;
+        if (world.landUse && world.landUse[i] && !(world.interstate && world.interstate[i])) { world.landUse[i] = 0; if (world.paved) world.paved[i] = 0; if (world.terraform) world.terraform[i] = 0; }
+      }
+    }
+    moved += any;
+    if (any < 0.5) break;
+  }
+  if (moved > 0) world.dirty = true;
+  return moved;
+}
+
+/**
  * Smooth down clusters of spires within r of (cx, cz): a cell more than 2.5 above five or more of
  * its eight neighbours is brought down toward them, pass after pass, and one standing well above its
  * second-highest side too. Run after an eruption and its lahars, whose blasts, craters and ravines

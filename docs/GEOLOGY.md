@@ -2647,3 +2647,38 @@ radius ran from 19 to 27 around it.
 again when its lahars have stopped, clusters of spires within reach are smoothed. These are cells
 more than 2.5 above five of their eight neighbours, or 3.5 above their second-highest side, as in
 the once-per-world clean-up. Cliffs and anything built are left alone.
+
+## Calderas without chasms, interstates without walls (1.7.4b)
+
+**Caldera walls fall in** (`collapseWalls`, `src/sim/landslides.js`). After a caldera, a zone's
+crater or a mountain's collapse, wherever a wall is steeper than the slope a landslide starts at, rock
+slides off it onto the floor. That slope is `stableSlope`'s threshold, with hardness counting for
+less in shattered rock and with no hold for built ground. This repeats for up to 24 passes until no
+wall is steeper than that. The result is a wide bowl with rubble slopes round a filled-in floor,
+never a shaft, and a later collapse in the same place fills the old one in. Fields, roads and
+buildings on a wall go with it.
+
+**Zone calderas** (`caldera`, `src/sim/vzones.js`):
+- **Depth limit.** The floor goes no deeper than 6 (10 for a giant) below the land around it, scaled
+  by the zone's strength. Repeated collapses widen and settle the floor instead of digging deeper.
+  A basaltic caldera is 0.6× as deep.
+- **Shape.** Each zone keeps its own rim (a seeded `rimWobble`, at 1.4× the usual irregularity), so
+  collapses one after another follow the same ring faults instead of adding up to a circle.
+- **Walls.** They slope over 0.7–1.3 of the radius.
+- In a test, three VEI 5 collapses on one zone left the floor no lower than the land 32 cells out,
+  and no walls steeper than the landslide slope.
+
+**Built ground goes down with it** (`wreckGround`, `src/sim/volcanism.js`). Ground that a caldera or
+crater drops by more than 0.3 loses what was built on it: fields, roads, buildings and terraces. An
+interstate there is closed for rebuilding instead. Built ground otherwise never slumps, so it used to
+stand as pillars and sheer faces over the collapsed land. A world saved before this gets a one-time
+clean-up when it's opened (despike 4): any cell more than 3 above all eight neighbours is brought
+down onto them, and anything built on it is cleared (interstates are left to the next rule).
+
+**Interstates don't stand on walls** (`interstateSettle`, `istGround`, `src/sim/civilization.js`). A
+closed stretch is rebuilt on the ground as it is now: the mean of the land beside it within 2 cells,
+kept 1.2 above the sea. Before, it went back to its old grade, which left it standing on a jagged
+wall wherever a blast or crater had taken the land down. Every civilization step, a stretch standing
+more than 1.5 above the land on both sides is also regraded down onto it, and the road is evened out
+along its length. In a test where the land under a stretch dropped by 6 under ash, it ended no more
+than 1.59 above the ground beside it, where before it would have stood on a 6-high wall.
