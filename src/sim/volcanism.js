@@ -140,6 +140,7 @@ function eruptionUpdate(world, ev, dt) {
   if (ev.t === 0 && ev.crater > 0 && !ev.cone) {
     for (const v of ev.vents) {
       forDisc(N, v.x, v.z, 2 + ev.crater, (i, f) => {
+        if (ev.crater * f * f > 0.3) wreckGround(world, i);
         world.height[i] -= ev.crater * f * f;
         world.vegetation[i] = 0;
       });
@@ -368,6 +369,7 @@ function bombStep(world, dt) {
       forDisc(N, b.x, b.z, r + 1.2, (i, f, x, z) => {
         const d = Math.hypot(x - b.x, z - b.z) / r;
         const dh = d < 1 ? -depth * (1 - d * d) : d < 1.6 ? depth * 0.35 * (1 - (d - 1) / 0.6) : 0;
+        if (dh < -0.3) wreckGround(world, i);
         H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
         if (d < 1.4) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] *= 0.5; }
         if (d < 0.8 && fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0 && Math.random() < 0.3) world.fire[i] = 0.8;
@@ -457,7 +459,7 @@ function lateralBlast(world, ev) {
     if (above <= 0) continue;
     let target = base + 0.5 + above * (1 - w);
     if (ev.vei >= 6) target = Math.min(target, base + 0.5 + above * 0.55); // (the biggest strip the rest down too)
-    if (target < H[i]) { removed += H[i] - target; H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0; }
+    if (target < H[i]) { if (H[i] - target > 0.3) wreckGround(world, i); removed += H[i] - target; H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0; }
   }
   for (let q = 0; q < 4; q++) thermalStep(world, { x: cx, z: cz, r: R + 2 }, 1);
   // The debris avalanche: the fallen flank pours down that way

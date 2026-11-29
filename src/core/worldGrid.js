@@ -307,6 +307,31 @@ export function freshen(app) {
   for (const k of ['moisture', 'soil', 'nearWater', 'standSlope', 'moistureBias', 'gapCold']) w[k] = null;
   w.popHistory = {}; w.statHistory = {};
   w.coastInit = false;
+  w._loadId = (Math.random() * 1e9) | 0; // (a new world in the same object: caches keyed on the world check this too)
+  // (and everything else the last cell picked up: its volcanic zones, geysers, interstates and
+  // interchanges, parks, fire record, counters… put back as a new World has it, or dropped; only
+  // what the whole grid shares is kept: the switches, the calendar and the climate)
+  for (const k of Object.keys(w)) {
+    if (ArrayBuffer.isView(w[k]) || GRID_SHARED.has(k) || typeof w[k] === 'function') continue;
+    if (k in fresh) { if (!ArrayBuffer.isView(fresh[k]) && !['sources', 'faults', 'landslides', 'storms', 'holdovers', 'cones', 'towns', 'probes', 'pollSources', 'currentPaths', 'portalsOut', 'footpaths', 'popHistory', 'statHistory', 'coastInit'].includes(k)) w[k] = fresh[k]; }
+    else delete w[k];
+  }
+}
+
+// What the cells of a world grid share, kept when moving from one to another (freshen)
+const GRID_SHARED = new Set(['N', 'erosionEnabled', 'rocksEnabled', 'edgeDrain', 'strataSpacing', 'strataStrength', 'gentleSlope', 'time', 'seasonT', 'groundSeason', 'groundPhase', 'seaPhase', 'carbonPPM', 'carbonTotal', 'carbonFlux', 'emissionRate', 'warmed', 'arctic', 'gridSides', 'animals', 'despiked', 'keepBasin', 'seaLevel', 'meanSea']);
+
+/**
+ * A completely blank world, as a brand-new World is made: for a new simulation, or before another
+ * simulation's save is put into it, so nothing of the one open before lingers (not even what the
+ * grid's cells share).
+ */
+export function blankWorld(app) {
+  freshen(app);
+  const w = app.world, blank = new World(w.N);
+  for (const k of Object.keys(w)) if (!(k in blank)) delete w[k];
+  for (const k of Object.keys(blank)) if (!ArrayBuffer.isView(blank[k])) w[k] = blank[k];
+  w._loadId = (Math.random() * 1e9) | 0;
 }
 
 /**

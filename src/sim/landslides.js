@@ -22,6 +22,17 @@ export const landslideParams = {
 };
 
 /** Ground saturation 0..1 at cell i: soil moisture, standing water and current rainfall. */
+/** Built ground the land is torn away from under (a slide's scar, a lahar's ravine) goes with it (as sim/volcanism.js wreckGround). */
+function wreck(world, i) {
+  if (world.interstate && world.interstate[i]) {
+    if (!world.istDamage || world.istDamage.length !== world.height.length) world.istDamage = new Uint8Array(world.height.length);
+    world.istDamage[i] = 1; world._istNew = true;
+  } else if (world.landUse && world.landUse[i]) { world.landUse[i] = 0; if (world.civOwner) world.civOwner[i] = 0; if (world.bridge) world.bridge[i] = 0; }
+  if (world.paved) world.paved[i] = 0;
+  if (world.terraform) world.terraform[i] = 0;
+  if (world.roadCond) world.roadCond[i] = 0;
+}
+
 export function saturation(world, i) {
   const soil = world.soil ? world.soil[i] : 0.5;
   const s = soil * 0.7 - 0.2 + waterParams.rain * 9 + (world.water[i] > 0.05 ? 0.3 : 0);
@@ -111,6 +122,7 @@ export function triggerLandslide(world, site) {
       const c = cut[(z - z0) * bw + (x - x0)];
       if (c <= 0.05) continue;
       const i = z * N + x;
+      if (c > 0.3) wreck(world, i);
       H[i] -= c;
       removed += c;
       if (c > 0.3) { world.vegetation[i] = 0; world.humus[i] = 0; world.forestAge[i] = 0; }
@@ -248,6 +260,7 @@ export function debrisStep(world, dt) {
           if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
           const i = z * N + x, wgt = dx || dz ? (dx && dz ? 0 : 0.3) : 1; // (narrow: the ravine's floor, a little off its walls)
           const cut = Math.min(0.8, 0.3 * dt * speed * Math.min(2, steep * 2)) * wgt * (world.erodibilityAt ? Math.min(2, 0.5 + world.erodibilityAt(world.height[i], i)) : 1);
+          if (cut > 0.3) wreck(world, i);
           world.height[i] -= cut; if (world.prevHeight) world.prevHeight[i] = world.height[i];
           world.vegetation[i] *= 0.3;
           p.mass = Math.min(14, p.mass + cut * 0.7);

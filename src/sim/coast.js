@@ -185,9 +185,9 @@ export function coastStep(world) {
     if (LUw && LUw[i] === 14) bsig = (bsig + Math.imul(i + 7, 40503)) | 0;
   }
   C.since = (C.since || 0) + 1;
-  const fresh = !C.exposure0 || C.world !== world || C.N !== N || C.sea !== lowSea;
+  const fresh = !C.exposure0 || C.world !== world || C.loadId !== world._loadId || C.N !== N || C.sea !== lowSea;
   if (fresh || ((sig !== C.sig || cnt !== C.cnt) && C.since >= 3)) {
-    C.world = world; C.N = N; C.sea = lowSea; C.sig = sig; C.cnt = cnt; C.since = 0;
+    C.world = world; C.loadId = world._loadId; C.N = N; C.sea = lowSea; C.sig = sig; C.cnt = cnt; C.since = 0;
     C.exposure0 = boxBlur(seaMask, N, 10);
     C.nearSea = boxBlur(boxBlur(seaMask, N, 3), N, 3);
     C.marine = boxBlur(boxBlur(seaMask, N, 16), N, 16);

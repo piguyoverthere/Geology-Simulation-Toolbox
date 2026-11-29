@@ -405,7 +405,7 @@ function steamBlast(world, zone, k, vents) {
     const x = x0 + dx, z = z0 + dz;
     if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
     const d = Math.hypot(dx, dz) / r, i = z * N + x;
-    if (d < 1) { H[i] -= depth * (1 - d * d); if (world.prevHeight) world.prevHeight[i] = H[i]; }
+    if (d < 1) { if (depth * (1 - d * d) > 0.3) wreckGround(world, i); H[i] -= depth * (1 - d * d); if (world.prevHeight) world.prevHeight[i] = H[i]; }
     if (d < 1.8) { world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
   }
   recordShock(world, 'phreatic', 2.4 + 1.2 * rnd(), x0, z0);

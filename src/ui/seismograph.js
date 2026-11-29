@@ -59,8 +59,8 @@ export class Seismograph {
     g.stroke();
     g.fillStyle = '#c0392b'; g.beginPath(); g.arc(W - 2, mid - Math.max(-1, Math.min(1, trace.v[trace.head])) * (mid - 3), 2.2, 0, Math.PI * 2); g.fill(); // (the pen)
     const log = this.app.world.quakeLog || [];
-    if (log.length === this.lastCount && this.lastWorld === this.app.world) return;
-    this.lastCount = log.length; this.lastWorld = this.app.world;
+    if (log.length === this.lastCount && this.lastWorld === this.app.world && this.lastLoad === this.app.world._loadId) return;
+    this.lastCount = log.length; this.lastWorld = this.app.world; this.lastLoad = this.app.world._loadId;
     const status = [];
     if (trace.tremor > 0.05) status.push('volcanic tremor');
     if (trace.storm > 0.08) status.push('storm microseism');

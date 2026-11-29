@@ -55,7 +55,7 @@ import { getSim, updateSim, pushHistory, newSimMeta, addSim, wasDeleted } from '
 import { Home } from './ui/home.js';
 import { MenuBar } from './ui/menubar.js';
 import { APP_VERSION, tooNew } from './version.js';
-import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen } from './core/worldGrid.js';
+import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen, blankWorld } from './core/worldGrid.js';
 import { Drawings, drawSettings, VZONE_COLOR } from './render/drawings.js';
 import { Compass } from './render/compass.js';
 import { lavaStep, flowStep, volcanoSettings } from './sim/volcanism.js';
@@ -554,7 +554,7 @@ class App {
           this.openSim(meta.id);
           return;
         }
-        applySnapshot(this, snap);
+        resetParams(this); blankWorld(this); applySnapshot(this, snap); // (nothing of the level open before lingers)
         this.setSaveStatus(`Loaded ${file.name}`);
         this.autosave();
       } catch (err) {
@@ -639,7 +639,9 @@ class App {
         this.home.show(`"${meta.name}" wasn't opened (it was saved by version ${snap.meta.appVersion}, newer than this one). It's best opened in version ${snap.meta.appVersion} or later.`);
         return;
       }
-      if (snap && snap.meta.N === GRID) { await loadingStep('Rebuilding the world…', 0.45); applySnapshot(this, snap); }
+      // (from a blank world and the settings' defaults: nothing of the simulation open before, its
+      // volcanic zones, ash, settings and the rest, may linger in this one where its save says nothing)
+      if (snap && snap.meta.N === GRID) { await loadingStep('Rebuilding the world…', 0.45); resetParams(this); blankWorld(this); applySnapshot(this, snap); }
       else { snap = null; await this.startNewSim(meta); }
     } catch (err) {
       console.warn('Opening the simulation failed', err);
@@ -668,14 +670,8 @@ class App {
     const st = meta.settings || {};
     resetParams(this);
     this.presetKeys = [];
-    freshen(this);
+    blankWorld(this); // (a new simulation starts from a world with nothing of the last one in it)
     const w = this.world;
-    // (a new simulation starts from a world with nothing of the last one in it: everything the
-    // world has picked up since it was made, its volcanic zones, interstates, geysers, clock,
-    // carbon and warming and the rest, is put back as a brand-new world has it, or dropped)
-    const blank = new World(w.N);
-    for (const k of Object.keys(w)) if (!(k in blank)) delete w[k];
-    for (const k of Object.keys(blank)) if (!ArrayBuffer.isView(blank[k])) w[k] = blank[k];
     for (const k of ['fireLog', 'parkSites', 'newParks', 'animals']) w[k] = [];
     for (const k of ['fireCount', 'nationalTarget', 'siteAvgCount', 'biomeHistory', 'treeHistory', 'snowHistory']) delete w[k];
     this.drawings.clear();
@@ -959,6 +955,7 @@ class App {
       }
       seismoSample(this.world); // (the seismograph's trace)
       if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
+      if (this.frame % 300 === 150) clearPillars(this.world); // (no columns of built ground left standing)
       if (!(this.world.despiked >= 4)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame
@@ -1081,6 +1078,37 @@ function inZone(z, p) {
  * does on this grid: older versions' sea stacks and caldera walls left some) are brought down to just
  * above their surroundings, once per world.
  */
+/**
+ * Pillars: a cell standing more than 3 above every one of its eight neighbours is brought down onto
+ * them, and whatever was built on it cleared (an interstate is left to its own regrading). Built
+ * ground never slumps, so where the land round a field, road or town has collapsed, blown away or
+ * worn down, it could otherwise stand as a column. Run once on opening an old world (several passes)
+ * and every 300 frames as a check (one pass).
+ */
+function clearPillars(w, passes = 1) {
+  const N = w.N, H = w.height;
+  let fixed = 0;
+  for (let pass = 0; pass < passes; pass++) {
+    let n = 0;
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+      const i = z * N + x;
+      const h0 = H[i];
+      // (quick reject: not above its four sides by 3)
+      if (h0 - H[i - 1] <= 3 || h0 - H[i + 1] <= 3 || h0 - H[i - N] <= 3 || h0 - H[i + N] <= 3) continue;
+      let hi = -Infinity, sum = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const h = H[i + dz * N + dx]; sum += h; if (h > hi) hi = h; }
+      if (h0 - hi <= 3) continue;
+      H[i] = sum / 8 + 0.5; if (w.prevHeight) w.prevHeight[i] = H[i];
+      if (!(w.interstate && w.interstate[i])) { if (w.landUse) w.landUse[i] = 0; if (w.paved) w.paved[i] = 0; if (w.terraform) w.terraform[i] = 0; }
+      n++;
+    }
+    fixed += n;
+    if (!n) break;
+  }
+  if (fixed) w.dirty = true;
+  return fixed;
+}
+
 function despike(w) {
   if (!w || w.despiked >= 4) return;
   const N = w.N, H = w.height;
@@ -1089,20 +1117,7 @@ function despike(w) {
   // or blew away round them in 1.7.4 and before: anything standing more than 3 above every one of
   // its eight neighbours is brought down onto them, and what was built on it is wrecked; repeated so
   // a cluster comes down from its edges in)
-  for (let pass = 0; pass < 12; pass++) {
-    let n = 0;
-    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
-      const i = z * N + x;
-      let hi = -Infinity, sum = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const h = H[i + dz * N + dx]; sum += h; if (h > hi) hi = h; }
-      if (H[i] - hi <= 3) continue;
-      H[i] = sum / 8 + 0.5; if (w.prevHeight) w.prevHeight[i] = H[i];
-      if (!(w.interstate && w.interstate[i])) { if (w.landUse) w.landUse[i] = 0; if (w.paved) w.paved[i] = 0; if (w.terraform) w.terraform[i] = 0; }
-      n++;
-    }
-    fixed += n;
-    if (!n) break;
-  }
+  fixed += clearPillars(w, 12);
   if (w.despiked >= 3) { w.despiked = 4; if (fixed) w.dirty = true; return fixed; }
   // (clusters of spires: a cell standing more than 2.5 above five or more of its eight neighbours is
   // brought down toward them, pass after pass, so a block of spires wears down from all sides; a

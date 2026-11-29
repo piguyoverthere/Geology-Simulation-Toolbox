@@ -2709,3 +2709,37 @@ open world and reset only its grid arrays and a fixed list of others. Everything
 since stayed: its volcanic zones, interstates and interchanges, geysers, clock, carbon and warming,
 fire and beetle counters and more. A new world could carry much of the last one into it. Now
 everything a brand-new World doesn't have is dropped, and everything it does have is put back as new.
+
+## Nothing carried between worlds; no pillars of built ground (1.7.4d)
+
+**Opening a save starts from a blank world** (`blankWorld`, `src/core/worldGrid.js`; `openSimNow`
+and `loadLevelFile`, `src/main.js`). A save used to be written over whatever world was open, and only
+what the save held was replaced. A field it didn't mention stayed from the world open before, and so
+did any setting changed there, since saves keep only settings that differ from the defaults. For
+example, a save from before volcanic zones existed would open with the last world's volcanic zones,
+ash, black sand, interchanges, carbon and town growth setting. Now the settings go back to their
+defaults (resetParams) and the world is made blank before the save goes in. A test that loaded a
+plain save over a world with all of those found none of them left.
+
+**Travelling to another cell** of a world grid (`freshen`) now drops everything else the last cell
+picked up as well: its volcanic zones, geysers, interstates, parks, fire record and more. Only what
+the whole grid shares (GRID_SHARED) is kept: the switches, the calendar, the climate (carbon and
+warming), the animal species and the sea level.
+
+**Saved now:** `interchanges` and `geysers`, which used to be lost on reload.
+
+**Each loaded world gets a new id** (world._loadId). The coast's wave-exposure cache and the
+seismograph use it to notice a new world in the same World object.
+
+**Built ground goes down with the land everywhere.** Anywhere the ground is cut away by more than 0.3,
+fields, roads, buildings and terraces there are cleared (an interstate is closed for rebuilding).
+This now covers an eruption's vent crater, the flank a sideways blast tears off, volcanic bomb
+craters, a zone's steam-blast craters, a landslide's scar and a lahar's ravine. Calderas, zone
+craters and collapses already did. Built ground never slumps, so in these places it used to stand
+as pillars.
+
+**Pillar check** (`clearPillars`, `src/main.js`). Every 300 frames, any cell more than 3 above all
+eight of its neighbours is brought down onto them, and whatever was built on it is cleared
+(interstates regrade themselves). It also runs for 12 passes once on opening an old world. In a
+test, a sideways-blasting VEI 5 eruption over a peak covered in fields left no pillars and no fields
+near the vent.
