@@ -77,6 +77,9 @@ export function thermalStep(world, region = null, strength = 1) {
         // basing it on this interpolated drop made diagonal slopes shed more on curved ground.)
         const drop = h - ((H[j] * (1 - fx) + H[j + 1] * fx) * (1 - fz) + (H[j + N] * (1 - fx) + H[j + N + 1] * fx) * fz);
         if (drop <= 0) continue;
+        // (a slope above kept ground (a road cut, a town's streets, a field) is held back by its
+        // retaining wall: it doesn't slump onto it)
+        if (world.builtUp(j) || world.builtUp(j + 1) || world.builtUp(j + N) || world.builtUp(j + N + 1)) continue;
         const move = Math.min(slope * 0.5, slope - tanLimit, drop * 0.4) * scale;
         delta[i] -= move;
         // (rock that would land on top of a sea cliff goes over the edge into the sea instead, where
@@ -109,7 +112,7 @@ export function thermalStep(world, region = null, strength = 1) {
       for (let k = 0; k < 8; k++) {
         if (diffs[k] > 0) {
           const j = (z + NEIGHBORS[k][1]) * N + (x + NEIGHBORS[k][0]);
-          if (!world.seaCliff || !world.seaCliff[j]) delta[j] += move * (diffs[k] / total); // (not onto a held sea cliff)
+          if ((!world.seaCliff || !world.seaCliff[j]) && !world.builtUp(j)) delta[j] += move * (diffs[k] / total); // (not onto a held sea cliff, nor over a retaining wall onto kept ground)
         }
       }
     }

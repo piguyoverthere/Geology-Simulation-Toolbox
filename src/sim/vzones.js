@@ -347,7 +347,7 @@ export function vzoneStep(world) {
       let big = false;
       for (const sl of world.landslides || []) {
         if (!(sl.time > (world.vzSlideT ?? -Infinity))) continue;
-        if ((sl.mega || sl.r >= 12) && Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) big = true;
+        if ((sl.mega || sl.r >= 12) && Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) { big = true; zone.slideDir = Math.atan2(sl.z - ch.z, sl.x - ch.x); }
       }
       if (big && zone.fill > 0.35 && zone.fill < 1) {
         zone.fill = 1; zone.slideTriggered = true;
@@ -414,7 +414,8 @@ function erupt(world, zone, k, vents) {
   let b2 = a;
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
   const vei = chosen || (giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
-  startEruption(world, a, b2, { eruption: type, size, vei });
+  // (set off by a landslide: the flank it took away gives way, and the blast goes out that side)
+  startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral: zone.slideTriggered && zone.slideDir !== undefined ? zone.slideDir : undefined });
   zone.history = (zone.history || []).slice(-19);
   zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined });
   zone.slideTriggered = false;
@@ -425,14 +426,9 @@ function erupt(world, zone, k, vents) {
   // Ash downwind
   if (vzParams.ashfall && type !== 'basaltic') ashfall(world, vx, vz, size * (giant ? 3 : 1));
   // The chamber empties; after the biggest the ground over it collapses into a caldera
-  if (vzParams.calderas && (giant || size >= 2.2)) caldera(world, zone, giant);
-  // A gigantic eruption's sulfur veils the sky and cools the climate; its ash darkens it
-  if (giant) {
-    const yearsVeil = 0.1 + 1.9 * rnd();
-    climateParams.aerosol = Math.max(climateParams.aerosol || 0, 0.8 + 1.7 * rnd());
-    world.aerosolYears = yearsVeil;
-    world.ashSky = 1;
-  }
+  // (a giant one brings the whole mountain down: sim/volcanism.js; a big one, the ground over the chamber)
+  if (vzParams.calderas && !giant && size >= 2.2) caldera(world, zone, false);
+  // (a giant eruption's sulfur veil and ash sky: sim/volcanism.js, for every giant eruption)
   zone.fill = 0.02; zone.next = 'auto'; zone.nextVEI = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
   rollNext(zone);
   vents.push({ i: best, burst: 3 });

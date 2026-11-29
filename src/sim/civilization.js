@@ -1524,7 +1524,7 @@ export function civStep(world) {
     // (kept ground, and the leftovers of cuttings and quarries: dug ground or right next to it)
     const TF = world.terraform;
     if (!(world.builtUp(i) || TF[i] || TF[i - 1] || TF[i + 1] || TF[i - N] || TF[i + N])) continue;
-    if (world.bridge[i] || (LU[i] >= 5 && LU[i] <= 9) || LU[i] === 13 || LU[i] === 14) continue; // (not harbours, quays, dams, channels, docks or breakwaters: built to stand out or sink)
+    if (world.bridge[i] || (LU[i] >= 5 && LU[i] <= 9) || LU[i] === 13 || LU[i] === 14 || (world.interstate && world.interstate[i])) continue; // (and interstates: graded and embanked on purpose) // (not harbours, quays, dams, channels, docks or breakwaters: built to stand out or sink)
     const a = H[i - 1], b = H[i + 1], c = H[i - N], d = H[i + N];
     if (Math.min(a, b, c, d) < sea) {
       // (a scrap of kept ground left standing out in the sea, its surroundings long washed away,
@@ -1623,8 +1623,10 @@ export function civStep(world) {
       if (++widened >= 40) break;
     }
   }
+  const IST = world.interstate;
   for (let i = 0; i < n; i++) {
     if (LU[i] !== 3) continue;
+    if (IST && IST[i]) { RC[i] = 1; P[i] = 1; continue; } // (an interstate is kept up by the state, towns or none)
     const slope = slopeAt(world, i);
     const wear = 0.0025 * (1 + 4 * slope) * (world.water[i] > 0.3 && H[i] >= sea ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.6 : 1)
       * (world.fire[i] > 0 ? 3 : 1) * (Math.abs(H[i] - world.prevHeight[i]) > 0.3 ? 10 : 1); // (landslides, floods)
@@ -1982,6 +1984,7 @@ export function washAway(world) {
     if (FP && FP[i]) FP[i] = 0;
     if (!u || u === 1 || u === 10 || u === 8) continue; // (fields, plantations and canals: civStep)
     if (B && B[i] && H[i] > sea - 1) continue; // (a bridge, until the water is well over it)
+    if (world.interstate && world.interstate[i]) continue; // (an interstate's bridges and causeways are built for it)
     LU[i] = 0; if (OW) OW[i] = 0; if (P) P[i] = 0;
     if (world.roadCond) world.roadCond[i] = 0;
     if (B) B[i] = 0;
@@ -3885,3 +3888,114 @@ function buildCrossing(world, t) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const j = best + dz * N + dx; if (LU[j] === 3) CX[j] = 1; }
   t.crossings = (t.crossings || 0) + 1;
 }
+
+// --- Interstates ---------------------------------------------------------------------------------
+
+/**
+ * An interstate (the Interstate tool): one long highway straight across the whole map, edge to edge,
+ * along the line you drag. It doesn't wind round the land like a town's road: it's driven straight
+ * through, two lanes wide, the hills cut down and the hollows filled to a steady grade (at most 0.12
+ * a cell, smoothed), with bridges over rivers, lakes and the sea. The state keeps it up: it never
+ * wears out, towns or none (world.interstate marks its cells; 2 is the centre line), and towns grow
+ * along it like any road.
+ */
+export function buildInterstate(world, a, b) {
+  ensureCiv(world);
+  const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
+  if (!world.interstate || world.interstate.length !== n) world.interstate = new Uint8Array(n);
+  const IST = world.interstate;
+  let dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+  if (L < 2) { dx = 1; dz = 0; L = 1; }
+  dx /= L; dz /= L;
+  // (out to the map's edges both ways)
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [p, d] of [[a.x, dx], [a.z, dz]]) {
+    if (Math.abs(d) < 1e-6) continue;
+    const ta = (1 - p) / d, tb = (N - 2 - p) / d;
+    t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
+  }
+  if (!(t1 > t0)) return null;
+  // The centre line, a point every half cell
+  const pts = [];
+  for (let t = t0; t <= t1; t += 0.5) pts.push({ x: a.x + dx * t, z: a.z + dz * t });
+  const raw = pts.map((p) => world.sampleHeight(p.x, p.z));
+  // The grade: a smoothed profile no steeper than 0.12 a cell, and above the water where it bridges
+  const prof = raw.slice();
+  for (let pass = 0; pass < 3; pass++) {
+    const sm = prof.slice();
+    for (let k = 0; k < prof.length; k++) { let s = 0, c = 0; for (let q = -12; q <= 12; q++) { const j = k + q; if (j >= 0 && j < prof.length) { s += prof[j]; c++; } } sm[k] = s / c; }
+    for (let k = 0; k < prof.length; k++) prof[k] = sm[k];
+  }
+  // (never below the sea: across low ground it rides an embankment just above it)
+  if (sea > -1e8) for (let k = 0; k < prof.length; k++) prof[k] = Math.max(prof[k], sea + 1.2);
+  const maxStep = 0.12 * 0.5;
+  for (let k = 1; k < prof.length; k++) prof[k] = Math.min(prof[k], prof[k - 1] + maxStep), prof[k] = Math.max(prof[k], prof[k - 1] - maxStep);
+  for (let k = prof.length - 2; k >= 0; k--) prof[k] = Math.min(prof[k], prof[k + 1] + maxStep), prof[k] = Math.max(prof[k], prof[k + 1] - maxStep);
+  const px = -dz, pz = dx; // (across the road)
+  const done = new Set();
+  pts.forEach((p, k) => {
+    for (const o of [-0.5, 0.5]) {
+      const x = Math.round(p.x + px * o), z = Math.round(p.z + pz * o);
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+      const i = z * N + x;
+      if (done.has(i)) continue;
+      done.add(i);
+      const over = world.water[i] > 0.4 || H[i] < sea || (world.channel && world.channel[i]);
+      if (over) {
+        // (a bridge: the deck carried over the water at the grade, or just above the water)
+        world.landUse[i] = 3; world.bridge[i] = 1; world.paved[i] = 1; world.roadCond[i] = 1; world.roadCore[i] = 1;
+      } else {
+        const target = prof[k];
+        H[i] = target; world.prevHeight[i] = target;
+        if (world.terraform) world.terraform[i] = 1; // (cut and fill: kept, not left to gully)
+        world.water[i] = 0;
+        pave(world, i, 0, 3);
+        H[i] = target; world.prevHeight[i] = target; // (pave smooths toward its neighbours: keep the grade)
+        world.roadCond[i] = 1; world.roadCore[i] = 1;
+      }
+      world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
+      if (world.civOwner) world.civOwner[i] = 0;
+      IST[i] = o < 0 && (k % 6) < 3 ? 2 : 1; // (2: the dashed centre line)
+    }
+  });
+  // (the cut and fill blend into the slopes either side)
+  pts.forEach((p, k) => {
+    if (k % 2) return;
+    for (const o of [-2, -1.5, 1.5, 2]) {
+      const x = Math.round(p.x + px * o), z = Math.round(p.z + pz * o);
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+      const i = z * N + x;
+      if (IST[i] || world.landUse[i] || H[i] < sea) continue;
+      const f = Math.abs(o) < 1.8 ? 0.6 : 0.3;
+      H[i] += (prof[k] - H[i]) * f; world.prevHeight[i] = H[i];
+    }
+  });
+  world.interstates = (world.interstates || 0) + 1;
+  world.dirty = true;
+  return { cells: done.size };
+}
+
+/** Remove the interstate(s) the line from a to b crosses: every cell joined to where it's crossed. */
+export function removeInterstateNear(world, a, b) {
+  const N = world.N, IST = world.interstate;
+  if (!IST) return 0;
+  const L = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
+  const seeds = [];
+  for (let k = 0; k <= L; k++) {
+    const x = Math.round(a.x + ((b.x - a.x) * k) / L), z = Math.round(a.z + ((b.z - a.z) * k) / L);
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const i = (z + dz) * N + x + dx; if (i >= 0 && i < N * N && IST[i]) seeds.push(i); }
+  }
+  let removed = 0;
+  const stack = [...seeds];
+  while (stack.length) {
+    const i = stack.pop();
+    if (!IST[i]) continue;
+    IST[i] = 0; removed++;
+    if (world.landUse[i] === 3) { world.landUse[i] = 0; world.paved[i] = 0; world.roadCond[i] = 0; world.roadCore[i] = 0; world.bridge[i] = 0; }
+    const x = i % N;
+    for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N, x > 0 ? i - N - 1 : -1, x < N - 1 ? i - N + 1 : -1, x > 0 ? i + N - 1 : -1, x < N - 1 ? i + N + 1 : -1]) if (j >= 0 && j < N * N && IST[j]) stack.push(j);
+  }
+  world.dirty = true;
+  return removed;
+}
+

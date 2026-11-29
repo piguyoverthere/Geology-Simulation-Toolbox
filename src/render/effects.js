@@ -589,14 +589,15 @@ export class Effects {
       this.scene.add(points);
       return { points, n, next: 0, spawn: 0, life: new Float32Array(n), vel: new Float32Array(n * 3), top: new Float32Array(n), up: new Uint8Array(n) };
     };
-    const s = Math.min(1.8, 0.5 + (vei - 2) * 0.3);
+    // (a giant eruption, VEI 7–8, is in another league: twice the height, several times the ash)
+    const giant = !!ev.giant, s = giant ? (vei >= 8 ? 3.2 : 2.6) : Math.min(1.8, 0.5 + (vei - 2) * 0.3);
     const flash = new THREE.PointLight(0xcfe0ff, 0, 160 * k, 1);
     this.scene.add(flash);
     const v = ev.vents[Math.floor(ev.vents.length / 2)];
     return {
-      vei, s, k, v, flash, flashT: 0, burst: false,
-      top: (22 + 20 * vei) * k,                  // where the column stops rising and spreads
-      layers: [layer(Math.round(1400 * s), 26 * s * k, 0.55), layer(Math.round(900 * s), 52 * s * k, 0.42)],
+      vei, s, k, v, flash, flashT: 0, burst: false, giant,
+      top: (30 + 28 * vei) * k * (giant ? 1.8 : 1), // where the column stops rising and spreads
+      layers: [layer(Math.round(1800 * Math.min(s, 2.2)), 38 * s * k, 0.55), layer(Math.round(1200 * Math.min(s, 2.2)), 80 * s * k, 0.42)],
     };
   }
 
@@ -621,12 +622,12 @@ export class Effects {
         }
       }
       if (active) {
-        L.spawn += dt * (li === 0 ? 220 : 110) * c.s;
+        L.spawn += dt * (li === 0 ? 300 : 160) * c.s;
         while (L.spawn >= 1) {
           L.spawn--;
           emit(base.x + (Math.random() - 0.5) * 6 * c.k, base.y + 2, base.z + (Math.random() - 0.5) * 6 * c.k,
-            (Math.random() - 0.5) * 14 * c.s, (30 + Math.random() * 25) * (0.6 + 0.4 * c.s) * c.k, (Math.random() - 0.5) * 14 * c.s,
-            22 + Math.random() * 26, base.y + c.top * (0.8 + 0.35 * Math.random()), 1);
+            (Math.random() - 0.5) * 20 * c.s, (40 + Math.random() * 32) * (0.6 + 0.4 * c.s) * c.k, (Math.random() - 0.5) * 20 * c.s,
+            (22 + Math.random() * 26) * (c.giant ? 1.8 : 1), base.y + c.top * (0.8 + 0.35 * Math.random()), 1);
         }
       }
       for (let q = 0; q < L.n; q++) {
@@ -647,7 +648,7 @@ export class Effects {
           else {
             // spreading out into the umbrella, away from the column
             L.up[q] = 0;
-            const dx = x - base.x, dz = z - base.z, d = Math.hypot(dx, dz) || 1, sp = (8 + Math.random() * 10) * c.s * c.k;
+            const dx = x - base.x, dz = z - base.z, d = Math.hypot(dx, dz) || 1, sp = (12 + Math.random() * 15) * c.s * c.k * (c.giant ? 1.6 : 1);
             L.vel[o] = (dx / d) * sp; L.vel[o + 1] = (Math.random() - 0.4) * 2; L.vel[o + 2] = (dz / d) * sp;
           }
           // (paler as it climbs)
@@ -665,7 +666,7 @@ export class Effects {
     c.burst = true;
     // Volcanic lightning in the column
     c.flashT -= dt;
-    if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3)) {
+    if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3) * (c.giant ? 3 : 1)) {
       c.flash.position.set(base.x + (Math.random() - 0.5) * 20 * c.k, base.y + c.top * (0.3 + 0.6 * Math.random()), base.z + (Math.random() - 0.5) * 20 * c.k);
       c.flash.intensity = 60 + 60 * Math.random(); c.flashT = 0.08;
     }

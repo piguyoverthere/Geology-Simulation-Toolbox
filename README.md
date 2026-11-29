@@ -101,6 +101,12 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
 - **Climate timeline** (Climate): month by month, how overcast the sky is and how much rain falls
   (the wet and dry seasons, which also set the fire season). Drag the bars; until you do they follow
   the automatic pattern.
+- **Giant eruptions** (VEI 7–8) are far bigger than the rest: huge ash clouds, map-wide blasts and
+  flows, a collapsing mountain, and years of cooling under a dark sky. **Sideways blasts** tear a
+  flank off the volcano (as at Mount St Helens) and aim the blast through the gap. **Lahars** pour off
+  every big eruption, cutting deep ravines.
+- **Interstate** tool (🛣): one long, straight, graded highway across the whole map, with bridges and
+  embankments, kept up by the state.
 - **Probes feel volcanic heat**: a probe in the way of lava, a pyroclastic flow or a blast reads
   hundreds of degrees on its Temperature graph.
 - **Crust age** overlay: how long ago the rock at the surface formed, from rock made this year by an

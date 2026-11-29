@@ -606,7 +606,7 @@ export class TerrainRenderer {
           if (w.soilSalt && w.soilSalt[i] > 0.15) mix(col, SALT_CRUST, Math.min(0.8, (w.soilSalt[i] - 0.15) * 1.4), col);
           // (volcanic zones, sim/vzones.js) fresh ash grey; sinter terraces cream; microbial mats in
           // their bands; yellow sulfur crust round the vents; turquoise hot pools
-          if (w.ashFall && w.ashFall[i] > 0.05) mix(col, ASH_GROUND, Math.min(0.85, w.ashFall[i]), col);
+          if (w.ashFall && w.ashFall[i] > 0.03) mix(col, ASH_GROUND, Math.min(0.92, 0.25 + w.ashFall[i] * 1.2), col);
           if (w.sinter && w.sinter[i] > 0.04) mix(col, SINTER, Math.min(0.85, 0.3 + w.sinter[i] * 0.8), col);
           if (w.thermoMat && w.thermoMat[i] > 0) mix(col, matColor(w.thermoMat[i]), 0.8, col);
           if (w.fumarole && w.fumarole[i] > 0) mix(col, SULFUR, 0.7, col);
@@ -632,6 +632,7 @@ export class TerrainRenderer {
             else if (lu === 6) mix(col, (x * 5 + z * 3) % 3 === 0 ? QUAY_DARK : QUAY, 0.92, col);
             else if (lu === 5) mix(col, (x + z) & 1 ? HARBOR_A : HARBOR_B, 0.9, col);
             else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * w.paved[i], col);
+            else if (lu === 3 && w.interstate && w.interstate[i]) mix(col, w.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); // (dark asphalt, dashed centre line)
             else if (lu === 3 && w.paved[i] > 0.1) {
               // A worn road fades and cracks toward the ground beside it
               const rc = w.roadCond ? w.roadCond[i] : 1;
@@ -1047,7 +1048,7 @@ const PH_ACID = [0.92, 0.42, 0.12], PH_NEUTRAL = [0.45, 0.62, 0.55], PH_ALK = [0
 const MAT_WHITE = [0.95, 0.94, 0.88], MAT_YELLOW = [0.95, 0.82, 0.25], MAT_ORANGE = [0.90, 0.48, 0.15], MAT_GREEN = [0.38, 0.52, 0.22], MAT_BROWN = [0.45, 0.32, 0.18];
 /** Microbial mat colour by water temperature (°C): white over 75, yellow, orange, then green and brown as it cools. */
 function matColor(t) { return t > 75 ? MAT_WHITE : t > 65 ? MAT_YELLOW : t > 52 ? MAT_ORANGE : t > 42 ? MAT_GREEN : MAT_BROWN; }
-const ASH_GROUND = [0.52, 0.50, 0.48];
+const ASH_GROUND = [0.66, 0.64, 0.61];
 /** The world-dynamics overlays: value(world, i) 0…1 shown from `lo` to `hi` over grey land. */
 const OV_SIMPLE = {
   beetles: { lo: [0.86, 0.62, 0.30], hi: [0.62, 0.18, 0.10], value: (w, i) => (w.barkBeetle ? w.barkBeetle[i] : 0), base: (w, i) => (w.conifer && w.vegetation[i] > 0.6 && w.conifer[i] > 0.5 ? [0.40, 0.58, 0.42] : OV_LAND) },
@@ -1070,6 +1071,7 @@ const FF_BG = [0.74, 0.78, 0.70], FF_ASH = [0.62, 0.58, 0.54], FF_BIG = [0.30, 0
 const FISH_LAND = [0.70, 0.70, 0.68], FISH_GONE = [0.80, 0.20, 0.15], FISH_LOW = [0.95, 0.80, 0.30], FISH_FULL = [0.10, 0.30, 0.65], FISH_RESERVE = [0.20, 0.80, 0.50], POL_NONE = [0.55, 0.55, 0.57], POL_FULL = [1.0, 0.80, 0.15], POL_FIELD = [0.35, 0.22, 0.10], FUEL_NONE = [0.80, 0.80, 0.78], FUEL_LOW = [0.35, 0.65, 0.35], FUEL_MID = [0.95, 0.80, 0.25], FUEL_HIGH = [0.80, 0.15, 0.10], FUEL_GUARD = [0.20, 0.40, 0.90], CARB_LOW = [0.90, 0.88, 0.80], CARB_MID = [0.55, 0.70, 0.35], CARB_HIGH = [0.05, 0.22, 0.12], GW_DRY = [0.86, 0.76, 0.55], GW_MID = [0.55, 0.72, 0.80], GW_FULL = [0.10, 0.28, 0.62], GW_SAME = [0.84, 0.86, 0.88], GW_DOWN = [0.80, 0.15, 0.12], GW_SUNK = [0.25, 0.10, 0.08], POP_BG = [0.55, 0.56, 0.58], POP_HEAT = [[0.25, 0.10, 0.45], [0.80, 0.15, 0.25], [0.98, 0.55, 0.10], [1.0, 0.95, 0.60]], ONE_LIGHT = [0.86, 0.86, 0.88], ONE_DARK = [0.26, 0.27, 0.30], FOOTPATH = [0.80, 0.68, 0.48], INVASIVE = [0.10, 0.26, 0.28], INV_OPEN = [0.86, 0.85, 0.80], INV_NATIVE = [0.30, 0.62, 0.30], INV_FULL = [0.66, 0.16, 0.38], MINE_A = [0.30, 0.27, 0.25], MINE_B = [0.38, 0.33, 0.29], SPOIL = [0.70, 0.48, 0.26], DEGRADED = [0.82, 0.72, 0.52], AIR_CLEAN = [0.86, 0.90, 0.92], DIS_HEALTHY = [0.55, 0.70, 0.52], FIRE_BG_LO = [0.86, 0.84, 0.80], FIRE_BG_HI = [0.70, 0.78, 0.68], FIRE_TMP = [0, 0, 0], AIR_DIRTY = [0.35, 0.28, 0.22];
 const LU_OPEN = [0.86, 0.85, 0.80], LU_WILD = [0.62, 0.70, 0.56], LU_IRRIGATED = [0.55, 0.80, 0.45], LU_FELLED = [0.70, 0.60, 0.36], LU_EDGE = [0.02, 0.18, 0.06], LU_RESTING = [0.56, 0.80, 0.56];
 const BOULDER = [0.56, 0.55, 0.52];
+const INTERSTATE = [0.16, 0.16, 0.18], INTERSTATE_LINE = [0.82, 0.78, 0.48];
 const LU_COLORS = { 11: [0.30, 0.27, 0.25], 12: [0.85, 0.50, 0.20], 1: [0.95, 0.80, 0.30], 2: [0.86, 0.28, 0.22], 3: [0.30, 0.30, 0.34], 4: [0.58, 0.36, 0.74], 5: [0.98, 0.55, 0.15], 6: [0.70, 0.70, 0.72], 7: [0.95, 0.95, 0.95], 8: [0.25, 0.80, 0.90], 9: [0.35, 0.25, 0.15], 10: [0.09, 0.48, 0.20], 13: [0.55, 0.42, 0.30], 14: [0.48, 0.48, 0.46] };
 const FIELD_A = [0.78, 0.70, 0.38], FIELD_B = [0.52, 0.62, 0.30], TOWN_PAVE = [0.62, 0.60, 0.57], TOWN_ROOF = [0.66, 0.40, 0.32], ROAD = [0.30, 0.30, 0.32], ROAD_WORN = [0.55, 0.52, 0.46], INDUSTRY = [0.50, 0.53, 0.57], HARBOR_A = [0.46, 0.34, 0.22], QUAY = [0.66, 0.65, 0.61], DAM = [0.78, 0.77, 0.74], CANAL = [0.56, 0.52, 0.44], SEWER = [0.30, 0.26, 0.20], PLANTATION = [0.16, 0.30, 0.15], PLANTATION_ROW = [0.11, 0.22, 0.11], CLEARCUT = [0.47, 0.39, 0.27], BRIDGE = [0.36, 0.34, 0.33], QUAY_DARK = [0.46, 0.45, 0.43], HARBOR_B = [0.60, 0.58, 0.55], INDUSTRY_DARK = [0.24, 0.25, 0.28], DIRTY_RIVER = [0.58, 0.47, 0.16], POLLUTED_BANK = [0.42, 0.36, 0.20];
 const TREES_NONE = [0.86, 0.84, 0.78], TREES_SPARSE = [0.78, 0.84, 0.58], TREES_MID = [0.36, 0.62, 0.30], TREES_DENSE = [0.06, 0.26, 0.12];

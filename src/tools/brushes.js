@@ -13,7 +13,7 @@ import { ensureQuality } from '../sim/waterQuality.js';
 import { ensureOcean, advect } from '../sim/ocean.js';
 import { ensureEcology, animalField, canLive } from '../sim/ecology.js';
 import { addProbe, removeProbesNear } from '../sim/probes.js';
-import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt } from '../sim/civilization.js';
+import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear } from '../sim/civilization.js';
 import { createNoise2D } from '../core/noise.js';
 import { runDroplets } from '../sim/droplet.js';
 import { thermalStep } from '../sim/thermal.js';
@@ -801,6 +801,15 @@ TOOLS.bulldoze = {
     world.dirty = true;
   },
 };
+TOOLS.interstate = {
+  label: 'Interstate', group: 'Civilization', icon: '🛣', editsTerrain: true, line: true,
+  help: 'Drag across the map to set a direction: an interstate is built straight along that line from one edge of the map to the other. Two lanes wide, it runs straight through rather than winding: hills are cut down and hollows filled to a steady grade, with bridges over rivers, lakes and the sea. The state keeps it up, so it never wears out, towns or none, and towns grow along it like any road. Hold Shift and drag across an interstate to remove it.',
+  place({ world, invert }, a, b) {
+    if (invert) removeInterstateNear(world, a, b);
+    else buildInterstate(world, a, b);
+  },
+};
+
 TOOLS.footpath = {
   label: 'Footpath', group: 'Civilization', icon: '🥾', editsTerrain: false, line: true,
   help: 'Drag from one point to another to lay a footpath; start the next drag at the end of a footpath to carry it on (one continuous path, a stretch at a time): a track that follows the lie of the land (around the steepest ground, along valleys) between them. Unlike a road it isn\'t built, so it needs no upkeep and never wears out; it\'s drawn as a narrow trail with its name written along it. Name or remove footpaths in the Footpaths list (Life tab, Civilization). Hold Shift and drag across a footpath to cut out the stretch you drag over (the rest stays as separate footpaths); the ✕ in the Footpaths list removes a whole one, and Remove all footpaths clears them all.',

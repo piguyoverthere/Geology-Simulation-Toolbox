@@ -26,6 +26,7 @@ import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
 import { simYear } from './crustAge.js';
+import { climateParams } from './climate.js';
 
 export const ERUPTION_TYPES = {
   basaltic: {
@@ -76,15 +77,24 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
   else for (let t = 0; t <= len; t += 3) vents.push({ x: a.x + (b.x - a.x) * t / len, z: a.z + (b.z - a.z) * t / len });
   // How explosive (VEI 1–8): from its size, a step higher for gas-rich rhyolite
   const vei = settings.vei ?? Math.max(1, Math.min(8, Math.round((typeKey === 'rhyolitic' ? 2 : 1) + 2 * settings.size)));
+  // A giant eruption (VEI 7–8, explosive): in a different league from the rest. Two to three times
+  // the ash, flows and blast, the whole mountain always falls in, and its sulfur and ash veil the sky
+  // for years, cooling the whole climate
+  const giant = type.ash > 0 && vei >= 7, big = giant ? (vei >= 8 ? 3 : 2) : 1;
   const ev = {
-    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei,
-    // (the blast front of a VEI 4+ rhyolitic eruption: how far it will reach, and how far it has)
-    blastR: type.flattens && vei >= 4 ? world.N * (vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
+    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei, giant, big,
+    // (the blast front of a VEI 4+ rhyolitic eruption, or any giant one: how far it will reach, and how far it has)
+    blastR: (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
     // (the biggest explosive eruptions can empty the chamber so fast the whole mountain falls in)
-    collapse: type.ash > 0 && settings.collapse !== false && Math.random() < (vei >= 7 ? 0.8 : vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0),
-    duration: type.duration * (0.6 + 0.4 * settings.size),
+    collapse: type.ash > 0 && settings.collapse !== false && (giant || Math.random() < (vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0)),
+    // (a sideways blast: one flank of the mountain gives way and the eruption bursts out through the
+    // gap, as at Mount St Helens in 1980. Set off by landslides always; otherwise now and then in a
+    // big explosive eruption)
+    lateral: type.ash > 0 && !giant && (settings.lateral !== undefined && settings.lateral !== false ? true : settings.lateral === false ? false : Math.random() < (vei >= 6 ? 0.4 : vei === 5 ? 0.25 : vei === 4 ? 0.08 : 0)),
+    lateralDir: typeof settings.lateral === 'number' ? settings.lateral : null,
+    duration: type.duration * (0.6 + 0.4 * settings.size) * (giant ? 1.6 : 1),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
-    ashLeft: type.ash * settings.size, crater: type.crater * Math.sqrt(settings.size),
+    ashLeft: type.ash * settings.size * big * 1.8, // (thick enough to see piled on the ground) crater: type.crater * Math.sqrt(settings.size) * (giant ? 1.5 : 1),
     get active() { return this.t < this.duration; },
     update(world, dt) { return eruptionUpdate(world, this, dt); },
   };
@@ -100,6 +110,8 @@ function eruptionUpdate(world, ev, dt) {
     const v0 = ev.vents[0], i0 = Math.round(v0.z) * N + Math.round(v0.x);
     if (world.water[i0] > 0.4) { coneIsland(world, ev, v0, world.height[i0] + world.water[i0]); ev.cone = true; }
   }
+  // A flank gives way first, and the blast bursts out sideways through the gap
+  if (ev.t === 0 && ev.lateral && !ev.cone) lateralBlast(world, ev);
   // Opening blast: excavate a crater and shake the ground
   if (ev.t === 0 && ev.crater > 0 && !ev.cone) {
     for (const v of ev.vents) {
@@ -110,9 +122,17 @@ function eruptionUpdate(world, ev, dt) {
     }
     world.quake = Math.min(2.5, world.quake + type.blast * Math.sqrt(ev.size));
     // (gas-rich rhyolite tears the rock apart as it bursts out: a large earthquake)
-    const M = ev.typeKey === 'rhyolitic' ? 4.5 + 1.3 * ev.size : 3 + 1.5 * type.blast * Math.sqrt(ev.size);
+    const M = ev.giant ? 7.5 + 0.5 * (ev.vei - 7) + 0.3 * Math.random() : ev.typeKey === 'rhyolitic' ? 4.5 + 1.3 * ev.size : 3 + 1.5 * type.blast * Math.sqrt(ev.size);
     recordShock(world, 'eruption', M, ev.vents[0]?.x ?? 0, ev.vents[0]?.z ?? 0);
-    if (ev.typeKey === 'rhyolitic') world.quake = 2.5;
+    if (ev.typeKey === 'rhyolitic' || ev.giant) world.quake = 2.5;
+    // A giant eruption's sulfur veils the sky and cools the whole climate for years (sim/vzones.js
+    // lets it fade), and its ash darkens the sky (shown with clouds on)
+    if (ev.giant) {
+      const v8 = ev.vei >= 8;
+      climateParams.aerosol = Math.max(climateParams.aerosol || 0, v8 ? 4 + 2 * Math.random() : 2 + 1.5 * Math.random());
+      world.aerosolYears = Math.max(world.aerosolYears || 0, v8 ? 2.5 + 1.5 * Math.random() : 1 + 1.5 * Math.random());
+      world.ashSky = Math.max(world.ashSky || 0, v8 ? 1.4 : 1.1);
+    }
   }
   // The mountain collapses into its emptied chamber (a third of the way through): a caldera
   if (ev.collapse && !ev.collapsed && ev.t >= ev.duration * 0.35) { ev.collapsed = true; collapseMountain(world, ev); }
@@ -130,7 +150,8 @@ function eruptionUpdate(world, ev, dt) {
     const due = Math.floor((ev.t / (ev.duration * 0.4)) * type.flows.pulses) + 1;
     if (ev.pulsesDone < Math.min(type.flows.pulses, due)) {
       ev.pulsesDone++;
-      for (const v of ev.vents) launchFlows(world, v, type.flows, ev.size / ev.vents.length);
+      const spec = ev.giant ? { ...type.flows, count: type.flows.count * ev.big, speed: type.flows.speed * 1.3, mass: type.flows.mass * ev.big, fast: true } : type.flows;
+      for (const v of ev.vents) launchFlows(world, v, spec, ev.size / ev.vents.length);
       world.quake = Math.min(2.5, world.quake + type.blast * 0.5);
       recordShock(world, 'blast', 2.5 + type.blast, ev.vents[0]?.x ?? 0, ev.vents[0]?.z ?? 0);
     }
@@ -154,11 +175,13 @@ function eruptionUpdate(world, ev, dt) {
     });
   }
 
+  // Lahars: once the ash is down, rain and snowmelt turn it to mud that pours off the mountain
+  if (!ev.laharsGone && ev.type.ash > 0 && (ev.vei || 0) >= 3 && ev.t >= ev.duration * 0.45) { ev.laharsGone = true; launchLahars(world, ev); }
   // Ash: most falls in the first third of the eruption
   if (ev.ashLeft > 0 && ev.t < ev.duration * 0.35) {
     const amount = Math.min(ev.ashLeft, type.ash * ev.size * dt / (ev.duration * 0.35));
     ev.ashLeft -= amount;
-    for (const v of ev.vents) ashFall(world, v.x, v.z, type.ashRadius * Math.sqrt(ev.size), amount / ev.vents.length);
+    for (const v of ev.vents) ashFall(world, v.x, v.z, type.ashRadius * Math.sqrt(ev.size) * (ev.giant ? 2.2 : 1), amount / ev.vents.length);
   }
   world.dirty = true;
   return false;
@@ -174,7 +197,7 @@ function ashFall(world, vx, vz, radius, amount) {
     const thick = amount * Math.exp(-2.2 * d) * Math.min(1, f * 2);
     if (thick < 0.002) return;
     depositRock(world, i, thick, ROCK_INDEX.tuff);
-    ashCover(world, i, thick * 4); // (grey ash over everything, bare ground too)
+    ashCover(world, i, thick * 10); // (grey ash over everything, bare ground too)
     // A dusting of ash weighs plants down a little; only a thick fall buries them
     world.vegetation[i] *= 1 - Math.min(0.5, thick * 3);
     // Ash weathers into soil fairly quickly; thick beds take longer
@@ -233,6 +256,98 @@ export function flowStep(world, dt) {
   for (const s of settled) for (let q = 0; q < 4; q++) thermalStep(world, s, 1);
   world.dirty = true;
   return true;
+}
+
+/**
+ * Lahars: torrents of mud (fresh ash and rock with rain, snowmelt or a crater lake) set off down the
+ * steepest flanks of the volcano. More, and bigger, the bigger the eruption. They run far down the
+ * valleys, scouring narrow, deep ravines into the slopes as they go and carrying the spoil, then
+ * spread it in broad fans where they slow (sim/landslides.js: debrisStep).
+ */
+function launchLahars(world, ev) {
+  const N = world.N, H = world.height, v = ev.vents[0], cx = Math.round(v.x), cz = Math.round(v.z);
+  const n = Math.round((8 + 5 * (ev.vei - 2)) * (ev.giant ? 2 : 1));
+  if (!world.debris) world.debris = [];
+  for (let k = 0; k < n; k++) {
+    // (from a ring a little way down the cone, heading downhill)
+    const ang = (k / n) * 6.283 + Math.random() * 0.5, r0 = 3 + 5 * Math.random();
+    const x = cx + Math.cos(ang) * r0, z = cz + Math.sin(ang) * r0;
+    if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
+    const gx = (world.sampleHeight(x + 1, z) - world.sampleHeight(x - 1, z)) * 0.5, gz = (world.sampleHeight(x, z + 1) - world.sampleHeight(x, z - 1)) * 0.5;
+    const g = Math.hypot(gx, gz) || 1, sp = 10 + 6 * Math.random();
+    world.debris.push({ x, z, vx: (-gx / g) * sp, vz: (-gz / g) * sp, mass: (3 + 1.3 * ev.vei) * (0.7 + 0.6 * Math.random()), age: 0, lahar: true, carve: true });
+  }
+  world.laharCount = (world.laharCount || 0) + n;
+}
+
+/** The extent of the volcano around (cx, cz): out to where its slopes level off, and its base there. */
+function edifice(world, cx, cz, size) {
+  const N = world.N, H = world.height;
+  const ringMean = (r) => { let s = 0, c = 0; for (let a = 0; a < 48; a++) { const x = Math.round(cx + Math.cos(a / 48 * 6.283) * r), z = Math.round(cz + Math.sin(a / 48 * 6.283) * r); if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue; s += H[z * N + x]; c++; } return c ? s / c : -Infinity; };
+  const minR = 8 + 4 * size, maxR = Math.min(N * 0.3, 16 + 14 * size);
+  let R = minR, prev = ringMean(minR);
+  for (let r = minR + 2; r <= maxR; r += 2) { const m = ringMean(r); if (prev - m < 0.35) { R = r; break; } prev = m; R = r; }
+  return { R, base: ringMean(R) };
+}
+
+/**
+ * A sideways blast (Mount St Helens, 1980): a whole sector of the mountain, a third to a half of it,
+ * gives way down to its base in a giant landslide, leaving a horseshoe-shaped crater open on that
+ * side, and the eruption bursts out sideways through the gap. The debris avalanche pours down that
+ * way, fast pyroclastic flows race out behind it, and the blast front, aimed through the gap, flattens
+ * all before it far out, while the other sides get little. In the biggest (VEI 6) the rest of the
+ * mountain is stripped down too: the volcano is all but flattened.
+ */
+function lateralBlast(world, ev) {
+  const N = world.N, H = world.height, v = ev.vents[0], cx = Math.round(v.x), cz = Math.round(v.z);
+  const { R, base } = edifice(world, cx, cz, ev.size);
+  // (towards the steepest, lowest flank unless the landslide that set it off says which way)
+  let dir = ev.lateralDir;
+  if (dir === null || dir === undefined) {
+    let best = Infinity;
+    for (let a = 0; a < 16; a++) {
+      const ang = a / 16 * 6.283, x = Math.round(cx + Math.cos(ang) * R * 0.6), z = Math.round(cz + Math.sin(ang) * R * 0.6);
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+      const h = H[z * N + x] + Math.random() * 2;
+      if (h < best) { best = h; dir = ang; }
+    }
+    if (dir === null || dir === undefined) dir = Math.random() * 6.283;
+  }
+  const half = ev.vei >= 6 ? 1.3 : 0.9; // (half the sector's width: ~150° or ~100°)
+  let removed = 0;
+  for (let z = Math.max(1, cz - R); z <= Math.min(N - 2, cz + R); z++) for (let x = Math.max(1, cx - R); x <= Math.min(N - 2, cx + R); x++) {
+    const d = Math.hypot(x - cx, z - cz);
+    if (d >= R) continue;
+    const i = z * N + x;
+    let da = Math.abs(Math.atan2(z - cz, x - cx) - dir); if (da > Math.PI) da = 2 * Math.PI - da;
+    // (the sector gone, its edges ragged; the heart of the cone round the vent gone too: the horseshoe)
+    let w = da < half * 0.8 ? 1 : da < half * 1.15 ? 1 - (da - half * 0.8) / (half * 0.35) : 0;
+    if (d < R * 0.3) w = Math.max(w, 1 - d / (R * 0.3) * 0.4);
+    const above = H[i] - base;
+    if (above <= 0) continue;
+    let target = base + 0.5 + above * (1 - w);
+    if (ev.vei >= 6) target = Math.min(target, base + 0.5 + above * 0.55); // (the biggest strip the rest down too)
+    if (target < H[i]) { removed += H[i] - target; H[i] = target; if (world.prevHeight) world.prevHeight[i] = target; world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0; }
+  }
+  for (let q = 0; q < 4; q++) thermalStep(world, { x: cx, z: cz, r: R + 2 }, 1);
+  // The debris avalanche: the fallen flank pours down that way
+  if (!world.debris) world.debris = [];
+  const parcels = Math.min(30, 8 + Math.floor(removed / 40));
+  for (let p = 0; p < parcels; p++) {
+    const ang = dir + (Math.random() - 0.5) * half * 1.4, r0 = R * (0.3 + 0.5 * Math.random()), sp = 14 + 10 * Math.random();
+    world.debris.push({ x: cx + Math.cos(ang) * r0, z: cz + Math.sin(ang) * r0, vx: Math.cos(ang) * sp, vz: Math.sin(ang) * sp, mass: Math.min(8, removed / parcels * 0.6), age: 0 });
+  }
+  // The blast, aimed through the gap: fast flows racing out that way, and the blast front
+  for (let p = 0; p < 40 * ev.size; p++) {
+    const ang = dir + (Math.random() - 0.5) * half * 1.6, sp = 45 * (0.7 + 0.6 * Math.random()) * Math.sqrt(ev.size);
+    world.flows.push({ x: cx + Math.cos(ang) * 2, z: cz + Math.sin(ang) * 2, vx: Math.cos(ang) * sp, vz: Math.sin(ang) * sp, mass: 3 * (0.6 + 0.8 * Math.random()) * Math.sqrt(ev.size), age: 0, fast: true });
+  }
+  ev.blastDir = dir; ev.blastHalf = half;
+  ev.blastR = Math.max(ev.blastR, N * (ev.vei >= 6 ? 1.2 : ev.vei === 5 ? 0.8 : 0.5));
+  ev.lateralDone = { dir: +dir.toFixed(2), R, removed: Math.round(removed) };
+  world.quake = 2.5;
+  recordShock(world, 'lateral', 5.6 + 0.7 * ev.size, cx, cz);
+  world.dirty = true;
 }
 
 /** A cinder cone built up from the lake floor to a little above the water at `level`. */
@@ -314,7 +429,14 @@ function blastRing(world, ev, r0, r1) {
     if (d < r0 || d >= r1) continue;
     const i = z * N + x;
     // (strength fades with distance; high ground well above the vent breaks it a little)
-    const f = Math.max(0, 1 - d / Math.max(R, N * 0.3)) * (H[i] > vh + 15 ? 0.6 : 1);
+    let f = Math.max(0, 1 - d / Math.max(R, N * 0.3)) * (H[i] > vh + 15 ? 0.6 : 1);
+    // (a sideways blast: full force through the gap and far beyond, weak elsewhere)
+    if (ev.blastDir !== undefined) {
+      let da = Math.abs(Math.atan2(z - v.z, x - v.x) - ev.blastDir); if (da > Math.PI) da = 2 * Math.PI - da;
+      const sf = da < ev.blastHalf ? 1.4 : da < ev.blastHalf * 1.6 ? 1.4 - 1.2 * (da - ev.blastHalf) / (ev.blastHalf * 0.6) : 0.2;
+      f = Math.min(1, f * sf);
+      if (sf < 0.5 && d > R * 0.3) f = 0;
+    }
     if (f <= 0.02) continue;
     const V = world.vegetation[i];
     if (V > 0.05) {
@@ -324,7 +446,7 @@ function blastRing(world, ev, r0, r1) {
       if (world.forestAge) world.forestAge[i] = 0;
       if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.3);
     }
-    if (f > 0.1) { depositRock(world, i, 0.15 * f, ROCK_INDEX.tuff); ashCover(world, i, 0.5 * f); }
+    if (f > 0.1) { depositRock(world, i, (ev.giant ? 0.45 : 0.15) * f, ROCK_INDEX.tuff); ashCover(world, i, (ev.giant ? 1 : 0.5) * f); }
     world.water[i] *= 1 - 0.5 * f;
   }
   for (const t of world.towns || []) {

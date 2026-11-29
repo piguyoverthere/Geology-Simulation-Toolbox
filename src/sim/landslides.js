@@ -148,7 +148,7 @@ export function debrisStep(world, dt) {
     const gx = (world.sampleHeight(p.x + 1, p.z) - world.sampleHeight(p.x - 1, p.z)) * 0.5;
     const gz = (world.sampleHeight(p.x, p.z + 1) - world.sampleHeight(p.x, p.z - 1)) * 0.5;
     p.vx -= gx * 30 * dt; p.vz -= gz * 30 * dt;
-    const drag = 1 - 0.9 * dt;     // rock debris is draggier than a pyroclastic flow
+    const drag = 1 - (p.lahar ? 0.35 : 0.9) * dt; // rock debris is draggier than a pyroclastic flow; a lahar's mud runs far
     p.vx *= drag; p.vz *= drag;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const speed = Math.hypot(p.vx, p.vz);
@@ -156,7 +156,23 @@ export function debrisStep(world, dt) {
     // Drops more of its load as it slows on flatter ground
     const drop = out ? 0 : Math.min(p.mass, p.mass * dt * (0.25 + 2 / (1 + speed)));
     p.mass -= drop;
-    const dead = out || p.mass < 0.05 || p.age > 6 || (speed < 1.2 && p.age > 0.6);
+    // A lahar scours its path while it's fast on steep ground: a narrow, deep ravine, the spoil
+    // carried on with it
+    if (p.carve && !out && speed > 5 && p.age < 10) {
+      const cx = Math.round(p.x), cz = Math.round(p.z), steep = Math.hypot(gx, gz);
+      if (steep > 0.15) {
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const x = cx + dx, z = cz + dz;
+          if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+          const i = z * N + x, wgt = dx || dz ? (dx && dz ? 0 : 0.3) : 1; // (narrow: the ravine's floor, a little off its walls)
+          const cut = Math.min(0.8, 0.3 * dt * speed * Math.min(2, steep * 2)) * wgt * (world.erodibilityAt ? Math.min(2, 0.5 + world.erodibilityAt(world.height[i], i)) : 1);
+          world.height[i] -= cut; if (world.prevHeight) world.prevHeight[i] = world.height[i];
+          world.vegetation[i] *= 0.3;
+          p.mass = Math.min(14, p.mass + cut * 0.7);
+        }
+      }
+    }
+    const dead = out || p.mass < 0.05 || p.age > (p.lahar ? 14 : 6) || (speed < 1.2 && p.age > 0.6);
     // Spread each load over an area that grows with its volume, so debris forms a broad fan
     // rather than piling into a tower where several parcels come to rest together
     const load = dead ? drop + p.mass : drop;
@@ -177,7 +193,7 @@ export function debrisStep(world, dt) {
     // Debris that runs into the sea churns up a cloud of mud
     if (!out && world.meanSea > -999 && world.sampleHeight(p.x, p.z) < world.meanSea + 0.5) addSiltAt(world, p.x, p.z, load * 0.6, r + 3);
     if (dead) { D.splice(k, 1); if (!out) settled.push({ x: p.x, z: p.z, r: r + 8 }); }
-    else if (!out) thermalStep(world, { x: p.x, z: p.z, r: r + 3 }, 1); // slumps as it goes
+    else if (!out && !p.carve) thermalStep(world, { x: p.x, z: p.z, r: r + 3 }, 1); // slumps as it goes (not a lahar's fresh ravine)
   }
   // Loose debris can't stand steeper than its angle of repose: slump fresh piles into a fan
   for (const s of settled) for (let k = 0; k < 8; k++) thermalStep(world, s, 1);

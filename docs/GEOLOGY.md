@@ -1991,6 +1991,51 @@ keep the hottest since their last reading, so a passing flow or blast shows on t
 (VEI 5 rhyolitic), a probe 9 cells from the vent went 11 → 705 → 806 °C and back; one 60 cells out
 read 306 °C as the blast passed.
 
+## Giant eruptions, sideways blasts and lahars (1.7.2, `src/sim/volcanism.js`)
+
+**Giant eruptions** (VEI 7–8, any explosive type, from the Erupt tool or a zone) are in another league
+from the rest: an M 7.5–8 quake; an ash cloud 1.8× as tall (about 290 cells for a VEI 7 on a 256 map)
+with a much wider umbrella, longer-lived, and constant lightning; two (VEI 7) or three (VEI 8) times
+the pyroclastic flows, heavier and faster; the blast front reaching past the map's edges at full
+strength and burying the land in thicker ash; ash falling over twice the radius; the mountain always
+collapsing into a caldera; and the climate cooled by 2–3.5 °C (VEI 7) or 4–6 °C (VEI 8) for 1–4
+years, under a near-black ash sky (with clouds on). In a test, VEI 5 against VEI 7: quake M 6.5 vs
+7.8, cloud top 122 vs 292, dense forest left 14% vs none, cooling none vs 2.2 °C for 2.2 years.
+
+**Sideways blasts** (Mount St Helens, 1980): a whole sector of the volcano (about 100°, or 150° at
+VEI 6) gives way down to its base in a giant landslide, leaving a horseshoe crater open on one side;
+the debris avalanche pours down that way, fast flows race out after it, and the blast front, aimed
+through the gap, is at full force that way and far beyond (reaching 0.5–1.2 of the map's width) but
+weak elsewhere. At VEI 6 the rest of the mountain is stripped down too, so the volcano is all but
+flattened. It happens in 8% of VEI 4, 25% of VEI 5 and 40% of VEI 6 explosive eruptions, and always
+when a big landslide sets a zone off (the blast goes out the side the slide took away). A
+"Flank collapse & sideways blast" quake shows on the seismograph. In a test a VEI 5 sideways blast
+tore 4,247 units of rock off the east flank (M 6.7).
+
+**Lahars**: every explosive eruption of VEI 3+ sends torrents of mud (fresh ash with rain and
+snowmelt) off the mountain, 8 + 5 × (VEI − 2) of them (twice that for a giant), heading down the
+steepest flanks. Runny, they travel far down the valleys; while fast on steep ground they scour a
+narrow, deep ravine (more in soft ash) and carry the spoil, then spread it in fans where they slow.
+In a test, ravines up to 18 deep.
+
+**Bigger ash clouds and visible ash**: every explosive eruption's ash cloud is taller, puffier and
+spreads wider than before, and ash falls thicker and lies pale grey over the ground (plants or bare
+rock alike), fading into volcanic soil over a few years.
+
+## Interstates (`buildInterstate`, src/sim/civilization.js; the 🛣 Interstate tool)
+
+Drag across the map to set a direction: an interstate is built straight along that line from one edge
+of the map to the other. Two lanes wide, dark asphalt with a dashed pale centre line. It doesn't wind:
+the hills are cut down and the hollows filled to a smoothed grade no steeper than 0.12 a cell, never
+below the sea (across low ground it rides an embankment just above it), with bridges over rivers,
+lakes and the sea; the slopes either side are blended in. The state keeps it up: it never wears out,
+towns or none, isn't washed away by the sea, and towns grow along it like any road. Shift-drag across
+it to remove it. In a test across a 256 map: 651 cells, 285 of them bridges over flooded lowland, all
+still road and in full repair after 250 frames, no step between neighbouring road cells over 0.18.
+
+*Retaining walls*: slopes no longer slump onto kept ground (roads, towns, fields, terraces): a road cut
+into a hillside or a town's streets aren't slowly buried by the slope above.
+
 ## Explosive rhyolite (`src/sim/volcanism.js`)
 
 Rhyolitic eruptions (the Erupt tool's Rhyolitic type, or a zone's) are the explosive ones:

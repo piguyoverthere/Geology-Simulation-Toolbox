@@ -728,7 +728,8 @@ class App {
     let sky = SKY_CLEAR.clone().lerp(SKY_GREY, o).lerp(SKY_SMOKE, Math.min(1, smog * 1.1));
     // A giant eruption's ash darkens the sky and dims the sun for months (shown with clouds on)
     const ash = this.renderer.cloudsOn ? (this.world.ashSky || 0) : 0;
-    if (ash > 0.01) { sky = sky.lerp(SKY_ASH, Math.min(0.85, ash)); this.sun.intensity *= 1 - 0.6 * ash; this.hemi.intensity = 1.1 * (1 - 0.35 * ash); this.sun.color.lerp(SUN_SMOKY, ash * 0.6); }
+    // (a VEI 8's ash sky is nearly black: ashSky up to 1.4)
+    if (ash > 0.01) { sky = sky.lerp(SKY_ASH, Math.min(0.94, 0.8 * ash)); this.sun.intensity *= 1 - Math.min(0.88, 0.62 * ash); this.hemi.intensity = 1.1 * (1 - Math.min(0.6, 0.38 * ash)); this.sun.color.lerp(SUN_SMOKY, Math.min(1, ash * 0.6)); }
     this.scene.background.copy(sky);
     this.scene.fog.color.copy(sky);
     this.effects.overcast = season;
@@ -1013,7 +1014,7 @@ class App {
   }
 }
 
-const SKY_CLEAR = new THREE.Color(0x9cc4e4), SKY_GREY = new THREE.Color(0x98a1aa), SKY_SMOKE = new THREE.Color(0xb59a78), SKY_ASH = new THREE.Color(0x6e6862);
+const SKY_CLEAR = new THREE.Color(0x9cc4e4), SKY_GREY = new THREE.Color(0x98a1aa), SKY_SMOKE = new THREE.Color(0xb59a78), SKY_ASH = new THREE.Color(0x4a4440);
 const SUN_CLEAR = new THREE.Color(0xfff1dc), SUN_SMOKY = new THREE.Color(0xffa060);
 function smoothstep(e0, e1, x) { const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1); return t * t * (3 - 2 * t); }
 function fmt(v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v.toFixed(0); }
