@@ -187,5 +187,10 @@
     "version": "1.7.2",
     "date": "2026-11-28",
     "notes": "Giant eruptions, sideways blasts, ravine-carving lahars, bigger ash clouds, Interstate tool"
+  },
+  {
+    "version": "1.7.2b",
+    "date": "2026-11-28",
+    "notes": "Sideways blast settings: always/never/by chance, direction, chance"
   }
 ]
