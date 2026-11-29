@@ -2009,7 +2009,12 @@ through the gap, is at full force that way and far beyond (reaching 0.5–1.2 of
 weak elsewhere. At VEI 6 the rest of the mountain is stripped down too, so the volcano is all but
 flattened. It happens in 8% of VEI 4, 25% of VEI 5 and 40% of VEI 6 explosive eruptions, and always
 when a big landslide sets a zone off (the blast goes out the side the slide took away). A
-"Flank collapse & sideways blast" quake shows on the seismograph. In a test a VEI 5 sideways blast
+"Flank collapse & sideways blast" quake shows on the seismograph. Settings (Volcanism & tectonics, Erupt tool, 1.7.2b):
+**Sideways blast** (Sometimes by chance / Always / Never, for eruptions you start), **Blast direction**
+(down the steepest flank, or towards a bearing in degrees as Wind direction), and **Sideways blast
+chance** (× the natural odds, 0–3, for the Erupt tool on Sometimes and every zone's eruptions; at 0 a
+landslide doesn't set one off either). In a test over 40 VEI 4 eruptions each: Always 40, Never 0,
+Sometimes ×1 1, ×3 9, chance 0 none; aimed at 90° it went to 90°. In a test a VEI 5 sideways blast
 tore 4,247 units of rock off the east flank (M 6.7).
 
 **Lahars**: every explosive eruption of VEI 3+ sends torrents of mud (fresh ash with rain and

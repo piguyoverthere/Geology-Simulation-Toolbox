@@ -415,7 +415,7 @@ function erupt(world, zone, k, vents) {
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
   const vei = chosen || (giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
   // (set off by a landslide: the flank it took away gives way, and the blast goes out that side)
-  startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral: zone.slideTriggered && zone.slideDir !== undefined ? zone.slideDir : undefined });
+  startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral: zone.slideTriggered && zone.slideDir !== undefined ? zone.slideDir : 'auto' });
   zone.history = (zone.history || []).slice(-19);
   zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined });
   zone.slideTriggered = false;

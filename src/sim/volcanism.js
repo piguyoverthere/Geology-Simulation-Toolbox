@@ -60,12 +60,24 @@ export const INTRUSION_TYPES = {
 export const volcanoSettings = {
   eruption: 'basaltic',
   size: 1,          // scales eruption volume / ash
+  lateral: 'auto',  // the Erupt tool's sideways blasts: 'auto' (now and then), 'always' or 'never'
+  lateralDir: 'auto', // 'auto' (down the steepest flank) or 'a<degrees>' (towards that bearing, as Wind direction)
+  lateralChance: 1, // how likely a sideways blast is when it's left to chance (× the natural odds; 0 = never)
   intrusion: 'pluton',
   wind: [1, 0.35],  // ash drifts downwind
 };
 
 const LAVA_DT = 0.05;
 let dL = null, dHeat = null;
+
+/** Whether an eruption blasts sideways: told to (a bearing, true/'always'), told not to, or by chance. */
+function lateralWanted(settings, vei) {
+  const L = settings.lateral;
+  if (typeof L === 'number' || L === true || L === 'always') return (volcanoSettings.lateralChance ?? 1) > 0 || L === 'always' || L === true;
+  if (L === false || L === 'never') return false;
+  const odds = vei >= 6 ? 0.4 : vei === 5 ? 0.25 : vei === 4 ? 0.08 : 0;
+  return Math.random() < odds * (volcanoSettings.lateralChance ?? 1);
+}
 
 /** Start an eruption at a point, or along a fissure from a to b. Returns the event. */
 export function startEruption(world, a, b, settings = volcanoSettings) {
@@ -90,8 +102,8 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
     // (a sideways blast: one flank of the mountain gives way and the eruption bursts out through the
     // gap, as at Mount St Helens in 1980. Set off by landslides always; otherwise now and then in a
     // big explosive eruption)
-    lateral: type.ash > 0 && !giant && (settings.lateral !== undefined && settings.lateral !== false ? true : settings.lateral === false ? false : Math.random() < (vei >= 6 ? 0.4 : vei === 5 ? 0.25 : vei === 4 ? 0.08 : 0)),
-    lateralDir: typeof settings.lateral === 'number' ? settings.lateral : null,
+    lateral: type.ash > 0 && !giant && lateralWanted(settings, vei),
+    lateralDir: typeof settings.lateral === 'number' ? settings.lateral : typeof settings.lateralDir === 'string' && settings.lateralDir.startsWith('a') ? (parseFloat(settings.lateralDir.slice(1)) * Math.PI) / 180 : null,
     duration: type.duration * (0.6 + 0.4 * settings.size) * (giant ? 1.6 : 1),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
     ashLeft: type.ash * settings.size * big * 1.8, // (thick enough to see piled on the ground) crater: type.crater * Math.sqrt(settings.size) * (giant ? 1.5 : 1),
