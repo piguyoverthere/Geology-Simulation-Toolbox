@@ -243,5 +243,11 @@
     "date": "2026-11-29",
     "notes": "Ash falls out of an eruption's cloud as particles, then hangs low over the land as dark ash clouds; pausing freezes everything (eruption particles, clouds, wildlife, boats, currents); volcanic zones sink in natural shapes",
     "prerelease": true
+  },
+  {
+    "version": "1.7.5-beta.2",
+    "date": "2026-11-29",
+    "notes": "Mushroom clouds that form and slowly come apart; Stop eruption buttons; eruptions take the same time at any frame rate; shorter giant eruptions; ash falling from the cloud and low ash haze; pausing freezes everything",
+    "prerelease": true
   }
 ]
