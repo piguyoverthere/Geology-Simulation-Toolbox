@@ -1018,19 +1018,23 @@ class App {
     }
 
     this.renderer.update();
-    this.effects.update(dt);
+    // (paused: everything in the world stands still, the eruption's particles, ash clouds and
+    // bombs, the steam, the clouds and storms, the animals, the currents and the boats; only the
+    // camera and your own drawing still move)
+    const simDt = this.sim.running ? dt : 0;
+    this.effects.update(simDt);
     this.drawings.update(dt, this.camera, hit, this.tool === 'draw');
-    this.currentPaths.update(dt);
-    this.wildlife.update(dt);
+    this.currentPaths.update(simDt);
+    this.wildlife.update(simDt);
     this.townLabels.update();
     this.fireLabels.update();
     this.pathLabels.update();
-    this.boats.update(dt);
+    this.boats.update(simDt);
     if (this.frame % 30 === 0) { this.toolbox.drawGraphs(); this.toolbox.drawStats(); } // (population and map graphs)
     if (this.frame % 120 === 90) this.biomeChart.update(); // (biome and tree-species shares, recorded always, drawn while that window is open)
     if (this.sim.running && this.frame % 120 === 60) { recordStats(this.world); recordProbes(this.world); } // (whole-map statistics and probes, every couple of seconds)
     this.controls.update();
-    this.effects.applyShake(this.camera, dt);
+    this.effects.applyShake(this.camera, simDt);
     this.gl.render(this.scene, this.camera);
     if (this.compass) { this.compass.visible = this.renderer.showCompass !== false; this.compass.render(this.camera); } // (the compass rose, top left)
     this.effects.removeShake(this.camera);

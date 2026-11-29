@@ -582,7 +582,7 @@ export class Effects {
         pos.setXYZ(k, pos.getX(k) + p.vel[k * 3] * dt, pos.getY(k) + p.vel[k * 3 + 1] * dt, pos.getZ(k) + p.vel[k * 3 + 2] * dt);
       }
       pos.needsUpdate = true;
-      p.light.intensity = erupting ? p.glow * (0.85 + 0.3 * Math.random()) : Math.max(0, p.light.intensity - dt * p.glow);
+      if (dt > 0) p.light.intensity = erupting ? p.glow * (0.85 + 0.3 * Math.random()) : Math.max(0, p.light.intensity - dt * p.glow); // (held still while paused)
       const cloudAlive = p.cloud ? this.updateAshCloud(p.cloud, ev, erupting, dt) : 0;
       if (!erupting && alive === 0 && cloudAlive === 0) {
         this.scene.remove(p.points, p.light);
@@ -769,6 +769,7 @@ export class Effects {
   /** Offset the camera for earthquake shaking; call before rendering and undo after. */
   applyShake(camera, dt) {
     const w = this.world;
+    if (dt <= 0) { this.shake.set(0, 0, 0); return; } // (paused: the ground holds still)
     w.quake *= Math.exp(-dt * 2.2);
     if (w.quake < 0.02) { w.quake = 0; this.shake.set(0, 0, 0); return; }
     const a = w.quake * 1.4;

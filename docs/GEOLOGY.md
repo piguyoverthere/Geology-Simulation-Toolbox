@@ -2775,3 +2775,9 @@ an eruption also stopped at the outline, leaving a seam along it.
 - **Test.** A VEI 6 eruption in a pentagon-shaped zone sank the land out to 18–43 cells depending on
   direction. The floor sank 2.9, the steepest step was 0.95, and no steep step lay along the drawn
   outline.
+
+**Pausing stops everything (1.7.4f).** While the simulation is paused, the visual systems are now
+given no time to advance (`simDt`, `src/main.js`). Before, they kept moving on their own: the
+eruption's particles, ash clouds, lightning and bombs, the steam, the clouds and storms, the animals,
+the ocean-current dashes, the boats and the earthquake shake. Now all of them stand still and carry
+on where they were when you press Play. Only the camera and your own drawing still move.
