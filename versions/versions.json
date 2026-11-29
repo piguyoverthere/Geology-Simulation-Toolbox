@@ -222,5 +222,10 @@
     "version": "1.7.4b",
     "date": "2026-11-29",
     "notes": "Caldera walls collapse inward past the landslide slope (no deep chasms); calderas keep an irregular rim; collapsing ground takes buildings and fields down with it, and old pillars are cleaned up; interstates are rebuilt on the ground as it is and never left standing on walls"
+  },
+  {
+    "version": "1.7.4c",
+    "date": "2026-11-29",
+    "notes": "Lava no longer piles into pulsing spikes in dry craters below sea level; shallower craters that don't deepen with each eruption; basaltic zones VEI 4 at most; new simulations start from a clean world instead of inheriting the last one's zones, interstates and climate"
   }
 ]
