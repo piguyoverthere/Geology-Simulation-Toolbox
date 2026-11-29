@@ -227,5 +227,10 @@
     "version": "1.7.4c",
     "date": "2026-11-29",
     "notes": "Lava no longer piles into pulsing spikes in dry craters below sea level; shallower craters that don't deepen with each eruption; basaltic zones VEI 4 at most; new simulations start from a clean world instead of inheriting the last one's zones, interstates and climate"
+  },
+  {
+    "version": "1.7.4d",
+    "date": "2026-11-29",
+    "notes": "No more state carried between worlds (saves open into a blank world, grid travel keeps only what the grid shares); interchanges and geysers saved; built ground goes down with the land everywhere, and a pillar check; no perfect circles of ash around eruptions"
   }
 ]
