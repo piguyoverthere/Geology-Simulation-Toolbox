@@ -39,6 +39,30 @@ function puffDot() {
   return puff;
 }
 
+/** The mushroom cloud's billows: each with its place on the stem or round the cap. */
+function mushLayer(scene, n, size) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9999), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.4), 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: puffDot(), alphaTest: 0.02, vertexColors: true, size, sizeAttenuation: true, transparent: true, opacity: 0.5, depthWrite: false }));
+  points.renderOrder = 3; points.visible = false;
+  scene.add(points);
+  const th = new Float32Array(n), ph = new Float32Array(n), u = new Float32Array(n), kind = new Uint8Array(n);
+  // (kind 0: the stem; 1: the rolling ring of the cap; 2: billows heaped on top of the cap)
+  const jr = new Float32Array(n), jy = new Float32Array(n), v = new Float32Array(n);
+  for (let q = 0; q < n; q++) {
+    kind[q] = q % 4 === 0 ? 0 : q % 5 === 0 ? 2 : 1;
+    th[q] = Math.random() * 6.283; ph[q] = Math.random() * 6.283; u[q] = Math.random(); v[q] = Math.random();
+    jr[q] = (Math.random() - 0.5) * 2; jy[q] = (Math.random() - 0.5) * 2;
+  }
+  // (no two alike: the cap bulges out one way and in another, rides higher on one side, and the
+  // whole cloud leans; the stem meanders)
+  const harm = () => { const t = []; for (let k = 1; k <= 5; k++) t.push([k, (0.34 / Math.sqrt(k)) * (0.4 + Math.random()), Math.random() * 6.283]); return (a) => t.reduce((s, [k, am, p]) => s + am * Math.sin(k * a + p), 0); };
+  const leanA = Math.random() * 6.283;
+  return { points, n, th, ph, u, v, kind, jr, jy, lump: harm(), tilt: harm(), meander: Math.random() * 6.283, lean: [Math.cos(leanA), Math.sin(leanA)], grow: 0, fade: 1, roll: 0, spread: 0, dx: 0, dz: 0 };
+}
+
 /** Fine falling ash grains (sharp little dots, dark grey). */
 function fallLayer(scene, n, size) {
   const geo = new THREE.BufferGeometry();
@@ -598,7 +622,7 @@ export class Effects {
       if (!erupting && alive === 0 && cloudAlive === 0) {
         this.scene.remove(p.points, p.light);
         p.points.geometry.dispose();
-        if (p.cloud) { for (const L of [...p.cloud.layers, p.cloud.fall, p.cloud.haze]) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
+        if (p.cloud) { for (const L of [...p.cloud.layers, p.cloud.fall, p.cloud.haze, p.cloud.mush].filter(Boolean)) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
         this.plumes.delete(ev);
       }
     }
@@ -636,6 +660,9 @@ export class Effects {
       // (and after it, the ash that hangs low: a haze of big, soft, dark clouds lying over the land)
       haze: layer(Math.round(500 * Math.min(s, 2.2)), 120 * s * k, 0.3),
       hazeLeft: 0,
+      // (VEI 4+: the mushroom cloud, a rolling cap over a stem, forming as the blast goes up and
+      // slowly drifting apart afterwards)
+      mush: vei >= 4 ? mushLayer(this.scene, Math.round(900 * Math.min(s, 2.2)), 70 * s * k) : null,
     };
   }
 
@@ -703,6 +730,7 @@ export class Effects {
     });
     c.burst = true;
     alive += this.updateAshFall(c, ev, erupting, dt, base, wx, wz);
+    if (c.mush) alive += this.updateMushroom(c, ev, erupting, dt, base, wx, wz);
     // Volcanic lightning in the column
     c.flashT -= dt;
     if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3) * (c.giant ? 3 : 1)) {
@@ -787,6 +815,63 @@ export class Effects {
     hpos.needsUpdate = true; hcol.needsUpdate = true;
     if (c.hazeLeft > 0) alive++;
     return alive;
+  }
+
+  /**
+   * The mushroom cloud (VEI 4+): a stem of ash rising from the vent into a broad cap that rolls over
+   * on itself (rising in the middle, turning outward over the top and down round its rim). It grows
+   * as the blast goes up, over the first third of the eruption, keeps rolling while it lasts, and
+   * afterwards slowly comes apart: the cap spreads wider and flatter, drifts off downwind and thins
+   * away over about a minute.
+   */
+  updateMushroom(c, ev, erupting, dt, base, wx, wz) {
+    const M = c.mush, pos = M.points.geometry.attributes.position, col = M.points.geometry.attributes.color;
+    if (dt > 0) {
+      M.grow = erupting ? Math.max(M.grow, Math.min(1, ev.t / (ev.duration * 0.33))) : M.grow;
+      if (!erupting) M.fade = Math.max(0, M.fade - dt / 60);
+      M.roll += dt * 0.5;
+      M.spread += dt * (erupting ? 0.004 : 0.02);
+      M.dx += (wx * 2.5 * (erupting ? 0.3 : 1)) * dt; M.dz += (wz * 2.5 * (erupting ? 0.3 : 1)) * dt;
+    }
+    const g = M.grow * M.grow * (3 - 2 * M.grow);
+    if (g <= 0.001 || M.fade <= 0) { M.points.visible = false; return M.fade > 0 && erupting ? 1 : 0; }
+    M.points.visible = true;
+    M.points.material.opacity = 0.5 * Math.min(1, M.fade * 1.5);
+    const top = c.top * (0.55 + 0.4 * g), Rm = c.top * 0.32 * (0.3 + 0.7 * g) * (1 + M.spread), rm = Rm * 0.5 * (1 - 0.3 * Math.min(1, M.spread));
+    // (the cap off to one side of the vent, leaning, and farther downwind than the stem's foot)
+    const lean = c.top * 0.2 * g;
+    const cx = base.x + M.dx * 1.25 + M.lean[0] * lean, cz = base.z + M.dz * 1.25 + M.lean[1] * lean;
+    const flat = 1 - 0.5 * Math.min(1, M.spread);
+    for (let q = 0; q < M.n; q++) {
+      const th = M.th[q], u = M.u[q], kind = M.kind[q];
+      const lump = Math.max(0.55, 1 + M.lump(th)), tilt = M.tilt(th) * rm * 1.3;
+      if (kind === 1) {
+        // (the cap: a ring of billows rolling over and over, bulging and sagging round it)
+        const ph = M.ph[q] + M.roll * (0.6 + 0.8 * u);
+        const rr = Rm * lump + rm * Math.cos(ph) * (0.6 + 0.6 * u) + M.jr[q] * rm * 0.35;
+        const y = base.y + top + tilt + rm * Math.sin(ph) * 0.75 * flat + M.jy[q] * rm * 0.25;
+        pos.setXYZ(q, cx + rr * Math.cos(th), y, cz + rr * Math.sin(th));
+        const gr = 0.27 + 0.14 * (0.5 + 0.5 * Math.sin(ph)) + 0.06 * M.v[q]; col.setXYZ(q, gr * 1.04, gr, gr * 0.96);
+      } else if (kind === 2) {
+        // (billows heaped up on top of the cap, unevenly: a cauliflower crown)
+        const r = Rm * lump * Math.sqrt(u) * 0.95, bump = (0.5 + 0.5 * Math.sin(th * 3 + M.meander + u * 4)) * rm * 0.9;
+        const y = base.y + top + tilt * (r / (Rm * lump + 1e-3)) + rm * 0.55 * flat + bump * (1 - u) * flat + M.jy[q] * rm * 0.3;
+        const a = th + M.roll * 0.15 * (1 - u);
+        pos.setXYZ(q, cx + r * Math.cos(a) + M.jr[q] * rm * 0.3, y, cz + r * Math.sin(a) + M.jy[q] * rm * 0.3);
+        const gr = 0.36 + 0.1 * M.v[q]; col.setXYZ(q, gr * 1.04, gr, gr * 0.96);
+      } else {
+        // (the stem: up from the vent to the cap, wandering and thickening unevenly, leaning
+        // downwind as it drifts, thinning as the eruption dies)
+        const h = u * top * g, rs = c.top * 0.07 * (0.6 + 0.8 * u) * (0.5 + 0.5 * g) * (0.75 + 0.5 * M.v[q]);
+        const wig = c.top * 0.035 * Math.sin(u * 5.5 + M.meander) * g;
+        const sx = base.x + (cx - base.x) * u * u + wig * Math.cos(M.meander), sz = base.z + (cz - base.z) * u * u + wig * Math.sin(M.meander);
+        pos.setXYZ(q, sx + rs * Math.cos(th + M.roll * 0.6), base.y + h + M.jy[q] * 2, sz + rs * Math.sin(th + M.roll * 0.6));
+        const gr = 0.2 + 0.12 * u + 0.04 * M.v[q]; col.setXYZ(q, gr * 1.04, gr, gr * 0.96);
+        if (!erupting && u < 1 - M.fade) pos.setY(q, -9999); // (the stem goes first, from the bottom up)
+      }
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
+    return M.fade > 0 ? 1 : 0;
   }
 
   makePlume(ev) {

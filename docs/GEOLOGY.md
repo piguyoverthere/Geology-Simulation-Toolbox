@@ -2796,3 +2796,33 @@ after the column and its spreading umbrella:
 - In a test VEI 5 eruption about 2,000 grains were falling at once early on, before any haze. The
   haze then built up to about 190 puffs after the eruption ended. Both stand still while the
   simulation is paused.
+
+## Mushroom clouds, stopping eruptions, eruptions on the clock (1.7.5-beta.2)
+
+**Mushroom cloud** (`updateMushroom`, `mushLayer`, `src/render/effects.js`):
+- **When.** VEI 4+ eruptions.
+- **Shape.** A stem of ash rises from the vent into a broad cap. The cap is a ring of billows rolling
+  over on itself, with more billows heaped unevenly on top.
+- **Uneven on purpose.** The cap bulges out in some directions and in at others, rides higher on one
+  side, leans off to one side of the vent and sits farther downwind than the stem's foot. The stem
+  wanders and bends. No two are alike.
+- **Life.** It grows as the blast goes up, over the first third of the eruption. Afterwards it slowly
+  comes apart over about a minute: the stem goes first from the bottom up, while the cap spreads
+  wider and flatter, drifts off downwind and thins away.
+
+**Stop eruption** (`stopEruption`, `src/sim/volcanism.js`):
+- **Where.** On each volcanic zone's card, as Stop all eruptions under Volcanism & tectonics, and in
+  the Simulation menu.
+- **What it does.** Ends the eruption where it is, as if it had run its course. No more lava, ash,
+  blasts or bombs come out. What is already out finishes its run, and the cloud drifts off.
+
+**Eruptions take the same time at any frame rate** (`src/main.js`):
+- **Before.** Eruptions, intrusions, lava, flows, debris and fire advanced a fixed amount per frame,
+  so a heavy eruption that slowed the frame rate dragged on for minutes.
+- **Now.** They advance by the clock: 20 steps a second at standard speed (2 seconds of eruption per
+  real second), more at higher speeds, whatever the frame rate. Up to 6 steps can run in one frame,
+  so only below a few frames a second does it slow after all, rather than stall.
+- **Shorter giant eruptions.** A big eruption's length grows with its size only up to 1.5, and a
+  giant one lasts 1.25× (was 1.6×).
+- **Test.** A VEI 8 lasts about 17 seconds, and it advanced at 1.95, 2.0 and 2.05 seconds of eruption
+  per real second at 60, 20 and 5 fps.

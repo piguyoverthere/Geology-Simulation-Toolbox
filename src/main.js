@@ -58,7 +58,7 @@ import { APP_VERSION, tooNew } from './version.js';
 import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen, blankWorld } from './core/worldGrid.js';
 import { Drawings, drawSettings, VZONE_COLOR } from './render/drawings.js';
 import { Compass } from './render/compass.js';
-import { lavaStep, flowStep, volcanoSettings } from './sim/volcanism.js';
+import { lavaStep, flowStep, volcanoSettings, stopEruption } from './sim/volcanism.js';
 import { fireStep, fireParams, fuelStep } from './sim/fire.js';
 import { landslideCheck, debrisStep, landslideParams } from './sim/landslides.js';
 import { faultSettings } from './sim/tectonics.js';
@@ -694,6 +694,9 @@ class App {
     await resetGrid(this);
   }
 
+  /** End every eruption going on now (Simulation → Stop all eruptions). */
+  stopEruptions() { return stopEruption(this.world); }
+
   /** Back to the home screen (the open simulation is saved first). */
   async goHome() {
     await this.autosave();
@@ -917,7 +920,7 @@ class App {
   // --- Main loop -------------------------------------------------------------------------------
 
   loop() {
-    const dt = Math.min(this.clock.getDelta(), 0.1);
+    const rawDt = this.clock.getDelta(), dt = Math.min(rawDt, 0.1);
     this.frame++;
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
 
@@ -1004,9 +1007,16 @@ class App {
       // Glacier ice creeps a little every frame (faster at higher sim speed)
       if (this.world.ice) glacierFlow(this.world, this.sim.substeps / 6);
       if (this.frame % 5 === 0) landslideCheck(this.world, 0.25 * this.sim.substeps / 6);
-      // Eruptions, intrusions and faults advance in simulated time, faster at higher sim speed
+      // Eruptions, intrusions and faults advance in simulated time, faster at higher sim speed, and
+      // by the clock, not the frame: 20 steps a second at standard speed (2 seconds of eruption a
+      // second: a VEI 8 lasts about a quarter of a minute), however many frames there are, so a
+      // heavy eruption slowing the frame rate doesn't drag it out (up to 6 steps a frame: below a
+      // few frames a second it slows after all, rather than stall)
       const steps = Math.max(1, Math.round(this.sim.substeps / 3));
-      for (let k = 0; k < steps; k++) {
+      this.eventAcc = Math.min(steps * 6, (this.eventAcc || 0) + Math.min(rawDt, 0.25) * 20 * steps);
+      const todo = Math.floor(this.eventAcc);
+      this.eventAcc -= todo;
+      for (let k = 0; k < todo; k++) {
         const w = this.world;
         for (let e = w.events.length - 1; e >= 0; e--) if (w.events[e].update(w, 0.05)) w.events.splice(e, 1);
         lavaStep(w, 0.05);

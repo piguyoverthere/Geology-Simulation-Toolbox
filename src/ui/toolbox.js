@@ -9,7 +9,7 @@ import { TOOLS, toolKey } from '../tools/brushes.js';
 import { PRESETS } from '../core/generate.js';
 import { OVERLAYS, sortedOverlays } from '../render/terrainRenderer.js';
 import { ROCKS } from '../core/rocks.js';
-import { ERUPTION_TYPES, INTRUSION_TYPES } from '../sim/volcanism.js';
+import { ERUPTION_TYPES, INTRUSION_TYPES, stopEruption } from '../sim/volcanism.js';
 import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones } from '../sim/vzones.js';
 import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN } from '../sim/species.js';
@@ -135,6 +135,7 @@ export class Toolbox {
         'Which way a sideways blast goes: down the volcano\'s steepest, lowest flank (as it would), or the way you choose, in degrees the same way as the Wind direction setting.', this),
       slider('Sideways blast chance', app.volcanoSettings, 'lateralChance', 0, 3, 0.1,
         'How likely a sideways blast is whenever it\'s left to chance (the Erupt tool on Sometimes, and every volcanic zone\'s eruptions): 1 is the natural odds, 0 never, 3 three times as likely. A zone set off by a big landslide always blasts out the side the slide took away, unless this is 0.', this),
+      button('Stop all eruptions', () => { const k = stopEruption(app.world); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'Nothing is erupting'); }, '', 'End every eruption going on now, zones\' included: no more lava, ash or blasts come out (what is already out finishes its run, and the clouds drift off).', this),
       el('div', 'tb-group-label', 'Intrusion (◍ tool)'),
       select('Type', labels(INTRUSION_TYPES), app.volcanoSettings, 'intrusion',
         `Magma that cools underground.${helps(INTRUSION_TYPES)}`, this),
@@ -892,6 +893,7 @@ export class Toolbox {
         button('−10% magma', () => { z.fill = Math.max(0, (z.fill || 0) - 0.1); this.updateZones(); }, '', 'Drain 10% of the magma from the chamber (the swelling, quakes and gas ease off; it erupts later).', this),
         button('+10% magma', () => { z.fill = Math.min(1, (z.fill || 0) + 0.1); this.updateZones(); }, '', 'Fill the magma chamber by another 10% (the ground swells, quakes and gas build as it fills; at 100% it erupts).', this),
         button('Erupt now', () => { z.fill = 1; }, '', 'Fill the chamber: it erupts at the next zone step, with its expected size and the type set above.', this),
+        button('Stop eruption', () => { const ev = z.activeEv; if (ev && this.app.world.events.includes(ev)) { stopEruption(this.app.world, ev); this.app.setSaveStatus(`${z.name}: eruption stopped`); } else this.app.setSaveStatus(`${z.name} isn't erupting`); }, '', 'End the zone\'s eruption now, if it is erupting: no more lava, ash or blasts come out (what is already out finishes its run, and the cloud drifts off).', this),
         button('Focus', () => { if (z.ch) this.app.focusOn(Math.round(z.ch.x), Math.round(z.ch.z)); }, '', 'Look at the zone.', this),
         button('Remove', () => { const s = this.app.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.app.drawings.remove(s.id); else { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; } this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone and its outline (what it made stays).', this));
       card.append(row);

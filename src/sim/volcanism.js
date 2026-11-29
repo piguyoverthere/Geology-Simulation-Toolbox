@@ -81,6 +81,17 @@ function lateralWanted(settings, vei) {
 }
 
 /** Start an eruption at a point, or along a fissure from a to b. Returns the event. */
+/**
+ * Stop an eruption now (or every eruption going on, with no ev given): it ends where it is, as an
+ * eruption that had run its course would (the lava already out still flows and cools, flows and
+ * lahars already on their way finish their run, the cloud drifts off and fades).
+ */
+export function stopEruption(world, ev = null) {
+  let n = 0;
+  for (const e of world.events) if (e.kind === 'eruption' && (!ev || e === ev) && e.t < e.duration) { e.t = e.duration; n++; }
+  return n;
+}
+
 export function startEruption(world, a, b, settings = volcanoSettings) {
   const typeKey = settings.eruption;
   let type = ERUPTION_TYPES[typeKey];
@@ -116,7 +127,8 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
     // big explosive eruption)
     lateral: !submarine && type.ash > 0 && !giant && lateralWanted(settings, vei),
     lateralDir: typeof settings.lateral === 'number' ? settings.lateral : typeof settings.lateralDir === 'string' && settings.lateralDir.startsWith('a') ? (parseFloat(settings.lateralDir.slice(1)) * Math.PI) / 180 : null,
-    duration: type.duration * (0.6 + 0.4 * settings.size) * (giant ? 1.6 : 1),
+    // (big ones last longer, but not without end: at most about twice a moderate one)
+    duration: type.duration * (0.6 + 0.4 * Math.min(1.5, settings.size)) * (giant ? 1.25 : 1),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
     ashLeft: type.ash * settings.size * big * 1.8, // (thick enough to see piled on the ground) crater: type.crater * Math.sqrt(settings.size) * (giant ? 1.5 : 1),
     get active() { return this.t < this.duration; },

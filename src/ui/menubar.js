@@ -100,6 +100,8 @@ export class MenuBar {
         toggle('Civilization', () => app.civParams, 'enabled'),
         toggle('Sea', () => app.sim, 'seaEnabled', () => app.applySea()),
         '-',
+        { label: 'Stop all eruptions', action: () => { const k = app.stopEruptions(); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'Nothing is erupting'); } },
+        '-',
         { label: 'Generate new terrain', action: () => { if (confirm('Replace this map with newly generated terrain (same preset and seed settings as the Terrain panel)?')) app.generate(); } },
       ],
       Tools: () => {
