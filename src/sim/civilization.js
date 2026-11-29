@@ -1372,6 +1372,7 @@ export function removeTown(world, t) {
 /** Pave cell i (town or road): flatten it a little toward its neighbours, seal it. */
 function pave(world, i, owner, use) {
   const N = world.N, H = world.height, x = i % N, z = (i / N) | 0;
+  if (use === 3 && world.roadH) world.roadH[i] = NaN; // (a road laid or relaid: its ground height taken afresh)
   if (world.channel && world.channel[i]) { // (canals and sewers aren't paved over: a road bridges them)
     if (use === 3) { world.landUse[i] = 3; world.bridge[i] = 1; world.paved[i] = 1; world.roadCond[i] = 1; }
     return;
@@ -1443,10 +1444,12 @@ export function civStep(world) {
     for (const fp of world.footpaths) if (!fp.user) fp.idle = walked ? 0 : (fp.idle || 0) + 1;
     const before = world.footpaths.length;
     world.footpaths = world.footpaths.filter((fp) => fp.user || (fp.idle || 0) < 240);
+    buryFootpaths(world);
     if (world.footpaths.length !== before) world.footpathsChanged = true;
     markFootpaths(world);
   }
   if (world.footpaths && world.footpaths.length > 3 && Math.random() < 0.1) thinFootpaths(world);
+  buryRoads(world); // (roads under lava, thick ash or fresh ground are gone, civilization or not)
   if (!civParams.enabled) return;
   ensureCiv(world);
   const towns = world.towns;
@@ -2927,6 +2930,69 @@ export function thinFootpaths(world) {
     removed++;
   }
   return removed;
+}
+
+/**
+ * Trails buried by the land itself go: a stretch under lava, thick fresh ash, a unit or more of new
+ * ground (pyroclastic deposits, a lahar or landslide fan, a new flow of rock) or the sea is gone; what's
+ * left either side carries on as trails of its own if they're long enough. Each trail remembers the
+ * height of the ground along it (fp.h) to tell.
+ */
+/**
+ * Roads buried by the land itself are gone too: a stretch under lava, thick fresh ash, or a unit or
+ * more of new ground (pyroclastic deposits, a lahar or landslide fan, new rock) stops being road,
+ * interstates and bridges included; the towns may lay a new one. world.roadH keeps each road cell's
+ * ground height to tell (following the ground down as it wears, not up).
+ */
+function buryRoads(world) {
+  const LU = world.landUse;
+  if (!LU) return;
+  const N = world.N, n = N * N, H = world.height, L = world.lava, A = world.ashFall;
+  if (!world.roadH || world.roadH.length !== n) world.roadH = new Float32Array(n).fill(NaN);
+  const RH = world.roadH, IST = world.interstate;
+  let gone = 0;
+  for (let i = 0; i < n; i++) {
+    if (LU[i] !== 3) { if (RH[i] === RH[i]) RH[i] = NaN; continue; }
+    if (!(RH[i] === RH[i])) { RH[i] = H[i]; continue; } // (first seen: its ground height now)
+    if (H[i] < RH[i]) RH[i] = H[i];
+    if ((L && L[i] > 0.05) || (A && A[i] > 0.45) || H[i] - RH[i] > 1) {
+      LU[i] = world.channel && world.channel[i] ? (world.channel[i] === 1 ? 8 : 9) : 0;
+      world.paved[i] = 0; if (world.roadCond) world.roadCond[i] = 0; if (world.roadCore) world.roadCore[i] = 0;
+      if (world.bridge) world.bridge[i] = 0; if (IST) IST[i] = 0; if (world.civOwner) world.civOwner[i] = 0;
+      RH[i] = NaN; gone++;
+    }
+  }
+  if (gone) world.dirty = true;
+  return gone;
+}
+
+function buryFootpaths(world) {
+  const N = world.N, H = world.height, sea = seaOf(world), L = world.lava, A = world.ashFall;
+  const out = [];
+  let changed = false;
+  for (const fp of world.footpaths) {
+    if (!fp.pts || fp.pts.length < 2) continue;
+    if (!fp.h || fp.h.length !== fp.pts.length) fp.h = fp.pts.map((p) => +H[Math.max(0, Math.min(N - 1, p.z)) * N + Math.max(0, Math.min(N - 1, p.x))].toFixed(2));
+    const buried = fp.pts.map((p, k) => {
+      const i = Math.max(0, Math.min(N - 1, p.z)) * N + Math.max(0, Math.min(N - 1, p.x));
+      return (L && L[i] > 0.05) || (A && A[i] > 0.45) || H[i] - fp.h[k] > 1 || H[i] < sea;
+    });
+    if (!buried.some(Boolean)) { out.push(fp); continue; }
+    changed = true;
+    // (the stretches still above ground, each a trail of its own if 4 points or more)
+    let run = [], runH = [], first = true;
+    const flush = () => {
+      if (run.length >= 4) {
+        const piece = first ? fp : { ...fp, id: 'f' + Math.random().toString(36).slice(2, 8), num: fp.num };
+        piece.pts = run; piece.h = runH; first = false;
+        out.push(piece);
+      }
+      run = []; runH = [];
+    };
+    fp.pts.forEach((p, k) => { if (buried[k]) flush(); else { run.push(p); runH.push(fp.h[k]); } });
+    flush();
+  }
+  if (changed) { world.footpaths = out; world.footpathsChanged = true; }
 }
 
 export function markFootpaths(world) {

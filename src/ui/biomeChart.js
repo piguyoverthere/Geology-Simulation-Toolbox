@@ -49,21 +49,26 @@ export function biomeShares(world, noSnow = true) {
   return { shares, sea: seaN / Math.max(1, land + seaN), snow: snowN / Math.max(1, land), ice: iceN / Math.max(1, land) };
 }
 
-/** Each tree species' share of all the trees on the map (weighted by how much tree cover). */
+/**
+ * How much of the land each tree species covers (weighted by tree cover): so a fire, an eruption's
+ * ash or blast, or a felling shows as the lines falling, not just a reshuffle of the shares.
+ */
 export function speciesShares(world) {
-  const N = world.N, LU = world.landUse, K = SPECIES.length;
+  const N = world.N, LU = world.landUse, K = SPECIES.length, H = world.height;
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
   const sum = new Float64Array(K), sh = new Float32Array(K);
-  let tot = 0;
+  let land = 0;
   for (let z = 1; z < N; z += 3) for (let x = 1; x < N; x += 3) { // (every ninth cell)
     const i = z * N + x;
-    const v = steadyCover(world, i); // (steady through the seasons, regrowth counted at once)
+    if (H[i] < sea) continue;
+    land++;
+    const v = steadyCover(world, i); // (steady through the seasons; regrowth, and real losses, counted at once)
     if (v < 0.4 || (LU && LU[i] && LU[i] !== 10)) continue;
     const w = Math.min(1, (v - 0.35) * 2);
     treeShares(world, i, sh);
     for (let k = 0; k < K; k++) sum[k] += sh[k] * w;
-    tot += w;
   }
-  return SPECIES.map((s, k) => ({ id: s.id, share: tot > 0 ? sum[k] / tot : 0 })).sort((a, b) => b.share - a.share);
+  return SPECIES.map((s, k) => ({ id: s.id, share: land > 0 ? sum[k] / land : 0 })).sort((a, b) => b.share - a.share);
 }
 
 /** Add one point to a history { t: [], s: { id: [] } }, thinning it when it grows long. */
@@ -89,7 +94,7 @@ const SNOW = {
 const TABS = {
   biomes: { label: 'Biomes', key: 'biomeHistory', info: (id) => BIOMES[id], color: (id) => BIOMES[id]?.color, what: 'of the land' },
   snow: { label: 'Snow & ice', key: 'snowHistory', info: (id) => SNOW[id], color: (id) => SNOW[id]?.color, what: 'of the land' },
-  trees: { label: 'Trees', key: 'treeHistory', info: (id) => SPECIES.find((s) => s.id === id), color: (id) => SPECIES.find((s) => s.id === id)?.mapColor, what: 'of the trees' },
+  trees: { label: 'Trees', key: 'treeHistory', info: (id) => SPECIES.find((s) => s.id === id), color: (id) => SPECIES.find((s) => s.id === id)?.mapColor, what: 'of the land' },
 };
 
 export class BiomeChart {
@@ -151,7 +156,15 @@ export class BiomeChart {
     const b = biomeShares(w);
     this.sea = b.sea;
     record(w.biomeHistory, time, b.shares.filter((s) => BIOMES[s.id]));
-    record(w.treeHistory, time, speciesShares(w));
+    const sp = speciesShares(w);
+    // (a history kept before the graph was of the land: scaled down once by how much of the land had
+    // trees, so the old points and the new meet without a jump)
+    if (!w.treeHistory.ofLand) {
+      const total = sp.reduce((t, s) => t + s.share, 0);
+      for (const id of Object.keys(w.treeHistory.s)) w.treeHistory.s[id] = w.treeHistory.s[id].map((v) => v * total);
+      w.treeHistory.ofLand = true;
+    }
+    record(w.treeHistory, time, sp);
     record(w.snowHistory, time, [{ id: 'snow', share: b.snow }, { id: 'ice', share: b.ice }]);
     if (this.open) this.draw();
   }
@@ -190,7 +203,7 @@ export class BiomeChart {
     this.note.textContent = this.tab === 'biomes'
       ? `Share of the land (looking through snow to the biome beneath)${this.sea > 0 ? ` · the sea covers ${Math.round(this.sea * 100)}% of the map` : ''}`
       : this.tab === 'snow' ? 'Share of the land under snow and under glacier ice'
-      : 'Share of all the trees on the map (by tree cover)';
+      : 'Share of the land covered by each tree species (by tree cover): fires, ash and felling show as the lines falling';
   }
 
   /** Draw the graph; returns the ids drawn (null if there's nothing yet). */

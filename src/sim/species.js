@@ -341,6 +341,9 @@ export function steadySiteInputs(world) {
  */
 export function steadyCover(world, i) {
   const v = world.vegetation[i], a = world.vegAvg ? world.vegAvg[i] : v;
+  // (a real loss, far below the season's dip, or ground under fresh ash, counts at once: it isn't
+  // winter, it's gone)
+  if (v < a * 0.45 || (world.ashFall && world.ashFall[i] > 0.3)) return v;
   return v > a ? v : a;
 }
 

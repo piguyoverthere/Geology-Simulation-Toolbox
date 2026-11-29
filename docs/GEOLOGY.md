@@ -816,8 +816,10 @@ says how much of the land it covers now. The **🌍 Biomes & trees**
 window at the top right of the map has three line graphs over time, on tabs: **Biomes**, one line
 per biome for its share of the land (counted on every fourth cell, looking through lying snow to the
 biome beneath, so the lines don't swing with the winters); **Snow & ice**, the share of the land
-under snow and under glacier ice; and **Trees**, one line per tree species for its share of all the
-trees on the map (every ninth cell, weighted by tree cover averaged over about a year). A
+under snow and under glacier ice; and **Trees**, one line per tree species for the share of the land
+it covers (every ninth cell, weighted by tree cover averaged over about a year; since 1.7.2c of the
+land rather than of the trees, so a fire, an eruption's ash or blast or a felling shows as the lines
+falling, and a real loss far below the season's dip, or ground under fresh ash, counts at once). A
 point is recorded every couple of seconds whether or not the window is open, and saved with the
 level (world.biomeHistory, world.snowHistory, world.treeHistory), so the graph runs from when recording began. Long
 histories are thinned (every other point dropped past 400) rather than cut. Below the graph each
@@ -1650,6 +1652,17 @@ or every town gone), the trails the towns made aren't walked any more: they're n
 so plants close over them, and after 240 town steps (about two years at the usual speed) they're
 gone from the map and the Footpaths list. Footpaths you drew with the Footpath tool are yours and
 stay. (Before, every footpath was re-trodden every step, civilization or not.)
+
+## Buried trails and roads (1.7.2c)
+
+Footpaths and roads buried by the land itself are gone: a stretch under lava, thick fresh ash (over
+0.45) or a unit or more of new ground (pyroclastic deposits, a lahar or landslide fan, new rock), or
+under the sea. Each footpath remembers the ground height along it (fp.h) and each road cell its own
+(world.roadH, taken afresh whenever a road is laid or relaid, following the ground down as it wears
+but not up). What's left of a footpath either side carries on as trails of its own if 4 points or
+more; a road's buried stretch stops being road (interstates and bridges included), and towns may lay
+a new one. In a test an eruption across a trail cut its 84 points into two pieces of 14 and 13, and
+took 220 of an interstate's 508 cells.
 
 ## Keeping trails from getting too dense
 

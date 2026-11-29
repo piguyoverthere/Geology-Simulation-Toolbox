@@ -398,8 +398,8 @@ seasons, weather), **Sea** (ocean and coast) and **Life** (wildlife).
 - **Single biome** overlay: one biome, picked in the legend, highlighted on the map with everything else grey.
 - **Biomes & trees** window (top right of the map, click to open): three line graphs over time on
   tabs, one line per biome (share of the land, the same categories as the Biomes overlay, looking
-  through snow), snow cover and glacier ice, and one line per tree species (share of the trees,
-  steady through the seasons), recorded every couple of seconds and saved with the
+  through snow), snow cover and glacier ice, and one line per tree species (share of the land each covers, so
+  fires, ash and felling show as the lines falling; steady through the seasons), recorded every couple of seconds and saved with the
   level; hover a name below the graph to pick out its line.
 - **Graphs** window (bottom left of the map, click to open): how the whole map changes over time,
   sampled every couple of seconds while the simulation runs and saved with the level: forest cover,
