@@ -212,5 +212,10 @@
     "version": "1.7.3",
     "date": "2026-11-29",
     "notes": "Snowmelt lahars, volcanic bombs, heightmap import, zone craters, chain-reaction eruptions"
+  },
+  {
+    "version": "1.7.4",
+    "date": "2026-11-29",
+    "notes": "Submarine volcanoes building seamounts of quenched lava; ash turns beaches to black sand; interstates follow the contours and bend toward towns, trails, shores and parks; interchanges draw towns; towns build interstates (with a density rule); ash closes interstates until rebuilt; landslides clear snow; hot springs beyond volcanic zones; irregular caldera rims"
   }
 ]
