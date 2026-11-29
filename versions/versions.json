@@ -182,5 +182,10 @@
     "version": "1.7.1d",
     "date": "2026-11-28",
     "notes": "Waves only on the open sea, no rock spires in inland hollows; spire clusters cleaned up"
+  },
+  {
+    "version": "1.7.2",
+    "date": "2026-11-28",
+    "notes": "Giant eruptions, sideways blasts, ravine-carving lahars, bigger ash clouds, Interstate tool"
   }
 ]
