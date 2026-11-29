@@ -217,5 +217,10 @@
     "version": "1.7.4",
     "date": "2026-11-29",
     "notes": "Submarine volcanoes building seamounts of quenched lava; ash turns beaches to black sand; interstates follow the contours and bend toward towns, trails, shores and parks; interchanges draw towns; towns build interstates (with a density rule); ash closes interstates until rebuilt; landslides clear snow; hot springs beyond volcanic zones; irregular caldera rims"
+  },
+  {
+    "version": "1.7.4b",
+    "date": "2026-11-29",
+    "notes": "Caldera walls collapse inward past the landslide slope (no deep chasms); calderas keep an irregular rim; collapsing ground takes buildings and fields down with it, and old pillars are cleaned up; interstates are rebuilt on the ground as it is and never left standing on walls"
   }
 ]
