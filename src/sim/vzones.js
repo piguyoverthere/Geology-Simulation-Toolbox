@@ -591,13 +591,16 @@ function ashfall(world, vx, vz, strength) {
   const A = world.ashFall && world.ashFall.length === n ? world.ashFall : (world.ashFall = new Float32Array(n));
   const ang = (((climateParams.windAngle || 0) + windNow.veer) * Math.PI) / 180, ux = Math.cos(ang), uz = Math.sin(ang);
   const L = 18 + 22 * strength, Wd = 6 + 6 * strength;
+  const ph0 = rnd() * 6.283, ph1 = rnd() * 6.283, ph2 = rnd() * 6.283;
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const dx = x - vx, dz = z - vz;
     const along = dx * ux + dz * uz, across = -dx * uz + dz * ux;
     if (along < -Wd || along > L) continue;
     const spread = Wd * (0.6 + Math.max(0, along) / L);
     if (Math.abs(across) > spread) continue;
-    const f = (1 - Math.max(0, along) / L) * (1 - Math.abs(across) / spread);
+    const f0 = (1 - Math.max(0, along) / L) * (1 - Math.abs(across) / spread);
+    // (patchy, and fading out at its edges rather than ending at a line)
+    const f = f0 * f0 * (0.65 + 0.2 * Math.sin(x * 0.21 + ph0) * Math.sin(z * 0.17 + ph1) + 0.15 * Math.sin((x - z) * 0.41 + ph2));
     const i = z * N + x;
     A[i] = Math.min(1, A[i] + f * Math.min(1, 0.4 * strength));
     if (A[i] > 0.3) world.vegetation[i] *= 1 - 0.3 * A[i];

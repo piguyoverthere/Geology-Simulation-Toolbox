@@ -2743,3 +2743,21 @@ eight of its neighbours is brought down onto them, and whatever was built on it 
 (interstates regrade themselves). It also runs for 12 passes once on opening an old world. In a
 test, a sideways-blasting VEI 5 eruption over a peak covered in fields left no pillars and no fields
 near the vent.
+
+**No perfect circles of ash** (`ashFall`, `ashShape`, `launchFlows`, `meltSnow`, `src/sim/volcanism.js`):
+- **Where the circle came from.** Each fall was cut off where it got thinner than 0.002 per step.
+  The many falls of one eruption added up to a full grey cover inside that line and nothing outside
+  it, leaving a sharp-edged disc.
+- **Ash grey.** It now builds up wherever the fall reaches. It is capped by distance (thick near the
+  vent, a dusting farther out) and fades to nothing over the outer half of the fall. The rock
+  deposit still needs the minimum thickness.
+- **The fall's outline** wanders with direction (an irregular shape at 1.6× the usual wobble, kept
+  for the whole eruption) and lies in patches.
+- **Pyroclastic flows** go out unevenly round the vent instead of in an even ring. About a quarter
+  are 1.5–2.1× strong and the rest 0.35–1.25×, each with its own drag, so on open ground they don't
+  all stop at the same distance. Each flow's lobe of ash thins out to its edge.
+- **Snowmelt** around the vent has an irregular edge and fades out towards it.
+- **A zone's ash plume** downwind is patchy and fades at its edges.
+- In a test on flat ground, an andesitic VEI 5 eruption's ash reached 30–69 cells depending on
+  direction, and nowhere changed by more than 0.2 from one cell to the next. Before, it changed by
+  up to 0.96 at the edge of a disc.

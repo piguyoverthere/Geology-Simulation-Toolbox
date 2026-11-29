@@ -223,23 +223,36 @@ function eruptionUpdate(world, ev, dt) {
   if (ev.ashLeft > 0 && ev.t < ev.duration * 0.35) {
     const amount = Math.min(ev.ashLeft, type.ash * ev.size * dt / (ev.duration * 0.35));
     ev.ashLeft -= amount;
-    for (const v of ev.vents) ashFall(world, v.x, v.z, type.ashRadius * Math.sqrt(ev.size) * (ev.giant ? 2.2 : 1), amount / ev.vents.length);
+    for (const v of ev.vents) ashFall(world, v.x, v.z, type.ashRadius * Math.sqrt(ev.size) * (ev.giant ? 2.2 : 1), amount / ev.vents.length, ev);
   }
   world.dirty = true;
   return false;
 }
 
 /** Spread a layer of ash (peak thickness `amount`) around a vent, drifting downwind. */
-function ashFall(world, vx, vz, radius, amount) {
-  const N = world.N, H = world.height;
+function ashFall(world, vx, vz, radius, amount, ev = null) {
+  const N = world.N;
   const [wx, wz] = volcanoSettings.wind;
   const cx = vx + wx * radius * 0.35, cz = vz + wz * radius * 0.35;
-  forDisc(N, cx, cz, radius * 1.4, (i, f, x, z) => {
-    const d = Math.hypot(x - vx, z - vz) / radius;
-    const thick = amount * Math.exp(-2.2 * d) * Math.min(1, f * 2);
+  // Not a neat disc: the fall reaches farther one way than another (gusts, the column leaning), it
+  // lies in drifts and patches, and it thins out to nothing at its edge rather than stopping at a
+  // line (each eruption keeps its own shape through all its falls)
+  const sh = ev ? (ev.ashShape ||= ashShape()) : ashShape();
+  forDisc(N, cx, cz, radius * 1.4 * 1.45, (i, f, x, z) => {
+    const ang = Math.atan2(z - cz, x - cx), reach = sh.wob(ang);
+    const e = Math.hypot(x - cx, z - cz) / (radius * 1.4 * reach); // (0 at the centre, 1 at this side's edge)
+    if (e >= 1) return;
+    const d = Math.hypot(x - vx, z - vz) / (radius * reach);
+    const edge = 1 - smooth(Math.max(0, (e - 0.45) / 0.55)); // (thinning to nothing over the outer half)
+    const thick = amount * Math.exp(-2.2 * d) * edge * sh.patch(x, z);
+    // (how grey it lies: thick near the vent, a thinning dusting farther out, fading to nothing at
+    // the irregular edge; not a cut-off where each fall gets too thin to count, which, with the
+    // falls adding up, left a full grey disc ending at a sharp circle)
+    if (!world.ashFall || world.ashFall.length !== world.height.length) world.ashFall = new Float32Array(world.height.length);
+    const cap = Math.min(1, edge * 1.15 * sh.patch(x, z) * Math.min(1, 0.3 + Math.exp(-1.6 * d)));
+    if (world.ashFall[i] < cap) world.ashFall[i] = Math.min(cap, world.ashFall[i] + Math.max(thick * 10, 0.01));
     if (thick < 0.002) return;
     depositRock(world, i, thick, ROCK_INDEX.tuff);
-    ashCover(world, i, thick * 10); // (grey ash over everything, bare ground too)
     // A dusting of ash weighs plants down a little; only a thick fall buries them
     world.vegetation[i] *= 1 - Math.min(0.5, thick * 3);
     // Ash weathers into soil fairly quickly; thick beds take longer
@@ -247,16 +260,29 @@ function ashFall(world, vx, vz, radius, amount) {
   });
 }
 
+/** An irregular outline (by direction) and a patchiness (by place) for a fall of ash or a melt. */
+function ashShape() {
+  const wob = rimWobble(null, 1.6);
+  const p = [Math.random() * 6.283, Math.random() * 6.283, Math.random() * 6.283, Math.random() * 6.283];
+  const patch = (x, z) => Math.max(0.25, 0.7 + 0.18 * Math.sin(x * 0.19 + p[0]) * Math.sin(z * 0.23 + p[1]) + 0.12 * Math.sin((x - z) * 0.37 + p[2]) + 0.1 * Math.sin((x + 2 * z) * 0.53 + p[3]));
+  return { wob, patch };
+}
+
 /** Launch a ring of pyroclastic flows from a vent. */
 function launchFlows(world, vent, spec, size) {
   const n = Math.round(spec.count * Math.sqrt(size));
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + Math.random() * 0.4;
-    const speed = spec.speed * (0.6 + 0.6 * Math.random()) * Math.sqrt(size);
+    // (not an even ring: they go out unevenly round the vent, some far stronger than others, each
+    // with its own drag, so on open ground they don't all stop at the same distance and leave a
+    // neat circle of ash; the valleys still steer them)
+    const a = (k / n) * Math.PI * 2 + (Math.random() - 0.5) * (Math.PI * 2 / n) * 1.6;
+    const strong = Math.random() < 0.25 ? 1.5 + Math.random() * 0.6 : 0.35 + Math.random() * 0.9;
+    const speed = spec.speed * strong * Math.sqrt(size);
     world.flows.push({
       x: vent.x + Math.cos(a) * 2, z: vent.z + Math.sin(a) * 2,
       vx: Math.cos(a) * speed, vz: Math.sin(a) * speed,
-      mass: spec.mass * (0.6 + 0.8 * Math.random()) * Math.sqrt(size), age: 0, fast: !!spec.fast,
+      mass: spec.mass * (0.4 + 1.2 * Math.random()) * Math.sqrt(size), age: 0, fast: !!spec.fast,
+      drag: 0.55 + 0.9 * Math.random(),
     });
   }
 }
@@ -276,7 +302,7 @@ export function flowStep(world, dt) {
     const gx = (world.sampleHeight(p.x + 1, p.z) - world.sampleHeight(p.x - 1, p.z)) * 0.5;
     const gz = (world.sampleHeight(p.x, p.z + 1) - world.sampleHeight(p.x, p.z - 1)) * 0.5;
     p.vx -= gx * 30 * dt; p.vz -= gz * 30 * dt;   // pulled downhill
-    const drag = 1 - (p.fast ? 0.2 : 0.45) * dt;  // friction and air entrainment (rhyolite's are faster, riding on their gas)
+    const drag = 1 - (p.fast ? 0.2 : 0.45) * (p.drag || 1) * dt;  // friction and air entrainment (rhyolite's are faster, riding on their gas)
     p.vx *= drag; p.vz *= drag;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const speed = Math.hypot(p.vx, p.vz);
@@ -336,8 +362,13 @@ function meltSnow(world, ev, dt) {
   const R = Math.min(N * 0.7, (12 + 10 * (ev.vei - 3)) * (ev.giant ? 2 : 1));
   const k = Math.min(1, (dt / (ev.duration * 0.3)) * 2.5);
   let melted = 0;
-  forDisc(N, v.x, v.z, R, (i, f) => {
-    const m = k * (0.5 + 0.5 * f);
+  // (the heat doesn't reach out evenly: an uneven edge, the melt fading out towards it)
+  const sh = (ev.meltShape ||= ashShape());
+  forDisc(N, v.x, v.z, R * 1.45, (i, f0, x, z) => {
+    const e = Math.hypot(x - v.x, z - v.z) / (R * sh.wob(Math.atan2(z - v.z, x - v.x)));
+    if (e >= 1) return;
+    const f = 1 - e;
+    const m = k * Math.min(1, 1.6 * f) * Math.min(1, sh.patch(x, z) * 1.3);
     if (S && S[i] > 0) { const d = S[i] * m; S[i] -= d; melted += d; W[i] += d * 0.35; }
     if (I && I[i] > 0) { const d = I[i] * m * 0.4; I[i] -= d; melted += d * 2; W[i] += d * 0.6; }
   });
@@ -613,7 +644,10 @@ function layAshAndBurn(world, cx, cz, amount, r) {
       const thick = amount * f / wsum;
       depositRock(world, i, thick, ROCK_INDEX.tuff);
       world.freshRock[i] = Math.min(0.9, world.freshRock[i] + thick * 3);
-      ashCover(world, i, thick * 3);
+      // (the lobe's ash thinning out to its edge, not stopping at a line)
+      if (!world.ashFall || world.ashFall.length !== world.height.length) world.ashFall = new Float32Array(world.height.length);
+      const cap = Math.min(1, 1.3 * f);
+      if (world.ashFall[i] < cap) world.ashFall[i] = Math.min(cap, world.ashFall[i] + thick * 3);
     }
     // Hot enough to set plants alight (the wildfire then does the rest)
     if (fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0) world.fire[i] = 0.9;
