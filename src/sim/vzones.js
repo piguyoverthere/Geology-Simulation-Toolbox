@@ -415,9 +415,12 @@ function erupt(world, zone, k, vents) {
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
   const vei = chosen || (giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
   // (set off by a landslide: the flank it took away gives way, and the blast goes out that side)
-  startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral: zone.slideTriggered && zone.slideDir !== undefined ? zone.slideDir : 'auto' });
+  // (sideways: set off by a landslide, out the side it took away; or as the card says)
+  const nl = zone.nextLateral || 'auto';
+  const lateral = zone.slideTriggered && zone.slideDir !== undefined && nl !== 'no' ? zone.slideDir : nl === 'yes' ? 'always' : nl === 'no' ? 'never' : 'auto';
+  const evx = startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas ? undefined : false, lateral, lateralDir: zone.lateralDir || 'auto' });
   zone.history = (zone.history || []).slice(-19);
-  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined });
+  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined });
   zone.slideTriggered = false;
   zone.last = zone.history[zone.history.length - 1];
   recordShock(world, giant ? 'giant' : 'zone', giant ? 7.2 : 3.5 + 1.2 * size, vx, vz);
@@ -429,7 +432,7 @@ function erupt(world, zone, k, vents) {
   // (a giant one brings the whole mountain down: sim/volcanism.js; a big one, the ground over the chamber)
   if (vzParams.calderas && !giant && size >= 2.2) caldera(world, zone, false);
   // (a giant eruption's sulfur veil and ash sky: sim/volcanism.js, for every giant eruption)
-  zone.fill = 0.02; zone.next = 'auto'; zone.nextVEI = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
+  zone.fill = 0.02; zone.next = 'auto'; zone.nextVEI = 'auto'; zone.nextLateral = 'auto'; zone.nextSize = undefined; zone.nextGiant = false;
   rollNext(zone);
   vents.push({ i: best, burst: 3 });
 }

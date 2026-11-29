@@ -876,6 +876,8 @@ export class Toolbox {
         slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this),
         select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this),
         select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this),
+        ((z.nextLateral ??= 'auto'), select('Next sideways blast', { auto: 'By chance', yes: 'Yes', no: 'No' }, z, 'nextLateral', 'Whether the zone\'s next eruption blasts out sideways, as at Mount St Helens: a whole flank of the volcano gives way in a giant landslide, leaving a horseshoe crater, and the blast bursts out through the gap, at full force that way and far beyond (at VEI 6 the rest of the mountain is stripped down too). By chance: more likely the bigger it is (8% at VEI 4, 25% at VEI 5, 40% at VEI 6, × Sideways blast chance under Erupt), and always when a big landslide sets it off. For explosive eruptions only (not basaltic, nor giant ones, which bring the whole mountain down). Goes back to By chance after the eruption.', this, () => this.updateZones())),
+        ((z.lateralDir ??= 'auto'), select('Blast direction', Object.assign({ auto: 'Down the steepest flank' }, Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => ['a' + d, `Towards ${d}°`]))), z, 'lateralDir', 'Which way the zone\'s sideways blasts go: down the volcano\'s steepest, lowest flank (as it would), or the way you choose, in degrees the same way as the Wind direction setting. A landslide that sets one off sends it out the side it took away.', this)),
         ((z.nextVEI ??= 'auto'), select('Next eruption VEI', NEXT_VEI, z, 'nextVEI', 'How big the next eruption will be (its Volcanic Explosivity Index), for that eruption only: Rolled lets the zone decide from its Average strength and Stability. The ground swells to match as the chamber fills. VEI 4+ rhyolite blasts the land flat (the whole map at 6+), VEI 7–8 are giant eruptions whose sulfur cools the climate and whose ash darkens the sky.', this, () => this.updateZones())),
         this.zoneReadout(z));
       const row = el('div', 'tb-row');
@@ -920,7 +922,7 @@ export class Toolbox {
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
         `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${(z.nextVEI && z.nextVEI !== 'auto') ? ' (chosen)' : ''}${vei >= 7 ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
-        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}` : '');
+        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}${z.last.sideways ? ' — a sideways blast' : ''}` : '');
     }
   }
 

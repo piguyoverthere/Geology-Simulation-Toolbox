@@ -2027,7 +2027,10 @@ when a big landslide sets a zone off (the blast goes out the side the slide took
 (down the steepest flank, or towards a bearing in degrees as Wind direction), and **Sideways blast
 chance** (× the natural odds, 0–3, for the Erupt tool on Sometimes and every zone's eruptions; at 0 a
 landslide doesn't set one off either). In a test over 40 VEI 4 eruptions each: Always 40, Never 0,
-Sometimes ×1 1, ×3 9, chance 0 none; aimed at 90° it went to 90°. In a test a VEI 5 sideways blast
+Sometimes ×1 1, ×3 9, chance 0 none; aimed at 90° it went to 90°. Each volcanic zone's card has its own (1.7.2d): **Next
+sideways blast** (By chance / Yes / No, for the next eruption only, back to By chance after) and
+**Blast direction** (down the steepest flank, or a bearing); the card's last-eruption line says when
+one blasted sideways. In a test a VEI 5 sideways blast
 tore 4,247 units of rock off the east flank (M 6.7).
 
 **Lahars**: every explosive eruption of VEI 3+ sends torrents of mud (fresh ash with rain and
