@@ -1980,6 +1980,15 @@ Overlay *Peat bogs*; the inspector shows the depth and carbon.
 In a test on a flattened, wet, cool patch: seeded at 1.36 deep, 1.91 after 1,500 steps (the *Peat bog*
 biome, 15.7 t of carbon a cell); drained, it was down to 1.53 after 300 steps and showed as shrubland.
 
+## Importing a heightmap (File → Import heightmap…, or the Map section)
+
+Any image can be the land: brighter is higher (a coloured one is read by its luminance). It's
+resampled to the map's size whatever its own, its greys spread between **Heightmap lowest** and
+**Heightmap highest** (Map section; one of the app's own exports carries its range in its file name and
+uses that), and smoothed a little so an 8-bit image's 256 levels don't come out as terraces. Water,
+geology, plants and the sea start afresh on the new land; Undo takes it back. In a test a 512×512
+radial gradient imported with Highest 80 became a 256×256 dome 78.9 high, smooth all the way down.
+
 ## Crust age (`src/sim/crustAge.js`)
 
 How long ago the rock at the surface formed (overlay *Crust age*, log colour scale; the inspector
@@ -2038,6 +2047,17 @@ snowmelt) off the mountain, 8 + 5 × (VEI − 2) of them (twice that for a giant
 steepest flanks. Runny, they travel far down the valleys; while fast on steep ground they scour a
 narrow, deep ravine (more in soft ash) and carry the spoil, then spread it in fans where they slow.
 In a test, ravines up to 18 deep.
+
+**Snowmelt** (1.7.3): through the first part of a VEI 4+ eruption its heat melts the snow and glacier
+ice off the mountain and far around it (12 + 10 per VEI above 3 cells, twice that for a giant), near
+all of it close in; the meltwater floods down and feeds the lahars: once enough has melted, extra
+lahars set off early, more and up to four times as heavy. In a test (VEI 5 on a snow-covered
+mountain) all the snow went; 47 lahars at once, the biggest three times the old size.
+
+**Volcanic bombs** (1.7.3): about two thirds of explosive eruptions (VEI 2+) throw blocks of rock out
+of the vent on high arcs while they blast, up to 5 + 5 × VEI cells away (farther for a giant), seen
+as glowing blocks in flight. Where one lands it punches a small crater with a raised rim, flattens the
+plants and may set them alight.
 
 **Bigger ash clouds and visible ash**: every explosive eruption's ash cloud is taller, puffier and
 spreads wider than before, and ash falls thicker and lies pale grey over the ground (plants or bare

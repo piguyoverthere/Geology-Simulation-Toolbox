@@ -851,6 +851,13 @@ class App {
     a.click();
   }
 
+  /**
+   * Import a heightmap: any greyscale image (brighter = higher), resampled to this map's size. Its
+   * greys are spread between the Lowest and Highest heights in the Map section (one of our own
+   * exports carries its range in its file name), smoothed so an 8-bit image's 256 levels don't come
+   * out as terraces. The land takes the new shape: water, geology, plants and the sea start afresh
+   * on it (Undo takes it back).
+   */
   importPNG() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -860,20 +867,44 @@ class App {
       if (!file) return;
       const img = new Image();
       img.onload = () => {
+        const w = this.world, N = w.N, n = N * N;
         const c = document.createElement('canvas');
-        c.width = c.height = GRID;
+        c.width = c.height = N;
         const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0, GRID, GRID);
-        const data = ctx.getImageData(0, 0, GRID, GRID).data;
-        this.history.push(this.world);
-        // Use the range in the filename if this is one of our exports, else 0..60
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, N, N);
+        const data = ctx.getImageData(0, 0, N, N).data;
+        this.history.push(w);
+        // (the range: from the file name if it's one of our exports, else the Lowest/Highest settings)
         const m = file.name.match(/heightmap-(-?[\d.]+)-(-?[\d.]+)/);
-        const lo = m ? parseFloat(m[1]) : 0, hi = m ? parseFloat(m[2]) : 60;
-        for (let i = 0; i < GRID * GRID; i++) this.world.height[i] = lo + (data[i * 4] / 255) * (hi - lo);
-        this.world.setBaseline();
-        this.world.clearWater();
-        generateGeology(this.world, 'imported', this.gen.seed);
-        initVegetation(this.world, this.gen.seed);
+        const hr = this.heightmapRange || { lo: 0, hi: 60 };
+        const lo = m ? parseFloat(m[1]) : hr.lo, hi = m ? parseFloat(m[2]) : hr.hi;
+        // (grey: the image's luminance, so a coloured image works too)
+        let v = new Float32Array(n);
+        for (let i = 0; i < n; i++) v[i] = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
+        // (smoothed a little: 256 grey levels would otherwise show as terraces)
+        for (let pass = 0; pass < 2; pass++) {
+          const o = new Float32Array(n);
+          for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+            let s = 0, cnt = 0;
+            for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue; s += v[zz * N + xx]; cnt++; }
+            o[z * N + x] = s / cnt;
+          }
+          v = o;
+        }
+        for (let i = 0; i < n; i++) { w.height[i] = lo + v[i] * (hi - lo); w.prevHeight[i] = w.height[i]; }
+        w.resetEvents();
+        w.setBaseline();
+        w.clearWater();
+        generateGeology(w, 'imported', this.gen.seed);
+        initVegetation(w, this.gen.seed);
+        this.renderer.dispD = null; this.renderer.wVis = null;
+        this.applySea();
+        updateWind(w, true);
+        this.effects.deck.ready = false;
+        w.despiked = 3; // (an imported shape is taken as it is)
+        w.dirty = true;
+        this.setSaveStatus(`Imported heightmap ${file.name} (${img.width}×${img.height} → ${N}×${N}, heights ${lo}–${hi})`);
         URL.revokeObjectURL(img.src);
       };
       img.src = URL.createObjectURL(file);

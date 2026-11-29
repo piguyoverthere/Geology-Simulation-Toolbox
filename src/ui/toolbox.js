@@ -372,10 +372,13 @@ export class Toolbox {
     );
     const terBtns3 = el('div', 'tb-row');
     terBtns3.append(
-      button('Export PNG', () => app.exportPNG(), '', 'Download the heightmap as a greyscale PNG.', this),
-      button('Import PNG', () => app.importPNG(), '', 'Load a greyscale heightmap image (brighter = higher).', this),
+      button('Export heightmap', () => app.exportPNG(), '', 'Download the land as a greyscale PNG heightmap (brighter = higher; its height range is in the file name, so importing it again gives back the same shape).', this),
+      button('Import heightmap…', () => app.importPNG(), '', 'Load any greyscale (or colour) image as the shape of the land, brighter = higher: a real-world DEM, a drawing, or one you exported. It is resized to this map, its greys spread between Lowest and Highest below, and smoothed so it doesn\'t come out terraced. Water, geology, plants and the sea start afresh on it; Undo takes it back.', this),
     );
-    ter.append(terBtns, terBtns2, terBtns3);
+    app.heightmapRange ||= { lo: 0, hi: 60 };
+    ter.append(terBtns, terBtns2, terBtns3,
+      slider('Heightmap lowest', app.heightmapRange, 'lo', -40, 40, 1, 'The height a black pixel becomes when you import a heightmap (compare with the sea level).', this),
+      slider('Heightmap highest', app.heightmapRange, 'hi', 10, 200, 1, 'The height a white pixel becomes when you import a heightmap: how tall its mountains get.', this));
 
     // --- View --------------------------------------------------------------------------------
     // --- Wildlife ------------------------------------------------------------------------------

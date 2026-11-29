@@ -68,6 +68,14 @@ export class Effects {
     this.shake = new THREE.Vector3();
     this.smoke = this.makeSmoke();
     this.steam = this.makeSteam();
+    // Volcanic bombs in flight (sim/volcanism.js): glowing blocks on their arcs
+    {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(400 * 3).fill(-9999), 3));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+      this.bombs = new THREE.Points(geo, new THREE.PointsMaterial({ map: softDot(), alphaTest: 0.05, color: 0xff7a30, size: 1.8, sizeAttenuation: true, transparent: true, depthWrite: false }));
+      this.scene.add(this.bombs);
+    }
     this.flowCloud = this.makeFlowCloud(0x8f857a);
     this.dustCloud = this.makeFlowCloud(0x9a7f60); // landslide debris dust
     this.clouds = this.makeClouds();
@@ -522,6 +530,14 @@ export class Effects {
 
   update(dt) {
     this.frame++;
+    {
+      const B = this.world.bombs || [], pos = this.bombs.geometry.attributes.position;
+      for (let k = 0; k < 400; k++) {
+        if (k < B.length) { const p = this.renderer.toWorld(B[k].x, B[k].z, B[k].y); pos.setXYZ(k, p.x, p.y, p.z); }
+        else if (pos.getY(k) !== -9999) pos.setXYZ(k, 0, -9999, 0);
+      }
+      pos.needsUpdate = true;
+    }
     this.updatePlumes(dt);
     this.updateSteam(dt);
     this.updateSmoke(dt);

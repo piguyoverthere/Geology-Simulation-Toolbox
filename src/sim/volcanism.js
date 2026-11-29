@@ -188,7 +188,17 @@ function eruptionUpdate(world, ev, dt) {
   }
 
   // Lahars: once the ash is down, rain and snowmelt turn it to mud that pours off the mountain
+  // Bigger eruptions melt the snow and ice off the mountain and far around it, fast
+  if ((ev.vei || 0) >= 4 && ev.t < ev.duration * 0.3) meltSnow(world, ev, dt);
+  // (snowmelt lahars: the meltwater pours off early, mud and all)
+  if (!ev.meltLahars && (ev.melt || 0) > 60 && ev.t >= ev.duration * 0.15) { ev.meltLahars = true; launchLahars(world, ev, Math.min(3, ev.melt / 250)); }
   if (!ev.laharsGone && ev.type.ash > 0 && (ev.vei || 0) >= 3 && ev.t >= ev.duration * 0.45) { ev.laharsGone = true; launchLahars(world, ev); }
+  // Volcanic bombs: blocks of rock hurled out of the vent on high arcs while it blasts
+  if (ev.bombs === undefined) ev.bombs = Math.random() < 0.65; // (not every eruption throws them)
+  if (ev.bombs && ev.type.ash > 0 && (ev.vei || 0) >= 2 && ev.t < ev.duration * 0.4) {
+    ev.bombAcc = (ev.bombAcc || 0) + dt * (ev.vei - 1) * 1.3 * (ev.giant ? 3 : 1);
+    while (ev.bombAcc >= 1) { ev.bombAcc--; throwBomb(world, ev); }
+  }
   // Ash: most falls in the first third of the eruption
   if (ev.ashLeft > 0 && ev.t < ev.duration * 0.35) {
     const amount = Math.min(ev.ashLeft, type.ash * ev.size * dt / (ev.duration * 0.35));
@@ -236,6 +246,7 @@ function launchFlows(world, vent, spec, size) {
  * by friction and climbing, drops ash as it goes, and ignites whatever it passes over.
  */
 export function flowStep(world, dt) {
+  if (world.bombs && world.bombs.length) bombStep(world, dt);
   const N = world.N, fl = world.flows;
   if (!fl.length) return false;
   const settled = [];
@@ -276,9 +287,10 @@ export function flowStep(world, dt) {
  * valleys, scouring narrow, deep ravines into the slopes as they go and carrying the spoil, then
  * spread it in broad fans where they slow (sim/landslides.js: debrisStep).
  */
-function launchLahars(world, ev) {
+function launchLahars(world, ev, melt = 0) {
   const N = world.N, H = world.height, v = ev.vents[0], cx = Math.round(v.x), cz = Math.round(v.z);
-  const n = Math.round((8 + 5 * (ev.vei - 2)) * (ev.giant ? 2 : 1));
+  // (with meltwater from snow and ice, more and much bigger: melt 0–3)
+  const n = Math.round((8 + 5 * (ev.vei - 2)) * (ev.giant ? 2 : 1) * (1 + 0.5 * melt));
   if (!world.debris) world.debris = [];
   for (let k = 0; k < n; k++) {
     // (from a ring a little way down the cone, heading downhill)
@@ -287,9 +299,64 @@ function launchLahars(world, ev) {
     if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
     const gx = (world.sampleHeight(x + 1, z) - world.sampleHeight(x - 1, z)) * 0.5, gz = (world.sampleHeight(x, z + 1) - world.sampleHeight(x, z - 1)) * 0.5;
     const g = Math.hypot(gx, gz) || 1, sp = 10 + 6 * Math.random();
-    world.debris.push({ x, z, vx: (-gx / g) * sp, vz: (-gz / g) * sp, mass: (3 + 1.3 * ev.vei) * (0.7 + 0.6 * Math.random()), age: 0, lahar: true, carve: true });
+    world.debris.push({ x, z, vx: (-gx / g) * sp * (1 + 0.15 * melt), vz: (-gz / g) * sp * (1 + 0.15 * melt), mass: (3 + 1.3 * ev.vei) * (0.7 + 0.6 * Math.random()) * (1 + melt), age: 0, lahar: true, carve: true });
   }
   world.laharCount = (world.laharCount || 0) + n;
+}
+
+/**
+ * The eruption's heat melts the snow and glacier ice: over the first part of a VEI 4+ eruption, near
+ * all of it within reach (12 + 10 per VEI above 3 cells, twice that for a giant), less towards the
+ * edge. The meltwater floods down, and feeds the lahars (ev.melt).
+ */
+function meltSnow(world, ev, dt) {
+  const N = world.N, S = world.snow, I = world.ice, W = world.water, v = ev.vents[0];
+  if (!S && !I) return;
+  const R = Math.min(N * 0.7, (12 + 10 * (ev.vei - 3)) * (ev.giant ? 2 : 1));
+  const k = Math.min(1, (dt / (ev.duration * 0.3)) * 2.5);
+  let melted = 0;
+  forDisc(N, v.x, v.z, R, (i, f) => {
+    const m = k * (0.5 + 0.5 * f);
+    if (S && S[i] > 0) { const d = S[i] * m; S[i] -= d; melted += d; W[i] += d * 0.35; }
+    if (I && I[i] > 0) { const d = I[i] * m * 0.4; I[i] -= d; melted += d * 2; W[i] += d * 0.6; }
+  });
+  ev.melt = (ev.melt || 0) + melted;
+}
+
+/** A volcanic bomb: a block of rock thrown out of the vent on a high arc (it lands as bombLand). */
+function throwBomb(world, ev) {
+  const v = ev.vents[(Math.random() * ev.vents.length) | 0], N = world.N;
+  const range = (3 + Math.random() * (5 + 5 * ev.vei)) * (ev.giant ? 1.8 : 1);
+  const a = Math.random() * 6.283, vy = 28 + Math.random() * 22, g = 40, flight = (2 * vy) / g;
+  (world.bombs ||= []).push({ x: v.x, z: v.z, y: world.sampleHeight(v.x, v.z) + 2, vx: (Math.cos(a) * range) / flight, vz: (Math.sin(a) * range) / flight, vy, size: 0.5 + Math.random() * (0.4 + 0.15 * ev.vei), rock: ev.type.rock });
+  if (world.bombs.length > 400) world.bombs.splice(0, world.bombs.length - 400);
+}
+
+/** Bombs fly on their arcs and, where they hit the ground, punch out small impact craters. */
+function bombStep(world, dt) {
+  const B = world.bombs, N = world.N, H = world.height;
+  for (let k = B.length - 1; k >= 0; k--) {
+    const b = B[k];
+    b.vy -= 40 * dt;
+    b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+    if (b.x < 1 || b.z < 1 || b.x > N - 2 || b.z > N - 2) { B.splice(k, 1); continue; }
+    const ground = world.sampleHeight(b.x, b.z);
+    if (b.vy < 0 && b.y <= ground) {
+      // (a little crater, its rim thrown up round it, the block left in the middle; plants
+      // flattened and, hot from the vent, set alight)
+      const r = 1 + b.size * 1.2, depth = 0.25 + 0.5 * b.size;
+      forDisc(N, b.x, b.z, r + 1.2, (i, f, x, z) => {
+        const d = Math.hypot(x - b.x, z - b.z) / r;
+        const dh = d < 1 ? -depth * (1 - d * d) : d < 1.6 ? depth * 0.35 * (1 - (d - 1) / 0.6) : 0;
+        H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
+        if (d < 1.4) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] *= 0.5; }
+        if (d < 0.8 && fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0 && Math.random() < 0.3) world.fire[i] = 0.8;
+      });
+      world.bombCraters = (world.bombCraters || 0) + 1;
+      B.splice(k, 1);
+      world.dirty = true;
+    }
+  }
 }
 
 /** The extent of the volcano around (cx, cz): out to where its slopes level off, and its base there. */

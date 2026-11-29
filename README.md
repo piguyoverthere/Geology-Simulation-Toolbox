@@ -105,6 +105,10 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   flows, a collapsing mountain, and years of cooling under a dark sky. **Sideways blasts** tear a
   flank off the volcano (as at Mount St Helens) and aim the blast through the gap. **Lahars** pour off
   every big eruption, cutting deep ravines.
+- **Bigger eruptions** melt the snow and ice far around them, sending off huge lahars, and many hurl
+  volcanic bombs that leave small impact craters.
+- **Import heightmap…** (File menu, or the Map section): any image becomes the land, brighter = higher,
+  resized to the map, between the Heightmap lowest and highest settings.
 - **Compass rose** (top left of the map, View → Show compass): a small 3D rose that turns and tilts
   with the view, marked in the bearings the Blast direction and Wind direction settings use (0° E,
   90° S, 180° W, 270° N).
