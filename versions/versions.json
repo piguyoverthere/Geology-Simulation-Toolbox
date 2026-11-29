@@ -232,5 +232,10 @@
     "version": "1.7.4d",
     "date": "2026-11-29",
     "notes": "No more state carried between worlds (saves open into a blank world, grid travel keeps only what the grid shares); interchanges and geysers saved; built ground goes down with the land everywhere, and a pillar check; no perfect circles of ash around eruptions"
+  },
+  {
+    "version": "1.7.4e",
+    "date": "2026-11-29",
+    "notes": "Volcanic zones sink in a natural, irregular shape round their chamber instead of following their drawn outline; no seam along the outline after an eruption"
   }
 ]
