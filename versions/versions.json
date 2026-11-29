@@ -192,5 +192,10 @@
     "version": "1.7.2b",
     "date": "2026-11-28",
     "notes": "Sideways blast settings: always/never/by chance, direction, chance"
+  },
+  {
+    "version": "1.7.2c",
+    "date": "2026-11-28",
+    "notes": "Buried trails and roads disappear; tree graph shows share of the land"
   }
 ]
