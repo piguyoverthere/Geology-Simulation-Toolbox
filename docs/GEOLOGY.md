@@ -2781,3 +2781,18 @@ given no time to advance (`simDt`, `src/main.js`). Before, they kept moving on t
 eruption's particles, ash clouds, lightning and bombs, the steam, the clouds and storms, the animals,
 the ocean-current dashes, the boats and the earthquake shake. Now all of them stand still and carry
 on where they were when you press Play. Only the camera and your own drawing still move.
+
+## Ash falling out of the cloud, and low-hanging ash clouds (1.7.5-beta.1)
+
+(`updateAshFall`, `src/render/effects.js`). An explosive eruption's ash now comes down in two stages
+after the column and its spreading umbrella:
+- **First, the fall.** Fine dark grains drop out from under wherever the umbrella has spread to: up
+  to about 900 a second in the explosive phase, less later. They fall at 5–12 a second, drift with
+  the wind, and disappear where they reach the ground (where the ash layer lies). A little keeps
+  falling for a few seconds after the eruption ends.
+- **Then, low-hanging ash clouds.** Once the explosive phase is past, or the eruption is over, big
+  soft dark puffs of ash gather 4–14 above the land downwind of the vent. They spread out over about
+  as far as the ash fell, drift slowly with the wind, and thin away over half a minute or so.
+- In a test VEI 5 eruption about 2,000 grains were falling at once early on, before any haze. The
+  haze then built up to about 190 puffs after the eruption ended. Both stand still while the
+  simulation is paused.

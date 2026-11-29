@@ -39,6 +39,17 @@ function puffDot() {
   return puff;
 }
 
+/** Fine falling ash grains (sharp little dots, dark grey). */
+function fallLayer(scene, n, size) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9999), 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x3a3632, size, sizeAttenuation: true, transparent: true, opacity: 0.7, depthWrite: false }));
+  points.renderOrder = 2;
+  scene.add(points);
+  return { points, n, next: 0, spawn: 0, life: new Float32Array(n), vel: new Float32Array(n * 3) };
+}
+
 function softDot() {
   if (dot) return dot;
   const c = document.createElement('canvas');
@@ -587,7 +598,7 @@ export class Effects {
       if (!erupting && alive === 0 && cloudAlive === 0) {
         this.scene.remove(p.points, p.light);
         p.points.geometry.dispose();
-        if (p.cloud) { for (const L of p.cloud.layers) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
+        if (p.cloud) { for (const L of [...p.cloud.layers, p.cloud.fall, p.cloud.haze]) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
         this.plumes.delete(ev);
       }
     }
@@ -620,6 +631,11 @@ export class Effects {
       vei, s, k, v, flash, flashT: 0, burst: false, giant,
       top: (30 + 28 * vei) * k * (giant ? 1.8 : 1), // where the column stops rising and spreads
       layers: [layer(Math.round(1800 * Math.min(s, 2.2)), 38 * s * k, 0.55), layer(Math.round(1200 * Math.min(s, 2.2)), 80 * s * k, 0.42)],
+      // (the ash falling out of the cloud: fine dark grains drifting down to the ground)
+      fall: fallLayer(this.scene, Math.round(3000 * Math.min(s, 2.2)), 1.6 * k),
+      // (and after it, the ash that hangs low: a haze of big, soft, dark clouds lying over the land)
+      haze: layer(Math.round(500 * Math.min(s, 2.2)), 120 * s * k, 0.3),
+      hazeLeft: 0,
     };
   }
 
@@ -686,6 +702,7 @@ export class Effects {
       pos.needsUpdate = true; col.needsUpdate = true;
     });
     c.burst = true;
+    alive += this.updateAshFall(c, ev, erupting, dt, base, wx, wz);
     // Volcanic lightning in the column
     c.flashT -= dt;
     if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3) * (c.giant ? 3 : 1)) {
@@ -693,6 +710,82 @@ export class Effects {
       c.flash.intensity = 60 + 60 * Math.random(); c.flashT = 0.08;
     }
     if (c.flashT <= 0) c.flash.intensity = 0;
+    return alive;
+  }
+
+  /**
+   * The ash coming down out of the cloud: first as a fall of fine grains from under the spreading
+   * umbrella, drifting downwind as they drop and gone where they reach the ground (where the ash
+   * layer lies: sim/volcanism.js); then, once the explosive phase is past, low-hanging ash clouds,
+   * big soft dark puffs lying close over the land downwind, slowly drifting and thinning, for a
+   * while after the eruption ends.
+   */
+  updateAshFall(c, ev, erupting, dt, base, wx, wz) {
+    const w = this.world, r = this.renderer, F = c.fall, Hz = c.haze;
+    const active = erupting && ev.t < ev.duration * 0.55;
+    let alive = 0;
+    // The fall: from wherever the umbrella has spread to
+    const U = c.layers[0], up = U.points.geometry.attributes.position;
+    const fpos = F.points.geometry.attributes.position;
+    if (dt > 0 && (erupting || c.fallTail > 0)) {
+      if (!erupting) c.fallTail -= dt; else c.fallTail = 6; // (it keeps coming down a little after)
+      F.spawn += dt * (active ? 900 : 350) * c.s * (erupting ? 1 : Math.max(0, c.fallTail / 6));
+      let tries = 0;
+      while (F.spawn >= 1 && tries++ < 4000) {
+        const q = (Math.random() * U.n) | 0;
+        if (U.life[q] <= 0 || U.up[q]) continue; // (only from the spreading umbrella, not the column)
+        F.spawn--;
+        const k = F.next; F.next = (F.next + 1) % F.n;
+        fpos.setXYZ(k, up.getX(q) + (Math.random() - 0.5) * 6 * c.k, up.getY(q) - 2, up.getZ(q) + (Math.random() - 0.5) * 6 * c.k);
+        F.vel[k * 3] = wx * 4 + (Math.random() - 0.5) * 2; F.vel[k * 3 + 1] = -(5 + Math.random() * 7) * c.k; F.vel[k * 3 + 2] = wz * 4 + (Math.random() - 0.5) * 2;
+        F.life[k] = 40;
+      }
+      if (tries >= 4000) F.spawn = 0;
+    }
+    for (let k = 0; k < F.n; k++) {
+      if (F.life[k] <= 0) continue;
+      F.life[k] -= dt;
+      const x = fpos.getX(k) + F.vel[k * 3] * dt, y = fpos.getY(k) + F.vel[k * 3 + 1] * dt, z = fpos.getZ(k) + F.vel[k * 3 + 2] * dt;
+      const g = r.toGrid({ x, z });
+      const ground = g.x >= 0 && g.z >= 0 && g.x < w.N - 1 && g.z < w.N - 1 ? w.sampleHeight(g.x, g.z) : -1e9;
+      if (F.life[k] <= 0 || y <= ground + 0.2) { F.life[k] = 0; fpos.setY(k, -9999); continue; } // (landed: it's in the ash layer now)
+      alive++;
+      fpos.setXYZ(k, x, y, z);
+    }
+    fpos.needsUpdate = true;
+    // The low-hanging clouds: once the blast is past, and for a while after it's over
+    if (erupting && !active && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 25 + 8 * c.s; }
+    if (!erupting && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 20 + 8 * c.s; }
+    const hpos = Hz.points.geometry.attributes.position, hcol = Hz.points.geometry.attributes.color;
+    if (dt > 0 && c.hazeStarted && c.hazeLeft > 0) {
+      c.hazeLeft -= dt;
+      Hz.spawn += dt * 30 * c.s;
+      const reach = (25 + 12 * c.vei) * c.k * (c.giant ? 2 : 1);
+      while (Hz.spawn >= 1) {
+        Hz.spawn--;
+        // (lying downwind of the vent mostly, out over the ground the ash has fallen on)
+        const along = Math.random() * reach, across = (Math.random() - 0.5) * reach * 0.9;
+        const len = Math.hypot(wx, wz) || 1, ux = len > 0.05 ? wx / len : Math.cos(Math.random() * 6.283), uz = len > 0.05 ? wz / len : Math.sin(Math.random() * 6.283);
+        const x = base.x + ux * along * 0.8 - uz * across, z = base.z + uz * along * 0.8 + ux * across;
+        const g = r.toGrid({ x, z });
+        if (g.x < 1 || g.z < 1 || g.x > w.N - 2 || g.z > w.N - 2) continue;
+        const y = Math.max(w.sampleHeight(g.x, g.z), w.meanSea > -999 ? w.meanSea : -1e9) + (4 + Math.random() * 10) * c.k;
+        const k = Hz.next; Hz.next = (Hz.next + 1) % Hz.n;
+        hpos.setXYZ(k, x, y, z);
+        Hz.vel[k * 3] = wx * 1.5 + (Math.random() - 0.5); Hz.vel[k * 3 + 1] = (Math.random() - 0.5) * 0.3; Hz.vel[k * 3 + 2] = wz * 1.5 + (Math.random() - 0.5);
+        Hz.life[k] = 14 + Math.random() * 12;
+        const gr = 0.2 + Math.random() * 0.08; hcol.setXYZ(k, gr * 1.05, gr, gr * 0.95);
+      }
+    }
+    for (let k = 0; k < Hz.n; k++) {
+      if (Hz.life[k] <= 0) continue;
+      Hz.life[k] -= dt;
+      if (Hz.life[k] <= 0) { hpos.setY(k, -9999); continue; }
+      alive++;
+      hpos.setXYZ(k, hpos.getX(k) + Hz.vel[k * 3] * dt, hpos.getY(k) + Hz.vel[k * 3 + 1] * dt, hpos.getZ(k) + Hz.vel[k * 3 + 2] * dt);
+    }
+    hpos.needsUpdate = true; hcol.needsUpdate = true;
+    if (c.hazeLeft > 0) alive++;
     return alive;
   }
 
