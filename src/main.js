@@ -670,6 +670,12 @@ class App {
     this.presetKeys = [];
     freshen(this);
     const w = this.world;
+    // (a new simulation starts from a world with nothing of the last one in it: everything the
+    // world has picked up since it was made, its volcanic zones, interstates, geysers, clock,
+    // carbon and warming and the rest, is put back as a brand-new world has it, or dropped)
+    const blank = new World(w.N);
+    for (const k of Object.keys(w)) if (!(k in blank)) delete w[k];
+    for (const k of Object.keys(blank)) if (!ArrayBuffer.isView(blank[k])) w[k] = blank[k];
     for (const k of ['fireLog', 'parkSites', 'newParks', 'animals']) w[k] = [];
     for (const k of ['fireCount', 'nationalTarget', 'siteAvgCount', 'biomeHistory', 'treeHistory', 'snowHistory']) delete w[k];
     this.drawings.clear();

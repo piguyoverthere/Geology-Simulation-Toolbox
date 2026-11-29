@@ -439,7 +439,9 @@ function erupt(world, zone, k, vents) {
   const a = { x: vx, z: vz };
   let b2 = a;
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
-  const vei = chosen || (giant ? 7 : Math.max(1, Math.min(8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
+  // (basalt is runny and lets its gas go: fountains and flows, not great explosions; VEI 4 at most
+  // unless you choose bigger)
+  const vei = chosen || (giant && type !== 'basaltic' ? 7 : Math.max(1, Math.min(type === 'basaltic' ? 4 : 8, Math.round((type === 'rhyolitic' ? 2 : 1) + 2 * size))));
   // (set off by a landslide: the flank it took away gives way, and the blast goes out that side)
   // (sideways: set off by a landslide, out the side it took away; or as the card says)
   const nl = zone.nextLateral || 'auto';
@@ -480,16 +482,22 @@ function erupt(world, zone, k, vents) {
 function zoneCrater(world, zone, k, vei) {
   const N = world.N, n = N * N, H = world.height, M = world.vzMask, b = zone.box;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
-  // (the rim: the lowest ground along the zone's edge)
-  let rim = Infinity;
-  for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
+  // (the rim: the land just outside the zone's outline, 2–6 cells out, at its lowest quarter; not
+  // the zone's own edge, which the last collapse may already have taken down, so collapse after
+  // collapse doesn't dig an ever deeper hole)
+  const ringH = [];
+  for (let z = Math.max(1, b.z0 - 6); z <= Math.min(N - 2, b.z1 + 6); z++) for (let x = Math.max(1, b.x0 - 6); x <= Math.min(N - 2, b.x1 + 6); x++) {
     const i = z * N + x;
-    if (M[i] !== k + 1) continue;
-    if (M[i - 1] !== k + 1 || M[i + 1] !== k + 1 || M[i - N] !== k + 1 || M[i + N] !== k + 1) rim = Math.min(rim, H[i]);
+    if (M[i] === k + 1) continue;
+    let near = false;
+    for (let dz = -6; dz <= 6 && !near; dz += 2) for (let dx = -6; dx <= 6; dx += 2) { const j = (z + dz) * N + (x + dx); if (z + dz >= 0 && z + dz < N && x + dx >= 0 && x + dx < N && M[j] === k + 1 && Math.abs(dx) + Math.abs(dz) >= 2) { near = true; break; } }
+    if (near) ringH.push(H[i]);
   }
-  if (!isFinite(rim)) return;
-  const depth = 3 + 1.2 * (vei - 5) + 0.6 * zone.strength;
-  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : rim - depth;
+  if (!ringH.length) return;
+  ringH.sort((p, q) => p - q);
+  const rim = ringH[Math.floor(ringH.length * 0.25)];
+  const depth = 2 + 0.8 * (vei - 5) + 0.4 * zone.strength; // (a few units: 3.2 at VEI 6, 4.8 at VEI 8)
+  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : Math.max(rim - depth, rim - 2); // (a low-lying zone: barely sinks, the sea isn't let in)
   // (how far in from the edge each cell is, up to 6: the walls slope over that)
   const inward = new Float32Array(n);
   const pad = 2, x0 = Math.max(1, b.x0 - pad), x1 = Math.min(N - 2, b.x1 + pad), z0 = Math.max(1, b.z0 - pad), z1 = Math.min(N - 2, b.z1 + pad);
@@ -614,7 +622,7 @@ function caldera(world, zone, giant, scale = 1, type = zone.type) {
     if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
     ring += H[z * N + x]; rc++;
   }
-  const minFloor = rc ? ring / rc - (giant ? 10 : 6) * (0.7 + 0.3 * zone.strength) : -Infinity;
+  const minFloor = rc ? ring / rc - (giant ? 7 : 4) * (0.7 + 0.3 * zone.strength) : -Infinity;
   const B = R * 1.85 + 2;
   for (let z = Math.max(1, Math.floor(ch.z - B)); z <= Math.min(N - 2, Math.ceil(ch.z + B)); z++) for (let x = Math.max(1, Math.floor(ch.x - B)); x <= Math.min(N - 2, Math.ceil(ch.x + B)); x++) {
     const d = Math.hypot(x - ch.x, z - ch.z) / (R * wob(Math.atan2(z - ch.z, x - ch.x)));

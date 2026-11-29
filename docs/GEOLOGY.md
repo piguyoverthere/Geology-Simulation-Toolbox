@@ -2682,3 +2682,30 @@ wall wherever a blast or crater had taken the land down. Every civilization step
 more than 1.5 above the land on both sides is also regraded down onto it, and the road is evened out
 along its length. In a test where the land under a stretch dropped by 6 under ash, it ended no more
 than 1.59 above the ground beside it, where before it would have stood on a 6-high wall.
+
+## Lava only quenches in real water; shallower craters; new worlds start clean (1.7.4c)
+
+**Quenching only in real water** (`underWater`, `waterDepth`, `src/sim/volcanism.js`). Lava now
+counts as under water only in the open sea (joined to the map's edge: world.openSea) or in water
+standing on the ground. Before, any ground below sea level counted, including a dry crater cut off
+from the sea. There lava never flowed: it piled up at the vent as steep columns, the slopes slumped
+them down, and the next pour built them again, so spikes pulsed up and down through a basaltic
+eruption. The same test decides whether an eruption is submarine. Quenched pillow lava now piles at
+most 0.7 above its neighbours' average (was 1.2), near its angle of repose. In a test, a basaltic
+fissure eruption into a crater whose floor was 6 below sea level left no spikes.
+
+**Shallower craters that don't deepen:**
+- **Zone craters** (VEI 6+). The rim is now taken from the land just outside the zone's outline (2–6
+  cells out, its lowest quarter), not the zone's own edge. That edge was lowered by each collapse,
+  so every later crater was dug deeper than the last. The depth is 2 + 0.8 per VEI over 5 + 0.4 ×
+  strength: 3.2 at VEI 6, 4.8 at VEI 8. A low-lying zone sinks no more than 2.
+- **Zone calderas.** At most 4 below the land round them (7 for a giant), scaled by strength.
+- **A mountain's collapse.** 2.5 + 1.1 × size deep (was 3 + 1.6 × size).
+- **Basaltic zones** erupt at VEI 4 at most unless you choose bigger (Next eruption VEI), and are
+  never giant on their own: runny basalt lets its gas go in fountains and flows.
+
+**New simulations start clean** (`startNewSim`, `src/main.js`). Starting a new simulation reused the
+open world and reset only its grid arrays and a fixed list of others. Everything it had picked up
+since stayed: its volcanic zones, interstates and interchanges, geysers, clock, carbon and warming,
+fire and beetle counters and more. A new world could carry much of the last one into it. Now
+everything a brand-new World doesn't have is dropped, and everything it does have is put back as new.

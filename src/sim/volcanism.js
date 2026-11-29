@@ -91,7 +91,7 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
   // jets of steam and black ash, weaker than on land, and the cone builds until it breaks the
   // surface as a new island (Surtsey, 1963; Hunga Tonga).
   const iv = Math.round(a.z) * world.N + Math.round(a.x), seaL = world.meanSea;
-  const depth = seaL !== undefined && seaL > -999 ? seaL - world.height[iv] : 0;
+  const depth = waterDepth(world, iv); void seaL;
   const submarine = depth > 1.5 ? (depth > 6 ? 'deep' : 'shallow') : null;
   if (submarine === 'deep') type = { ...type, ash: 0, blast: type.blast * 0.3, flows: null, flattens: false, crater: 0, rate: type.rate * 1.4 };
   else if (submarine === 'shallow') type = { ...type, ash: Math.max(0.3, type.ash * 0.6), flows: null, flattens: false, column: Math.max(0.8, (type.column || 1) * 0.8), rate: type.rate * 1.2 };
@@ -524,7 +524,7 @@ export function collapseMountain(world, ev) {
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
   // (a few units deep, not a pit: and kept above the sea, unless the rim itself is that low, so the
   // sea doesn't pour in and the coast doesn't treat its walls as sea cliffs)
-  const depth = 3 + 1.6 * ev.size;
+  const depth = 2.5 + 1.1 * ev.size; // (shallow: a few units below the rim)
   const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : rim - depth;
   const wob = rimWobble(), Rx = Math.ceil(R * 1.3); // (its rim irregular, not a circle)
   for (let z = Math.max(1, cz - Rx); z <= Math.min(N - 2, cz + Rx); z++) for (let x = Math.max(1, cx - Rx); x <= Math.min(N - 2, cx + Rx); x++) {
@@ -649,10 +649,22 @@ function depositRock(world, i, thick, rock) {
   world.forestAge[i] = 0;
 }
 
-/** Is cell i under the sea or a lake (deep enough that lava meeting it is quenched)? */
+/**
+ * Is cell i under the sea or a lake (deep enough that lava meeting it is quenched)? Only real water:
+ * the open sea (joined to the map's edge: sim/coast.js) or water standing on the ground. A dry hollow
+ * that happens to dip below sea level, a deep crater say, isn't under anything.
+ */
 function underWater(world, i) {
-  const sea = world.meanSea;
-  return world.water[i] > 0.3 || (sea !== undefined && sea > -999 && world.height[i] < sea - 0.3);
+  if (world.water[i] > 0.3) return true;
+  const sea = world.meanSea, O = world.openSea;
+  return sea !== undefined && sea > -999 && world.height[i] < sea - 0.3 && !!(O && O.length === world.height.length && O[i]);
+}
+
+/** How deep the water over cell i is (the open sea's, or what stands on it). */
+function waterDepth(world, i) {
+  const sea = world.meanSea, O = world.openSea;
+  const s = sea !== undefined && sea > -999 && O && O.length === world.height.length && O[i] ? sea - world.height[i] : 0;
+  return Math.max(s, world.water[i] || 0);
 }
 
 /**
@@ -721,7 +733,7 @@ export function lavaStep(world, dt = LAVA_DT) {
     const x = i % N, z = (i / N) | 0;
     if (x > 0 && z > 0 && x < N - 1 && z < N - 1 && underWater(world, i)) {
       const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25;
-      const keep = Math.min(L[i], Math.max(0.02, avg + 1.2 - H[i]));
+      const keep = Math.min(L[i], Math.max(0.02, avg + 0.7 - H[i])); // (pillow rubble stands at about its angle of repose)
       const rest = L[i] - keep;
       depositRock(world, i, keep, type.rock);
       world.freshRock[i] = 1;
