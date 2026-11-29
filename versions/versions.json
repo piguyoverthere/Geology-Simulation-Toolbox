@@ -237,5 +237,11 @@
     "version": "1.7.4e",
     "date": "2026-11-29",
     "notes": "Volcanic zones sink in a natural, irregular shape round their chamber instead of following their drawn outline; no seam along the outline after an eruption"
+  },
+  {
+    "version": "1.7.5-beta.1",
+    "date": "2026-11-29",
+    "notes": "Ash falls out of an eruption's cloud as particles, then hangs low over the land as dark ash clouds; pausing freezes everything (eruption particles, clouds, wildlife, boats, currents); volcanic zones sink in natural shapes",
+    "prerelease": true
   }
 ]
