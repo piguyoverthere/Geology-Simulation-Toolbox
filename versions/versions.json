@@ -207,5 +207,10 @@
     "version": "1.7.2e",
     "date": "2026-11-28",
     "notes": "3D compass rose"
+  },
+  {
+    "version": "1.7.3",
+    "date": "2026-11-29",
+    "notes": "Snowmelt lahars, volcanic bombs, heightmap import, zone craters, chain-reaction eruptions"
   }
 ]
