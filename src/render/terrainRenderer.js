@@ -113,6 +113,7 @@ export class TerrainRenderer {
     this.singleBiome = 'wetland'; // (the biome the Single biome overlay picks out)
     this.showParkNames = true;  // (the names of the parks and National Forests)
     this.showTrailNames = true; // (the names written along the footpaths)
+    this.showCompass = true; // (the compass rose in the corner: render/compass.js)
     // (the Land use overlay is a clear view: no clouds or fog over it)
     Object.defineProperty(this, 'cloudsOn', { get: () => this.showClouds && this.colorMode !== 'landuse' });
     this.showWater = true;

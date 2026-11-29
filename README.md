@@ -105,6 +105,9 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   flows, a collapsing mountain, and years of cooling under a dark sky. **Sideways blasts** tear a
   flank off the volcano (as at Mount St Helens) and aim the blast through the gap. **Lahars** pour off
   every big eruption, cutting deep ravines.
+- **Compass rose** (top left of the map, View → Show compass): a small 3D rose that turns and tilts
+  with the view, marked in the bearings the Blast direction and Wind direction settings use (0° E,
+  90° S, 180° W, 270° N).
 - **Interstate** tool (🛣): one long, straight, graded highway across the whole map, with bridges and
   embankments, kept up by the state.
 - **Probes feel volcanic heat**: a probe in the way of lava, a pyroclastic flow or a blast reads

@@ -81,6 +81,7 @@ export class MenuBar {
         toggle('Show town labels', r, 'showTownLabels'),
         toggle('Show park names', r, 'showParkNames'),
         toggle('Show trail names', r, 'showTrailNames'),
+        toggle('Show compass', r, 'showCompass'),
         '-',
         { label: 'Full screen', checked: () => isFullscreen(), action: () => toggleFullscreen() },
         { label: 'Go full screen automatically', checked: () => fullscreenPrefs.auto, action: () => { fullscreenPrefs.auto = !fullscreenPrefs.auto; saveFullscreenPref(); if (fullscreenPrefs.auto) enterFullscreen(); } },

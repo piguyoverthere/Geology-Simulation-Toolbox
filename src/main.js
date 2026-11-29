@@ -57,6 +57,7 @@ import { MenuBar } from './ui/menubar.js';
 import { APP_VERSION, tooNew } from './version.js';
 import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen } from './core/worldGrid.js';
 import { Drawings, drawSettings, VZONE_COLOR } from './render/drawings.js';
+import { Compass } from './render/compass.js';
 import { lavaStep, flowStep, volcanoSettings } from './sim/volcanism.js';
 import { fireStep, fireParams, fuelStep } from './sim/fire.js';
 import { landslideCheck, debrisStep, landslideParams } from './sim/landslides.js';
@@ -182,6 +183,7 @@ class App {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     container.append(gl.domElement);
     this.gl = gl;
+    this.compass = new Compass(gl);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9cc4e4);
@@ -996,6 +998,7 @@ class App {
     this.controls.update();
     this.effects.applyShake(this.camera, dt);
     this.gl.render(this.scene, this.camera);
+    if (this.compass) { this.compass.visible = this.renderer.showCompass !== false; this.compass.render(this.camera); } // (the compass rose, top left)
     this.effects.removeShake(this.camera);
 
     if (this.frame % 6 === 0) { this.monthBar.update(); this.updateSky(); }
