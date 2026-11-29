@@ -27,7 +27,7 @@
 // them (tourism). Every one of these is a setting (vzParams), all on to begin with.
 
 import { recordShock } from './seismo.js';
-import { startEruption, ERUPTION_TYPES } from './volcanism.js';
+import { startEruption, ERUPTION_TYPES, rimWobble } from './volcanism.js';
 import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
@@ -61,6 +61,9 @@ for (const [k, v] of Object.entries(ERUPTION_TYPES)) NEXT_TYPES[k] = v.label;
 export const SHOCK_KINDS = { steam: 'Steam quake', swarm: 'Quake swarm', phreatic: 'Steam explosion', giant: 'Giant eruption', zone: 'Zone eruption' };
 
 const rnd = Math.random;
+// Rocks hot water travels far through: porous sandstone, conglomerate and tuff, cavernous limestone,
+// fractured basalt
+const POROUS = new Set(['sandstone', 'conglomerate', 'tuff', 'limestone', 'basalt'].map((r) => ROCK_INDEX[r]));
 
 function hash2(x, z, s) {
   let h = (x * 374761393 + z * 668265263 + s * 1274126177) | 0;
@@ -240,19 +243,32 @@ export function vzoneStep(world) {
     zone.fill = Math.min(1.2, (zone.fill || 0) + years * rate * (0.85 + 0.3 * rnd()));
     const fill = Math.min(1, zone.fill);
     // --- The heat in the ground: strongest over the chamber, more the fuller it is ---
-    const pad = 5;
+    // (hot water spreads out through the ground beyond the outline, up to 14 cells: mostly through
+    // porous rock full of groundwater, so springs and geysers can rise out there too)
+    const pad = 14;
+    const bx0 = Math.max(1, b.x0 - pad), bx1 = Math.min(N - 2, b.x1 + pad), bz0 = Math.max(1, b.z0 - pad), bz1 = Math.min(N - 2, b.z1 + pad);
+    const bw = bx1 - bx0 + 1, bh = bz1 - bz0 + 1, dist = new Uint8Array(bw * bh).fill(255), queue = [];
+    for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) if (M[z * N + x] === k + 1) { dist[(z - bz0) * bw + (x - bx0)] = 0; queue.push((z - bz0) * bw + (x - bx0)); }
+    for (let q = 0; q < queue.length; q++) {
+      const c = queue[q], cx = c % bw, cz = (c / bw) | 0, dd = dist[c] + 1;
+      if (dd > pad) continue;
+      for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + ox, nz = cz + oz; if (nx < 0 || nz < 0 || nx >= bw || nz >= bh) continue; const j = nz * bw + nx; if (dist[j] > dd) { dist[j] = dd; queue.push(j); } }
+    }
     let hot = 0, hotN = 0;
-    for (let z = Math.max(1, b.z0 - pad); z <= Math.min(N - 2, b.z1 + pad); z++) for (let x = Math.max(1, b.x0 - pad); x <= Math.min(N - 2, b.x1 + pad); x++) {
+    for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
       const i = z * N + x;
       const inside = M[i] === k + 1;
+      const dOut = dist[(z - bz0) * bw + (x - bx0)];
+      if (dOut > pad) continue;
       const d = Math.hypot(x - ch.x, z - ch.z) / (ch.R * 1.3);
       let h = (inside ? 0.28 : 0) + Math.max(0, 1 - d) * (0.45 + 0.35 * fill) * (0.7 + 0.3 * zone.strength);
+      let porous = false;
       if (!inside) {
-        // (a little beyond the outline)
-        let near = false;
-        for (let dz = -pad; dz <= pad && !near; dz += 2) for (let dx = -pad; dx <= pad; dx += 2) { const j = i + dz * N + dx; if (j >= 0 && j < n && M[j] === k + 1) { near = true; break; } }
-        if (!near) continue;
-        h *= 0.5;
+        // (beyond the outline: the zone's edge heat, carried out by the groundwater, farthest through
+        // porous rock that's full of it)
+        porous = POROUS.has(world.rockAt(H[i], i));
+        const g0 = GW ? GW[i] : 0.5;
+        h = Math.max(h, 0.42 + 0.2 * fill) * (porous ? Math.sqrt(1 - dOut / (pad + 1)) : (1 - dOut / (pad + 1)) * 0.35) * (0.35 + 0.65 * Math.min(1, g0 / 0.6));
       }
       h = Math.min(1, h * (0.85 + 0.3 * hash(i, 3)));
       if (h <= HEAT[i]) continue;
@@ -261,14 +277,21 @@ export function vzoneStep(world) {
       // Groundwater temperature: heated from below (and hotter as the magma rises)
       GT[i] = Math.min(98, 12 + 80 * h + (vzParams.springsHeat ? 14 * fill * fill * h : 0));
       if (inside) { hot += h * g; hotN++; }
-      if (H[i] < (world.meanSea ?? -1e9) || !inside) continue;
+      // (out beyond the outline only hot springs and their kin, and only in porous, wet ground)
+      if (H[i] < (world.meanSea ?? -1e9)) {
+        // (on the sea floor: hydrothermal vents, their hot water and gas bubbling up to the surface
+        // as a slick of steam where the sea over them is shallow enough)
+        if (vzParams.vents && inside && h > 0.5 && world.meanSea - H[i] < 8 && vnoise(x, z, 5, zone.id * 3 + 2) + 0.3 * h > 0.95 && rnd() < 0.08) vents.push({ i, burst: 0, size: 0.4 });
+        continue;
+      }
+      if (!inside && !(porous && g > 0.5)) continue;
       // Springs and vents don't dot the whole hot area: they gather in a few hydrothermal fields
       // (where the cracks let the hot water up), springs in the field's low ground, vents on its
       // hottest, high ground
       const fieldS = vnoise(x, z, 6, zone.id * 3 + 1), fieldV = vnoise(x, z, 5, zone.id * 3 + 2);
       const low = H[i] <= (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25 + 0.12;
       const dC = Math.hypot(x - ch.x, z - ch.z) / ch.R;
-      if (vzParams.hotSprings && h > 0.38 && g > 0.38 && (low || SI[i] > 0.01) && fieldS + 0.25 * h > 0.82) { // (a spring on its own sinter mound stays)
+      if (vzParams.hotSprings && h > (inside ? 0.38 : 0.3) && g > 0.38 && (low || SI[i] > 0.01) && fieldS + 0.25 * h > 0.82) { // (a spring on its own sinter mound stays)
         HS[i] = GT[i];
         world.water[i] = Math.max(world.water[i], 0.08 + 0.12 * h); // (the spring's pool)
         // (geysers: a few of the hottest springs, with a cycle set by the water's heat and supply)
@@ -298,7 +321,7 @@ export function vzoneStep(world) {
           }
         }
         if (rnd() < (GT[i] - 35) / 90) vents.push({ i, burst: 0, size: 0.5 });
-      } else if (vzParams.vents && h > 0.55 && !low && (dC < 0.7 || H[i] > zone.topH - 4) && fieldV + 0.3 * h > 0.9) {
+      } else if (vzParams.vents && inside && h > 0.55 && !low && (dC < 0.7 || H[i] > zone.topH - 4) && fieldV + 0.3 * h > 0.9) {
         FU[i] = h;
         // Sulfur vents puff more often the hotter the groundwater, and harder before an eruption
         const surge = vzParams.gasSurges ? 1 + 4 * Math.pow(fill, 3) : 1;
@@ -430,9 +453,12 @@ function erupt(world, zone, k, vents) {
   zone.last = zone.history[zone.history.length - 1];
   recordShock(world, giant ? 'giant' : 'zone', giant ? 7.2 : 3.5 + 1.2 * size, vx, vz);
   // Lahars: snow melted and crater lakes emptied pour down the valleys as mudflows
-  if (vzParams.lahars) lahars(world, zone, k, vx, vz, size);
+  // (a zone under the sea erupts as a submarine volcano, sim/volcanism.js: no lahars; ash only from shallow water)
+  const sub = evx && evx.submarine;
+  if (sub) zone.submarine = sub;
+  if (vzParams.lahars && !sub) lahars(world, zone, k, vx, vz, size);
   // Ash downwind
-  if (vzParams.ashfall && type !== 'basaltic') ashfall(world, vx, vz, size * (giant ? 3 : 1));
+  if (vzParams.ashfall && type !== 'basaltic' && sub !== 'deep') ashfall(world, vx, vz, size * (giant ? 3 : 1) * (sub ? 0.5 : 1));
   // The chamber empties; after the biggest the ground over it collapses into a caldera
   // (a giant one brings the whole mountain down: sim/volcanism.js; a big one, the ground over the chamber)
   if (vzParams.calderas && vei >= 6) zoneCrater(world, zone, k, vei);
@@ -547,6 +573,7 @@ function lahars(world, zone, k, vx, vz, size) {
     world.debris.push({ x, z, vx: Math.cos(a) * 9, vz: Math.sin(a) * 9, mass: Math.min(6, mass / parcels), age: 0, lahar: true });
   }
   world.laharCount = (world.laharCount || 0) + 1;
+  world.laharArea = { x: vx, z: vz, r: Math.min(N, 60) };
 }
 
 function ashfall(world, vx, vz, strength) {
@@ -571,8 +598,9 @@ function caldera(world, zone, giant, scale = 1) {
   const N = world.N, H = world.height, ch = zone.ch, R = ch.R * (giant ? 1 : 0.8) * scale;
   const depth = (giant ? 5 : 3) * (0.7 + 0.3 * zone.strength);
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
-  for (let z = Math.max(1, Math.floor(ch.z - R - 2)); z <= Math.min(N - 2, Math.ceil(ch.z + R + 2)); z++) for (let x = Math.max(1, Math.floor(ch.x - R - 2)); x <= Math.min(N - 2, Math.ceil(ch.x + R + 2)); x++) {
-    const d = Math.hypot(x - ch.x, z - ch.z) / R;
+  const wob = rimWobble(); // (ring faults don't run in a perfect circle)
+  for (let z = Math.max(1, Math.floor(ch.z - R * 1.45 - 2)); z <= Math.min(N - 2, Math.ceil(ch.z + R * 1.45 + 2)); z++) for (let x = Math.max(1, Math.floor(ch.x - R * 1.45 - 2)); x <= Math.min(N - 2, Math.ceil(ch.x + R * 1.45 + 2)); x++) {
+    const d = Math.hypot(x - ch.x, z - ch.z) / (R * wob(Math.atan2(z - ch.z, x - ch.x)));
     if (d >= 1.15) continue;
     // (a flat floor dropped inside ring faults, a steep wall at the edge)
     const s = d < 0.85 ? 1 : d < 1.15 ? 1 - (d - 0.85) / 0.3 : 0;

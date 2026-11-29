@@ -1660,7 +1660,7 @@ Footpaths and roads buried by the land itself are gone: a stretch under lava, th
 under the sea. Each footpath remembers the ground height along it (fp.h) and each road cell its own
 (world.roadH, taken afresh whenever a road is laid or relaid, following the ground down as it wears
 but not up). What's left of a footpath either side carries on as trails of its own if 4 points or
-more; a road's buried stretch stops being road (interstates and bridges included), and towns may lay
+more; a road's buried stretch stops being road (bridges included; interstates are closed and rebuilt instead, 1.7.4), and towns may lay
 a new one. In a test an eruption across a trail cut its 84 points into two pieces of 14 and 13, and
 took 220 of an interstate's 508 cells.
 
@@ -2574,3 +2574,76 @@ last 300 small ones are kept. The **Historic wildfires** overlay colours the gro
 burn it: each named fire its own colour with its name, number, year and size written over it, small
 fires a dull brown, and fires still burning orange. **Climate → Wildfire → Fire history** counts the
 fires and lists the named ones, newest first, and the inspector shows the last fire at each spot.
+
+## Submarine volcanoes, ash on beaches and interstates, smoother aftermath (1.7.4)
+
+**Submarine eruptions** (`startEruption`, `src/sim/volcanism.js`). A vent more than 1.5 under the sea
+erupts as a submarine volcano. Deep (over 6 under): the water's weight holds the gas in, so there is
+no ash column, blast, pyroclastic flows, crater, collapse, sideways blast, bombs, snowmelt or lahars.
+Only lava comes out, 1.4× as fast, and white steam boils up at the surface over the vent. Shallow
+(1.5–6 under) is Surtseyan: weaker steam-and-ash blasts (ash ×0.6, no flows), and the cone builds
+until it breaks the surface. The lake cone islands of small eruptions are only for lakes now, not
+the sea. A volcanic zone drawn over the sea behaves the same way: no lahars, and ash only from
+shallow water. Its sea-floor vents bubble steam up to the surface where it's under 8 deep, and its
+card says how deep it is and which kind it will be.
+
+**Lava meeting water** (`lavaStep`). Under the sea or a lake (water over 0.3, or ground 0.3 under the
+sea), lava no longer pushes the water aside. It is quenched where it lies into pillow lava. A cell
+keeps no more than its neighbours' average +1.2, and the rest tumbles to the lowest neighbour, so a
+vent builds a broad mound rather than a column. The water closes over it, with steam rising from the
+surface. In a test a deep vent (19 under) built a seamount about 8 cells across that rose 25 and
+broke the surface as a small island. It left no holes in the sea.
+
+**Ash on beaches** (`ashBeaches`, `src/sim/coast.js`). Ash on a beach, dune or shore cell is worked
+into the sand by the surf as grey-black volcanic sand (world.ashSand). This is fast below high tide
+and slower above it, and the sand fades over about 50 years. The waves wash the ash off the wet
+beach within a season or two (over high tide, slowly). Thick ash smothers the beach's plants.
+
+**Interstates** (`buildInterstate`, `interstateRoute`, `src/sim/civilization.js`):
+- **Route.** Drag across the map to set a direction as before. The road now runs from where that
+  line meets one edge to where it meets the other, by a least-cost path over a coarse grid (about
+  128 across). Each step costs its length, with heavy extra cost on a steep grade, so it follows the
+  contours and climbs gently. Water adds 5× (bridges are dear).
+- **What pulls it in.** Steps cost up to 55% less near towns, footpath junctions (three or more
+  trail neighbours), lake shores and the coast, and parks.
+- **Shape.** A slow wobble in the costs stops it running ruler-straight over plains. A penalty grows
+  with distance from the line drawn and near the map's edge. The path is smoothed into long curves,
+  and the grade profile then evens it out (at most 0.12 a cell). In a test the road swung up to 35
+  cells off the line drawn, with steps no bigger than 0.24.
+- **Interchanges.** Where a new interstate crosses another, an interchange is recorded
+  (world.interchanges). Ground within 14 cells scores up to 2.8× in `siteScore`. With civilization
+  on, an interchange with no town within 18 cells now and then gets one founded on the best ground
+  nearby, linked by road to the nearest town.
+- **Towns build interstates.** With *Towns build interstates* on, once there are six towns and 4,000
+  people, now and then an interstate is laid through a big town (600+) that none passes within 20
+  cells of. It runs via another big town 50+ cells away and on to the edges.
+- **Density rule.** The first *Interstates before the limit* (3) are free. After that a new one is
+  only built while interstates cover less than *Interstate land share %* (1.5) of the land. It must
+  go through a town at least *Interstate spacing* (40) cells from every interstate, and new ones
+  come more rarely the more there are. In a forced test the towns built 3 and stopped; 5
+  interchanges and 3 interchange towns came of them.
+- **Ash and lava.** Ash (over 0.12), lava or slide debris on an interstate no longer deletes it. The
+  stretch is closed (world.istDamage, shown grey with the odd cone) and rebuilt by the state, towns
+  or none. Each civilization step, each closed cell has a 5% chance of being cleared and dug back to
+  its graded height (world.istH) and repaved, once any lava has cooled. In a test ash closed 126 of
+  738 cells, and 74 were rebuilt in about 20 civilization steps.
+
+**Landslides clear snow.** A slide strips the snowpack off its scar (all of it where more than 0.3 is
+cut). The avalanche scours the snow from its path, and the debris fan buries it (6 units of snow per
+unit of debris; thick debris also wears glacier ice down by 30%). In a test one slide cleared about
+2,500 cells.
+
+**Hot springs beyond the zone.** Hot water spreads out through the ground up to 14 cells past a
+zone's outline. In porous rock (sandstone, conglomerate, tuff, limestone, basalt) full of groundwater
+(over 0.5) it carries the heat much farther, with a square-root falloff. Springs, geysers, sinter and
+microbial mats can rise out there (springs from heat 0.3), but sulfur vents only inside. In a test,
+64 spring cells and 8 geysers formed outside a zone, up to 11 cells past its edge.
+
+**Imperfect rims.** Calderas (a mountain's collapse, a zone's caldera) and blast edges now follow a
+radius that wobbles with direction (`rimWobble`, harmonics 2–7, ±28% at most). In a test a caldera's
+radius ran from 19 to 27 around it.
+
+**Needles after eruptions** (`despikeArea`, `src/sim/landslides.js`). When an eruption ends, and
+again when its lahars have stopped, clusters of spires within reach are smoothed. These are cells
+more than 2.5 above five of their eight neighbours, or 3.5 above their second-highest side, as in
+the once-per-world clean-up. Cliffs and anything built are left alone.

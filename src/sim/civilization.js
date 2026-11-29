@@ -65,6 +65,10 @@ export const civParams = {
   parkRate: 1,       // how often towns make parks (and how many a town keeps; 0 = none)
   parkSize: 1,       // how large the towns' parks are made (× the usual 10–18 cells across; not Wilderness Areas)
   trailsSpread: true, // footpaths carry tree diseases and invasive pine seed (on boots), like roads
+  autoInterstates: true, // once there are enough big towns, they get interstates built through them
+  interstateFree: 3,  // how many interstates the towns get before the density rule below starts to apply
+  interstateDensity: 1.5, // then: most of the land (%) interstates may cover, and…
+  interstateSpacing: 40, // …how far (cells) a town must be from every interstate to get a new one
 };
 
 const FARMS_PER_TOWN_CELL = 3; // every cell of town needs at least this many cells of farmland
@@ -1320,7 +1324,10 @@ export function siteScore(world, i, near) {
   const resources = 0.6 + 0.25 * Math.min(1, near.forest[i] * 2) + 0.15 * Math.min(1, near.sea[i] * 3); // timber, fish
   const flood = H[i] < sea + 2 ? 0.5 : 1;
   const crowd = (world.towns || []).some((t) => Math.hypot(t.x - (i % world.N), t.z - ((i / world.N) | 0)) < 18) ? 0 : 1;
-  return climate * flat * (0.15 + 0.85 * water) * (0.2 + 0.8 * land) * resources * flood * crowd;
+  // (by an interstate interchange: trade and travellers, a good place for a town whatever the land)
+  let hub = 1;
+  for (const c of world.interchanges || []) { const d = Math.hypot(c.x - (i % world.N), c.z - ((i / world.N) | 0)); if (d < 14) hub = Math.max(hub, 1 + 1.8 * (1 - d / 14)); }
+  return climate * flat * Math.min(1, (0.15 + 0.85 * water) * (hub > 1 ? 1.6 : 1)) * (0.2 + 0.8 * land) * resources * flood * crowd * hub;
 }
 
 /** Neighbourhood fields used to judge sites (fresh water, sea, fertile land and forest nearby). */
@@ -1450,6 +1457,7 @@ export function civStep(world) {
   }
   if (world.footpaths && world.footpaths.length > 3 && Math.random() < 0.1) thinFootpaths(world);
   buryRoads(world); // (roads under lava, thick ash or fresh ground are gone, civilization or not)
+  interstateRepair(world);
   if (!civParams.enabled) return;
   ensureCiv(world);
   const towns = world.towns;
@@ -1629,7 +1637,7 @@ export function civStep(world) {
   const IST = world.interstate;
   for (let i = 0; i < n; i++) {
     if (LU[i] !== 3) continue;
-    if (IST && IST[i]) { RC[i] = 1; P[i] = 1; continue; } // (an interstate is kept up by the state, towns or none)
+    if (IST && IST[i]) { if (!(world.istDamage && world.istDamage[i])) { RC[i] = 1; P[i] = 1; } continue; } // (an interstate is kept up by the state, towns or none; a closed stretch waits for its rebuild)
     const slope = slopeAt(world, i);
     const wear = 0.0025 * (1 + 4 * slope) * (world.water[i] > 0.3 && H[i] >= sea ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.6 : 1)
       * (world.fire[i] > 0 ? 3 : 1) * (Math.abs(H[i] - world.prevHeight[i]) > 0.3 ? 10 : 1); // (landslides, floods)
@@ -1648,6 +1656,8 @@ export function civStep(world) {
   const NW = nearestWater(world);
   const ph = seasonParams.enabled ? seasonParams.phase : 0.3;
   const yearFactor = seasonParams.enabled ? (seasonParams.yearKind === 'hot' ? 0.6 : seasonParams.yearKind === 'mild' ? 1.1 : 1) : 1;
+  interchangeTowns(world, fields); // (towns springing up at interstate interchanges)
+  if (civParams.autoInterstates) autoInterstate(world);
   let total = 0;
   for (const t of [...towns]) {
     const ci = t.z * N + t.x;
@@ -2944,6 +2954,34 @@ export function thinFootpaths(world) {
  * interstates and bridges included; the towns may lay a new one. world.roadH keeps each road cell's
  * ground height to tell (following the ground down as it wears, not up).
  */
+/**
+ * Closed stretches of interstate (under ash, lava or slide debris: buryRoads) are rebuilt by the
+ * state, towns or none, a little at a time: the crews wait for lava to cool, then clear the ash off
+ * the road and its verges, dig the carriageway back down (or fill it back up) to its old grade and
+ * repave it. A few years for a long stretch.
+ */
+function interstateRepair(world) {
+  const D = world.istDamage, IST = world.interstate;
+  if (!D || !IST) return;
+  const N = world.N, n = N * N, H = world.height, IH = world.istH, L = world.lava, A = world.ashFall;
+  let left = 0, fixed = 0;
+  for (let i = 0; i < n; i++) {
+    if (!D[i]) continue;
+    if (!IST[i]) { D[i] = 0; continue; }
+    if ((L && L[i] > 0.02) || Math.random() > 0.05) { left++; continue; }
+    D[i] = 0; fixed++;
+    if (A) for (const j of [i, i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < n) A[j] = 0;
+    if (IH && IH[i] === IH[i]) { H[i] = IH[i]; world.prevHeight[i] = H[i]; }
+    if (world.roadH) world.roadH[i] = H[i];
+    world.paved[i] = 1; if (world.roadCond) world.roadCond[i] = 1; if (world.roadCore) world.roadCore[i] = 1;
+    world.vegetation[i] = 0; world.water[i] = 0;
+  }
+  if (world._istNew && !world.istClosedNews) { world.istClosedNews = true; world.civNews = 'Interstate closed: buried stretches are being rebuilt'; }
+  if (!left) { if (world.istClosedNews) world.civNews = 'Interstate reopened'; world.istClosedNews = false; world.istDamage = null; }
+  world._istNew = false;
+  if (fixed) world.dirty = true;
+}
+
 function buryRoads(world) {
   const LU = world.landUse;
   if (!LU) return;
@@ -2955,6 +2993,16 @@ function buryRoads(world) {
     if (LU[i] !== 3) { if (RH[i] === RH[i]) RH[i] = NaN; continue; }
     if (!(RH[i] === RH[i])) { RH[i] = H[i]; continue; } // (first seen: its ground height now)
     if (H[i] < RH[i]) RH[i] = H[i];
+    // (an interstate isn't abandoned: ash, lava or debris on it closes it until the state's crews
+    // have cleared and rebuilt it, interstateRepair)
+    if (IST && IST[i]) {
+      const IH = world.istH, g = IH && IH[i] === IH[i] ? IH[i] : RH[i];
+      if ((L && L[i] > 0.05) || (A && A[i] > 0.12) || H[i] - g > 0.4) {
+        if (!world.istDamage || world.istDamage.length !== n) world.istDamage = new Uint8Array(n);
+        if (!world.istDamage[i]) { world.istDamage[i] = 1; world.paved[i] = 0.3; if (world.roadCond) world.roadCond[i] = 0; gone++; world._istNew = true; }
+      }
+      continue;
+    }
     if ((L && L[i] > 0.05) || (A && A[i] > 0.45) || H[i] - RH[i] > 1) {
       LU[i] = world.channel && world.channel[i] ? (world.channel[i] === 1 ? 8 : 9) : 0;
       world.paved[i] = 0; if (world.roadCond) world.roadCond[i] = 0; if (world.roadCore) world.roadCore[i] = 0;
@@ -3965,7 +4013,7 @@ function buildCrossing(world, t) {
  * wears out, towns or none (world.interstate marks its cells; 2 is the centre line), and towns grow
  * along it like any road.
  */
-export function buildInterstate(world, a, b) {
+export function buildInterstate(world, a, b, via = null) {
   ensureCiv(world);
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
   if (!world.interstate || world.interstate.length !== n) world.interstate = new Uint8Array(n);
@@ -3981,9 +4029,26 @@ export function buildInterstate(world, a, b) {
     t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
   }
   if (!(t1 > t0)) return null;
-  // The centre line, a point every half cell
+  // The route: from where the line you drew meets the map's edge at one end to where it meets it at
+  // the other, but not straight: the cheapest way across (interstateRoute), running along the
+  // contours rather than over the hills, and bending to pass by the towns, trail junctions, lakes,
+  // coasts and parks on the way, smoothed into long, sweeping curves. Then a point every half cell
+  // along it.
+  // (through the given towns on the way, when it's built for them)
+  const stops = [{ x: a.x + dx * t0, z: a.z + dz * t0 }, ...(via || []).map((p) => ({ x: p.x, z: p.z, t: (p.x - a.x) * dx + (p.z - a.z) * dz })).sort((p, q) => p.t - q.t), { x: a.x + dx * t1, z: a.z + dz * t1 }];
+  const route = [];
+  for (let k = 0; k < stops.length - 1; k++) { const part = interstateRoute(world, stops[k], stops[k + 1]); route.push(...(k ? part.slice(1) : part)); }
   const pts = [];
-  for (let t = t0; t <= t1; t += 0.5) pts.push({ x: a.x + dx * t, z: a.z + dz * t });
+  for (let k = 0; k < route.length - 1; k++) {
+    const p = route[k], q = route[k + 1], seg = Math.hypot(q.x - p.x, q.z - p.z);
+    for (let t = 0; t < seg; t += 0.5) pts.push({ x: p.x + ((q.x - p.x) * t) / seg, z: p.z + ((q.z - p.z) * t) / seg });
+  }
+  pts.push(route[route.length - 1]);
+  // (each point's direction, for laying the road across it)
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[Math.max(0, k - 2)], q = pts[Math.min(pts.length - 1, k + 2)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    pts[k].dx = (q.x - p.x) / l; pts[k].dz = (q.z - p.z) / l;
+  }
   const raw = pts.map((p) => world.sampleHeight(p.x, p.z));
   // The grade: a smoothed profile no steeper than 0.12 a cell, and above the water where it bridges
   const prof = raw.slice();
@@ -3997,15 +4062,17 @@ export function buildInterstate(world, a, b) {
   const maxStep = 0.12 * 0.5;
   for (let k = 1; k < prof.length; k++) prof[k] = Math.min(prof[k], prof[k - 1] + maxStep), prof[k] = Math.max(prof[k], prof[k - 1] - maxStep);
   for (let k = prof.length - 2; k >= 0; k--) prof[k] = Math.min(prof[k], prof[k + 1] + maxStep), prof[k] = Math.max(prof[k], prof[k + 1] - maxStep);
-  const px = -dz, pz = dx; // (across the road)
-  const done = new Set();
+  const done = new Set(), crossings = [];
   pts.forEach((p, k) => {
-    for (const o of [-0.5, 0.5]) {
+    const px = -p.dz, pz = p.dx; // (across the road)
+    for (const o of [-0.75, -0.25, 0.25, 0.75]) {
       const x = Math.round(p.x + px * o), z = Math.round(p.z + pz * o);
       if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
       const i = z * N + x;
       if (done.has(i)) continue;
       done.add(i);
+      // (where it crosses another interstate: an interchange)
+      if (IST[i] && !crossings.some((c) => Math.hypot(c.x - x, c.z - z) < 12)) crossings.push({ x, z });
       const over = world.water[i] > 0.4 || H[i] < sea || (world.channel && world.channel[i]);
       if (over) {
         // (a bridge: the deck carried over the water at the grade, or just above the water)
@@ -4017,16 +4084,19 @@ export function buildInterstate(world, a, b) {
         world.water[i] = 0;
         pave(world, i, 0, 3);
         H[i] = target; world.prevHeight[i] = target; // (pave smooths toward its neighbours: keep the grade)
+        if (!world.istH || world.istH.length !== n) world.istH = new Float32Array(n).fill(NaN);
+        world.istH[i] = target; if (world.istDamage) world.istDamage[i] = 0;
         world.roadCond[i] = 1; world.roadCore[i] = 1;
       }
       world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
       if (world.civOwner) world.civOwner[i] = 0;
-      IST[i] = o < 0 && (k % 6) < 3 ? 2 : 1; // (2: the dashed centre line)
+      IST[i] = Math.abs(o) < 0.5 && o < 0 && (k % 6) < 3 ? 2 : 1; // (2: the dashed centre line)
     }
   });
   // (the cut and fill blend into the slopes either side)
   pts.forEach((p, k) => {
     if (k % 2) return;
+    const px = -p.dz, pz = p.dx;
     for (const o of [-2, -1.5, 1.5, 2]) {
       const x = Math.round(p.x + px * o), z = Math.round(p.z + pz * o);
       if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
@@ -4037,8 +4107,158 @@ export function buildInterstate(world, a, b) {
     }
   });
   world.interstates = (world.interstates || 0) + 1;
+  // (the interchanges: where towns like to spring up, interchangeTowns)
+  for (const c of crossings) (world.interchanges ||= []).push(c);
   world.dirty = true;
-  return { cells: done.size };
+  return { cells: done.size, interchanges: crossings.length };
+}
+
+/**
+ * The cheapest way for an interstate from edge point a to edge point b: a least-cost path over a
+ * coarse grid (about 128 across), where each step costs its length, much more on a steep grade (so
+ * the road runs along the contours and climbs gently, the grade still rising and falling a little),
+ * a lot over water (bridges are dear), and less near what it's built to serve: towns, junctions of
+ * the footpaths, the shores of lakes and the sea, and parks. A slow, broad wobble in the costs keeps
+ * it from running ruler-straight over open plains. Smoothed into long curves at the end.
+ */
+function interstateRoute(world, a, b) {
+  const N = world.N, H = world.height, sea = seaOf(world);
+  const s = Math.max(1, Math.round(N / 128)), M = Math.ceil(N / s), m = M * M;
+  // What draws the road: a field 0…1 of the places worth passing
+  const pull = new Float32Array(N * N);
+  for (const t of world.towns || []) { const x = Math.round(t.x), z = Math.round(t.z); if (x >= 0 && z >= 0 && x < N && z < N) pull[z * N + x] = 1; }
+  const FP = world.footpath;
+  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+    const i = z * N + x;
+    if (FP && FP[i] && (FP[i - 1] ? 1 : 0) + (FP[i + 1] ? 1 : 0) + (FP[i - N] ? 1 : 0) + (FP[i + N] ? 1 : 0) >= 3) pull[i] = Math.max(pull[i], 0.7); // (a junction of trails)
+    const wet = (j) => H[j] < sea || world.water[j] > 0.4;
+    if (!wet(i) && (wet(i - 1) || wet(i + 1) || wet(i - N) || wet(i + N))) pull[i] = Math.max(pull[i], 0.35); // (a lake shore or the coast)
+  }
+  for (const p of world.parkSites || []) { const x = Math.round(p.x), z = Math.round(p.z); if (x >= 0 && z >= 0 && x < N && z < N) pull[z * N + x] = Math.max(pull[z * N + x], 0.8); }
+  let near = boxBlur(boxBlur(pull, N, 4), N, 6);
+  let top = 0; for (let i = 0; i < near.length; i++) if (near[i] > top) top = near[i];
+  if (top > 0) for (let i = 0; i < near.length; i++) near[i] = Math.min(1, (near[i] / top) * 1.6);
+  // The coarse grid's heights, water and pull
+  const ch = new Float32Array(m), cw = new Uint8Array(m), cp = new Float32Array(m);
+  for (let Z = 0; Z < M; Z++) for (let X = 0; X < M; X++) {
+    const x = Math.min(N - 1, X * s), z = Math.min(N - 1, Z * s), i = z * N + x;
+    ch[Z * M + X] = H[i]; cw[Z * M + X] = H[i] < sea || world.water[i] > 0.4 ? 1 : 0; cp[Z * M + X] = near[i];
+  }
+  const seed = Math.random() * 1000;
+  const wob = (X, Z) => 0.8 + 0.4 * (0.5 + 0.25 * Math.sin(X * 0.09 + seed) + 0.25 * Math.sin(Z * 0.07 + seed * 1.7));
+  const clampC = (v) => Math.max(0, Math.min(M - 1, Math.round(v / s)));
+  const A = clampC(a.z) * M + clampC(a.x), B = clampC(b.z) * M + clampC(b.x);
+  const dist = new Float32Array(m).fill(Infinity), from = new Int32Array(m).fill(-1);
+  const heap = new MinHeap(m * 8);
+  dist[A] = 0; heap.push(A, 0);
+  const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const bx = B % M, bz = (B / M) | 0;
+  const ll = Math.hypot(b.x - a.x, b.z - a.z) || 1, lx = (b.x - a.x) / ll, lz = (b.z - a.z) / ll;
+  while (heap.size) {
+    const c = heap.pop();
+    if (c === B) break;
+    const cx = c % M, cz = (c / M) | 0;
+    const dc = dist[c];
+    for (const [ox, oz] of D8) {
+      const nx = cx + ox, nz = cz + oz;
+      if (nx < 0 || nz < 0 || nx >= M || nz >= M) continue;
+      const j = nz * M + nx, len = (ox && oz ? 1.414 : 1) * s;
+      const grade = Math.abs(ch[j] - ch[c]) / len;
+      let cost = len * (1 + 60 * grade * grade + (grade > 0.12 ? 25 * (grade - 0.12) : 0));
+      if (cw[j]) cost += len * 5;
+      cost *= (1 - 0.55 * cp[j]) * wob(nx, nz);
+      // (it doesn't stray far from the way it's going, nor run along the map's edge)
+      const dev = Math.abs((nx * s - a.x) * lz - (nz * s - a.z) * lx) / (0.2 * N);
+      cost *= 1 + 2 * dev * dev;
+      const edge = Math.min(nx, nz, M - 1 - nx, M - 1 - nz) * s;
+      if (edge < 14 && Math.hypot(nx * s - a.x, nz * s - a.z) > 20 && Math.hypot(nx * s - b.x, nz * s - b.z) > 20) cost *= 1 + 3 * (1 - edge / 14);
+      const nd = dc + cost;
+      if (nd < dist[j]) { dist[j] = nd; from[j] = c; heap.push(j, nd + 0.5 * s * Math.hypot(nx - bx, nz - bz)); }
+    }
+  }
+  // (back from b to a)
+  let path = [];
+  for (let c = B; c >= 0; c = from[c]) { path.push({ x: (c % M) * s, z: ((c / M) | 0) * s }); if (c === A) break; }
+  if (path.length < 2 || from[B] < 0 && B !== A) path = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
+  path.reverse();
+  path[0] = { x: a.x, z: a.z }; path[path.length - 1] = { x: b.x, z: b.z };
+  // Smoothed into broad curves (the ends stay on the map's edges)
+  for (let pass = 0; pass < 6; pass++) {
+    const q = path.map((p) => ({ ...p }));
+    for (let k = 1; k < path.length - 1; k++) {
+      let sx = 0, sz = 0, c = 0;
+      for (let d = -3; d <= 3; d++) { const p = path[Math.max(0, Math.min(path.length - 1, k + d))]; sx += p.x; sz += p.z; c++; }
+      q[k].x = sx / c; q[k].z = sz / c;
+    }
+    path = q;
+  }
+  return path.map((p) => ({ x: Math.max(1, Math.min(N - 2, p.x)), z: Math.max(1, Math.min(N - 2, p.z)) }));
+}
+
+/**
+ * Towns get interstates of their own once the civilization is big enough (six towns or more, 4,000
+ * people): now and then one is laid through a big town that no interstate passes near, towards
+ * another big town well away from it, and on to the map's edges both ways (buildInterstate). The
+ * first few (Interstates before the limit) need only that. After them the density rule applies,
+ * so the map doesn't fill up with them however many towns there are: a new one only while the
+ * interstates cover less than the set share of the land, through a town at least the set distance
+ * from every one, and less often the more there are.
+ */
+function autoInterstate(world) {
+  const towns = world.towns, N = world.N, n = N * N;
+  if (towns.length < 6) return;
+  const pop = towns.reduce((s, t) => s + t.pop, 0);
+  if (pop < 4000) return;
+  const count = world.interstates || 0, limited = count >= civParams.interstateFree;
+  if (Math.random() > (limited ? 0.006 / (1 + count - civParams.interstateFree) : 0.012) * civParams.growth) return;
+  const IST = world.interstate, H = world.height, sea = seaOf(world);
+  if (limited && IST) {
+    let land = 0, on = 0;
+    for (let i = 0; i < n; i += 3) if (H[i] >= sea) { land++; if (IST[i]) on++; }
+    if (land && (on / land) * 100 >= civParams.interstateDensity) return;
+  }
+  const gap = limited ? civParams.interstateSpacing : 20;
+  const far = (t) => {
+    if (!IST) return true;
+    const r = Math.ceil(gap);
+    for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) {
+      if (dx * dx + dz * dz > r * r) continue;
+      const x = Math.round(t.x) + dx, z = Math.round(t.z) + dz;
+      if (x >= 0 && z >= 0 && x < N && z < N && IST[z * N + x]) return false;
+    }
+    return true;
+  };
+  const big = towns.filter((t) => t.pop >= 600 && far(t)).sort((p, q) => q.pop - p.pop);
+  if (!big.length) return;
+  const t = big[0];
+  const other = towns.filter((u) => u !== t && u.pop >= 250 && Math.hypot(u.x - t.x, u.z - t.z) > 50).sort((p, q) => q.pop - p.pop)[0];
+  if (!other) return;
+  const r = buildInterstate(world, { x: t.x, z: t.z }, { x: other.x, z: other.z }, [t, other]);
+  if (r) world.civNews = `${t.name || 'A town'} gets an interstate`;
+}
+
+/**
+ * Interstate interchanges draw settlers: a junction with no town near it gets one now and then (on
+ * the best ground close by), linked by road to the nearest town. siteScore also rates ground near
+ * an interchange higher, so towns spreading out settle there first.
+ */
+function interchangeTowns(world, fields) {
+  const X = world.interchanges;
+  if (!X || !X.length || !world.towns.length) return;
+  const N = world.N;
+  // (interchanges the road has gone from no longer count)
+  world.interchanges = X.filter((c) => { const IST = world.interstate; if (!IST) return false; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const x = c.x + dx, z = c.z + dz; if (x >= 0 && z >= 0 && x < N && z < N && IST[z * N + x]) return true; } return false; });
+  for (const c of world.interchanges) {
+    if (world.towns.some((t) => Math.hypot(t.x - c.x, t.z - c.z) < 18)) continue;
+    if (Math.random() > 0.04 * civParams.growth) continue;
+    const site = bestSite(world, c.x, c.z, 10, fields);
+    if (!site) continue;
+    let near = null, bd = Infinity;
+    for (const t of world.towns) { const d = Math.hypot(t.x - site.x, t.z - site.z); if (d < bd) { bd = d; near = t; } }
+    const v = foundTown(world, site.i, 40);
+    v.interchange = true;
+    if (near && bd < 90) linkTowns(world, near, v);
+  }
 }
 
 /** Remove the interstate(s) the line from a to b crosses: every cell joined to where it's crossed. */

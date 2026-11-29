@@ -803,7 +803,7 @@ TOOLS.bulldoze = {
 };
 TOOLS.interstate = {
   label: 'Interstate', group: 'Civilization', icon: '🛣', editsTerrain: true, line: true,
-  help: 'Drag across the map to set a direction: an interstate is built straight along that line from one edge of the map to the other. Two lanes wide, it runs straight through rather than winding: hills are cut down and hollows filled to a steady grade, with bridges over rivers, lakes and the sea. The state keeps it up, so it never wears out, towns or none, and towns grow along it like any road. Hold Shift and drag across an interstate to remove it.',
+  help: 'Drag across the map to set a direction: an interstate is built from where that line meets one edge of the map to where it meets the other. Not ruler-straight: it sweeps in long curves along the contours rather than over the hills, bending to pass by towns, trail junctions, lakes, the coast and parks. Two lanes wide, hills are cut and hollows filled to a gentle grade that still rises and falls a little, with bridges over rivers, lakes and the sea. The state keeps it up, so it never wears out, towns or none, and towns grow along it like any road. Hold Shift and drag across an interstate to remove it.',
   place({ world, invert }, a, b) {
     if (invert) removeInterstateNear(world, a, b);
     else buildInterstate(world, a, b);

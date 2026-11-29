@@ -633,7 +633,7 @@ export class TerrainRenderer {
             else if (lu === 6) mix(col, (x * 5 + z * 3) % 3 === 0 ? QUAY_DARK : QUAY, 0.92, col);
             else if (lu === 5) mix(col, (x + z) & 1 ? HARBOR_A : HARBOR_B, 0.9, col);
             else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * w.paved[i], col);
-            else if (lu === 3 && w.interstate && w.interstate[i]) mix(col, w.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); // (dark asphalt, dashed centre line)
+            else if (lu === 3 && w.interstate && w.interstate[i]) { if (w.istDamage && w.istDamage[i]) mix(col, ((x + z) % 4 === 0) ? INTERSTATE_LINE : ASH_GROUND, 0.6, col); else mix(col, w.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); } // (dark asphalt, dashed centre line; closed under ash: grey, the odd cone)
             else if (lu === 3 && w.paved[i] > 0.1) {
               // A worn road fades and cracks toward the ground beside it
               const rc = w.roadCond ? w.roadCond[i] : 1;
@@ -917,6 +917,8 @@ export class TerrainRenderer {
         c = mix(SHORES[SHORE.shingle].color, c, Math.min(1, (w.sand ? w.sand[i] : 0) * 1.2), S1);
       }
       if (sh === SHORE.cliff) c = shade(mix(this.rockColor(h, i), c, 0.45, S1), 0.82, S1); // the cliff's own rock, in shadow
+      // (volcanic ash worked into the sand by the surf: a grey-black beach)
+      if (w.ashSand && w.ashSand[i] > 0.02 && sh !== SHORE.cliff) c = mix(c, ASH_SAND, Math.min(0.85, w.ashSand[i] * 1.4), S1);
       // Each kind of coast in its own colour, strongly (vegetation softens the upper shore)
       const t = 0.95 * (1 - 0.55 * smooth(0.45, 0.8, v));
       mix(col, c, t, col);
@@ -929,7 +931,8 @@ export class TerrainRenderer {
       // fading as plants take it back
       const bt = w.beachType ? w.beachType[i] : SHORE.sand;
       const c = SHORES[bt >= 0 && bt < SHORES.length ? bt : SHORE.sand].color;
-      mix(col, c, 0.92 * Math.min(1, w.beachSand[i] * 1.3) * (1 - 0.55 * smooth(0.45, 0.8, v)), col);
+      const c0 = w.ashSand && w.ashSand[i] > 0.02 ? mix(c, ASH_SAND, Math.min(0.85, w.ashSand[i] * 1.4), S1) : c;
+      mix(col, c0, 0.92 * Math.min(1, w.beachSand[i] * 1.3) * (1 - 0.55 * smooth(0.45, 0.8, v)), col);
     } else if (h < sea) {
       const m = w.marine ? marineShown(w, i) : -1;
       // The sea bed: silt and sand, darker mud in the deep, and its meadows, kelp and reefs
@@ -1050,6 +1053,7 @@ const MAT_WHITE = [0.95, 0.94, 0.88], MAT_YELLOW = [0.95, 0.82, 0.25], MAT_ORANG
 /** Microbial mat colour by water temperature (°C): white over 75, yellow, orange, then green and brown as it cools. */
 function matColor(t) { return t > 75 ? MAT_WHITE : t > 65 ? MAT_YELLOW : t > 52 ? MAT_ORANGE : t > 42 ? MAT_GREEN : MAT_BROWN; }
 const ASH_GROUND = [0.66, 0.64, 0.61];
+const ASH_SAND = [0.24, 0.23, 0.24]; // (black volcanic sand)
 /** The world-dynamics overlays: value(world, i) 0…1 shown from `lo` to `hi` over grey land. */
 const OV_SIMPLE = {
   beetles: { lo: [0.86, 0.62, 0.30], hi: [0.62, 0.18, 0.10], value: (w, i) => (w.barkBeetle ? w.barkBeetle[i] : 0), base: (w, i) => (w.conifer && w.vegetation[i] > 0.6 && w.conifer[i] > 0.5 ? [0.40, 0.58, 0.42] : OV_LAND) },

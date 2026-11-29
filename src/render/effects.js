@@ -502,12 +502,18 @@ export class Effects {
     const a = (windAngleNow(this.climateParams) * Math.PI) / 180, wx = Math.cos(a) * windNow.factor, wz = Math.sin(a) * windNow.factor;
     const emit = (i, up, spread, life) => {
       const x = i % N + (Math.random() - 0.5) * spread, z = ((i / N) | 0) + (Math.random() - 0.5) * spread;
-      const p = this.renderer.toWorld(x, z, w.height[i] + (w.water[i] || 0) + 0.3);
+      const p = this.renderer.toWorld(x, z, Math.max(w.height[i] + (w.water[i] || 0), w.meanSea > -999 ? w.meanSea : -1e9) + 0.3); // (off the water's surface, the sea's included)
       const k = s.next; s.next = (s.next + 1) % s.M;
       pos.setXYZ(k, p.x, p.y, p.z);
       s.vel[k * 3] = (Math.random() - 0.5) * 0.6; s.vel[k * 3 + 1] = up * (0.7 + 0.6 * Math.random()); s.vel[k * 3 + 2] = (Math.random() - 0.5) * 0.6;
       s.life[k] = life * (0.7 + 0.6 * Math.random());
     };
+    // (lava quenched under water, sim/volcanism.js: steam boiling up off the surface)
+    const Q = w.quenchSteam;
+    if (Q && Q.length) {
+      for (let q = 0; q < Math.min(Q.length, 40); q++) emit(Q[(Math.random() * Q.length) | 0], 5, 2, 2.6);
+      Q.length = 0;
+    }
     if (V && V.length) {
       // (bursts once, when a new list arrives: geysers and blasts)
       if (V !== s.seen) {
@@ -692,14 +698,15 @@ export class Effects {
 
   makePlume(ev) {
     const explosive = ev.type.ash > 0;
-    const column = ev.type.column || 1; // how tall and dense the eruption column is
+    const column = ev.type.column || 1;
+    const steamy = ev.submarine === 'deep'; // (a deep submarine eruption: only white steam at the surface) // how tall and dense the eruption column is
     const geo = new THREE.BufferGeometry();
     const arr = new Float32Array(MAX_PARTICLES * 3).fill(-9999);
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
     const mat = new THREE.PointsMaterial({ map: softDot(), alphaTest: 0.01,
-      color: explosive ? 0x8a8580 : 0xffa040, size: explosive ? 4 + 2 * column : 1.6, sizeAttenuation: true,
-      transparent: true, opacity: explosive ? 0.55 : 0.95, depthWrite: false,
+      color: steamy ? 0xf2f4f6 : explosive ? (ev.submarine ? 0x55524f : 0x8a8580) : 0xffa040, size: steamy ? 3.5 : explosive ? 4 + 2 * column : 1.6, sizeAttenuation: true,
+      transparent: true, opacity: steamy ? 0.5 : explosive ? 0.55 : 0.95, depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
     const v = ev.vents[Math.floor(ev.vents.length / 2)];
@@ -708,15 +715,16 @@ export class Effects {
     this.scene.add(points, light);
     return {
       points, light, spawn: 0, life: new Float32Array(MAX_PARTICLES), vel: new Float32Array(MAX_PARTICLES * 3), next: 0,
-      rate: explosive ? 160 * column : 120, gravity: explosive ? 1.5 : 18,
-      drift: explosive ? [2.5, 0.9] : [0, 0], glow: explosive ? 6 * column : 10, explosive, column,
+      rate: explosive ? 160 * column : 120, gravity: explosive || steamy ? 1.5 : 18,
+      drift: explosive || steamy ? [2.5, 0.9] : [0, 0], glow: steamy ? 0 : explosive ? 6 * column : 10, explosive, column,
     };
   }
 
   spawn(p, ev) {
     const k = p.next; p.next = (p.next + 1) % MAX_PARTICLES;
     const v = ev.vents[(Math.random() * ev.vents.length) | 0];
-    const base = this.renderer.toWorld(v.x, v.z, this.world.sampleHeight(v.x, v.z) + this.world.lava[this.world.idx(Math.round(v.x), Math.round(v.z))]);
+    const sea = this.world.meanSea > -999 ? this.world.meanSea : -1e9; // (under the sea: from its surface)
+    const base = this.renderer.toWorld(v.x, v.z, Math.max(sea, this.world.sampleHeight(v.x, v.z) + this.world.lava[this.world.idx(Math.round(v.x), Math.round(v.z))]));
     const pos = p.points.geometry.attributes.position;
     pos.setXYZ(k, base.x + (Math.random() - 0.5) * 2, base.y + 0.5, base.z + (Math.random() - 0.5) * 2);
     const spread = p.explosive ? 5 * p.column : 3;

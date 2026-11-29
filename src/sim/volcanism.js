@@ -25,6 +25,7 @@ import { recordShock } from './seismo.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
+import { despikeArea } from './landslides.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
 
@@ -82,7 +83,18 @@ function lateralWanted(settings, vei) {
 /** Start an eruption at a point, or along a fissure from a to b. Returns the event. */
 export function startEruption(world, a, b, settings = volcanoSettings) {
   const typeKey = settings.eruption;
-  const type = ERUPTION_TYPES[typeKey];
+  let type = ERUPTION_TYPES[typeKey];
+  // A vent under the sea: a submarine eruption. Deep down (more than ~6 below the surface) the
+  // weight of the water holds the gas in: no ash column, no blast, no pyroclastic flows, just lava
+  // quenched into pillows as it comes out (lavaStep), building a seamount, with steam and pumice
+  // boiling up at the surface. In shallow water the magma meets the sea explosively (Surtseyan):
+  // jets of steam and black ash, weaker than on land, and the cone builds until it breaks the
+  // surface as a new island (Surtsey, 1963; Hunga Tonga).
+  const iv = Math.round(a.z) * world.N + Math.round(a.x), seaL = world.meanSea;
+  const depth = seaL !== undefined && seaL > -999 ? seaL - world.height[iv] : 0;
+  const submarine = depth > 1.5 ? (depth > 6 ? 'deep' : 'shallow') : null;
+  if (submarine === 'deep') type = { ...type, ash: 0, blast: type.blast * 0.3, flows: null, flattens: false, crater: 0, rate: type.rate * 1.4 };
+  else if (submarine === 'shallow') type = { ...type, ash: Math.max(0.3, type.ash * 0.6), flows: null, flattens: false, column: Math.max(0.8, (type.column || 1) * 0.8), rate: type.rate * 1.2 };
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   const vents = [];
   if (len < 4) vents.push({ x: a.x, z: a.z });
@@ -94,15 +106,15 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
   // for years, cooling the whole climate
   const giant = type.ash > 0 && vei >= 7, big = giant ? (vei >= 8 ? 3 : 2) : 1;
   const ev = {
-    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei, giant, big,
+    kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei, giant, big, submarine,
     // (the blast front of a VEI 4+ rhyolitic eruption, or any giant one: how far it will reach, and how far it has)
-    blastR: (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
+    blastR: !submarine && (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
     // (the biggest explosive eruptions can empty the chamber so fast the whole mountain falls in)
-    collapse: type.ash > 0 && settings.collapse !== false && (giant || Math.random() < (vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0)),
+    collapse: !submarine && type.ash > 0 && settings.collapse !== false && (giant || Math.random() < (vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0)),
     // (a sideways blast: one flank of the mountain gives way and the eruption bursts out through the
     // gap, as at Mount St Helens in 1980. Set off by landslides always; otherwise now and then in a
     // big explosive eruption)
-    lateral: type.ash > 0 && !giant && lateralWanted(settings, vei),
+    lateral: !submarine && type.ash > 0 && !giant && lateralWanted(settings, vei),
     lateralDir: typeof settings.lateral === 'number' ? settings.lateral : typeof settings.lateralDir === 'string' && settings.lateralDir.startsWith('a') ? (parseFloat(settings.lateralDir.slice(1)) * Math.PI) / 180 : null,
     duration: type.duration * (0.6 + 0.4 * settings.size) * (giant ? 1.6 : 1),
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
@@ -120,7 +132,7 @@ function eruptionUpdate(world, ev, dt) {
   // with a little crater on top (Wizard Island, in Crater Lake)
   if (ev.t === 0 && (ev.vei || 3) <= 3) {
     const v0 = ev.vents[0], i0 = Math.round(v0.z) * N + Math.round(v0.x);
-    if (world.water[i0] > 0.4) { coneIsland(world, ev, v0, world.height[i0] + world.water[i0]); ev.cone = true; }
+    if (!ev.submarine && world.water[i0] > 0.4) { coneIsland(world, ev, v0, world.height[i0] + world.water[i0]); ev.cone = true; }
   }
   // A flank gives way first, and the blast bursts out sideways through the gap
   if (ev.t === 0 && ev.lateral && !ev.cone) lateralBlast(world, ev);
@@ -169,8 +181,15 @@ function eruptionUpdate(world, ev, dt) {
     }
   }
   ev.t += dt;
-  if (ev.t >= ev.duration) return true;
+  if (ev.t >= ev.duration) {
+    // (the eruption over: smooth away the clusters of needles its blasts and craters left)
+    const v = ev.vents[0];
+    despikeArea(world, v.x, v.z, Math.min(world.N, Math.max(40, (ev.blastR || 0) * 0.6)));
+    return true;
+  }
 
+  // (submarine: steam boiling up over the vent the whole time)
+  if (ev.submarine) { const v0 = ev.vents[0]; if (Math.random() < (ev.submarine === 'shallow' ? 0.9 : 0.5)) (world.quenchSteam ||= []).push(Math.round(v0.z) * N + Math.round(v0.x)); }
   // Lava pours out of each vent, fastest early on and tapering off
   const pulse = 1 - 0.7 * (ev.t / ev.duration);
   const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : ev.cone ? 0.2 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
@@ -182,17 +201,17 @@ function eruptionUpdate(world, ev, dt) {
       const L = world.lava[i];
       world.lavaTemp[i] = (world.lavaTemp[i] * L + 1 * add) / (L + add);
       world.lava[i] = L + add;
-      world.lavaType[i] = TYPE_LIST.indexOf(type);
-      world.water[i] = 0;
+      world.lavaType[i] = TYPE_LIST.indexOf(ERUPTION_TYPES[ev.typeKey]); // (the type itself: a submarine eruption runs on a modified copy)
+      if (!underWater(world, i)) world.water[i] = 0; // (under the sea or a lake the water stays: the lava freezes in it)
     });
   }
 
   // Lahars: once the ash is down, rain and snowmelt turn it to mud that pours off the mountain
   // Bigger eruptions melt the snow and ice off the mountain and far around it, fast
-  if ((ev.vei || 0) >= 4 && ev.t < ev.duration * 0.3) meltSnow(world, ev, dt);
+  if ((ev.vei || 0) >= 4 && !ev.submarine && ev.t < ev.duration * 0.3) meltSnow(world, ev, dt);
   // (snowmelt lahars: the meltwater pours off early, mud and all)
   if (!ev.meltLahars && (ev.melt || 0) > 60 && ev.t >= ev.duration * 0.15) { ev.meltLahars = true; launchLahars(world, ev, Math.min(3, ev.melt / 250)); }
-  if (!ev.laharsGone && ev.type.ash > 0 && (ev.vei || 0) >= 3 && ev.t >= ev.duration * 0.45) { ev.laharsGone = true; launchLahars(world, ev); }
+  if (!ev.laharsGone && !ev.submarine && ev.type.ash > 0 && (ev.vei || 0) >= 3 && ev.t >= ev.duration * 0.45) { ev.laharsGone = true; launchLahars(world, ev); }
   // Volcanic bombs: blocks of rock hurled out of the vent on high arcs while it blasts
   if (ev.bombs === undefined) ev.bombs = Math.random() < 0.65; // (not every eruption throws them)
   if (ev.bombs && ev.type.ash > 0 && (ev.vei || 0) >= 2 && ev.t < ev.duration * 0.4) {
@@ -302,6 +321,7 @@ function launchLahars(world, ev, melt = 0) {
     world.debris.push({ x, z, vx: (-gx / g) * sp * (1 + 0.15 * melt), vz: (-gz / g) * sp * (1 + 0.15 * melt), mass: (3 + 1.3 * ev.vei) * (0.7 + 0.6 * Math.random()) * (1 + melt), age: 0, lahar: true, carve: true });
   }
   world.laharCount = (world.laharCount || 0) + n;
+  world.laharArea = { x: cx, z: cz, r: Math.min(N, 50 + 12 * (ev.vei || 3)) };
 }
 
 /**
@@ -357,6 +377,16 @@ function bombStep(world, dt) {
       world.dirty = true;
     }
   }
+}
+
+/**
+ * An irregular rim: how far out, × the radius, the edge lies in each direction (about 0.8–1.2),
+ * wandering round in bays and bulges, so calderas, craters and blasts aren't perfect circles.
+ */
+export function rimWobble() {
+  const terms = [];
+  for (let k = 2; k <= 7; k++) terms.push([k, (0.09 / Math.sqrt(k - 1)) * (0.6 + 0.8 * Math.random()), Math.random() * 6.283]);
+  return (ang) => { let s = 1; for (const [k, amp, ph] of terms) s += amp * Math.sin(k * ang + ph); return Math.max(0.72, Math.min(1.28, s)); };
 }
 
 /** The extent of the volcano around (cx, cz): out to where its slopes level off, and its base there. */
@@ -475,8 +505,9 @@ export function collapseMountain(world, ev) {
   // sea doesn't pour in and the coast doesn't treat its walls as sea cliffs)
   const depth = 3 + 1.6 * ev.size;
   const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : rim - depth;
-  for (let z = Math.max(1, cz - R - 1); z <= Math.min(N - 2, cz + R + 1); z++) for (let x = Math.max(1, cx - R - 1); x <= Math.min(N - 2, cx + R + 1); x++) {
-    const d = Math.hypot(x - cx, z - cz) / R;
+  const wob = rimWobble(), Rx = Math.ceil(R * 1.3); // (its rim irregular, not a circle)
+  for (let z = Math.max(1, cz - Rx); z <= Math.min(N - 2, cz + Rx); z++) for (let x = Math.max(1, cx - Rx); x <= Math.min(N - 2, cx + Rx); x++) {
+    const d = Math.hypot(x - cx, z - cz) / (R * wob(Math.atan2(z - cz, x - cx)));
     if (d >= 1) continue;
     const i = z * N + x;
     // (a flat floor, then walls sloping up to the rim)
@@ -500,11 +531,13 @@ export function collapseMountain(world, ev) {
  */
 function blastRing(world, ev, r0, r1) {
   const N = world.N, v = ev.vents[0], H = world.height, R = ev.blastR;
-  const x0 = Math.max(1, Math.floor(v.x - r1)), x1 = Math.min(N - 2, Math.ceil(v.x + r1));
-  const z0 = Math.max(1, Math.floor(v.z - r1)), z1 = Math.min(N - 2, Math.ceil(v.z + r1));
+  const rb = r1 * 1.3; // (room for the ragged edge's bulges)
+  const x0 = Math.max(1, Math.floor(v.x - rb)), x1 = Math.min(N - 2, Math.ceil(v.x + rb));
+  const z0 = Math.max(1, Math.floor(v.z - rb)), z1 = Math.min(N - 2, Math.ceil(v.z + rb));
   const vh = H[Math.round(v.z) * N + Math.round(v.x)];
+  const wob = ev.blastWob || (ev.blastWob = rimWobble()); // (the blast's reach ragged, not a ring)
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const d = Math.hypot(x - v.x, z - v.z);
+    const d = Math.hypot(x - v.x, z - v.z) / wob(Math.atan2(z - v.z, x - v.x));
     if (d < r0 || d >= r1) continue;
     const i = z * N + x;
     // (strength fades with distance; high ground well above the vent breaks it a little)
@@ -594,6 +627,12 @@ function depositRock(world, i, thick, rock) {
   world.forestAge[i] = 0;
 }
 
+/** Is cell i under the sea or a lake (deep enough that lava meeting it is quenched)? */
+function underWater(world, i) {
+  const sea = world.meanSea;
+  return world.water[i] > 0.3 || (sea !== undefined && sea > -999 && world.height[i] < sea - 0.3);
+}
+
 /**
  * Advance lava flow one step. Lava moves toward lower lava-surface neighbours when the drop beats
  * its yield strength, carrying its heat; it cools (thin flows faster) and solidifies into rock.
@@ -652,8 +691,30 @@ export function lavaStep(world, dt = LAVA_DT) {
     const type = TYPE_LIST[K[i]];
     // Thin lava loses heat faster; a thick flow keeps a hot core
     T[i] -= type.cool * dt * (0.4 + 0.6 / (L[i] + 0.4));
-    world.water[i] = 0;
     world.vegetation[i] = 0;
+    // Under water the lava doesn't push the water aside: it's quenched the moment it meets it, into
+    // pillow lava and glassy rubble, in a cloud of steam. It piles up where it comes out, only
+    // tumbling on down the side of the pile when that gets steep, so the vent builds a mound (a
+    // seamount) that the water closes over.
+    const x = i % N, z = (i / N) | 0;
+    if (x > 0 && z > 0 && x < N - 1 && z < N - 1 && underWater(world, i)) {
+      const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25;
+      const keep = Math.min(L[i], Math.max(0.02, avg + 1.2 - H[i]));
+      const rest = L[i] - keep;
+      depositRock(world, i, keep, type.rock);
+      world.freshRock[i] = 1;
+      if (world.water[i] > 0) world.water[i] = Math.max(0, world.water[i] - keep);
+      if (rest > 1e-3) {
+        let j = i - 1;
+        for (const q of [i + 1, i - N, i + N]) if (H[q] + L[q] < H[j] + L[j]) j = q;
+        if (L[j] < 1e-3) { T[j] = T[i]; K[j] = K[i]; }
+        L[j] += rest;
+      }
+      L[i] = 0; T[i] = 0;
+      if (Math.random() < 0.15) (world.quenchSteam ||= []).push(i);
+      continue;
+    }
+    world.water[i] = 0;
     if (T[i] < 0.08 || (L[i] < 0.03 && T[i] < 0.4)) {
       depositRock(world, i, L[i], type.rock);
       world.freshRock[i] = 1; // bare new rock: no soil for plants to root in yet

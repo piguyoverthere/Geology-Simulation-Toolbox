@@ -114,6 +114,8 @@ export function triggerLandslide(world, site) {
       H[i] -= c;
       removed += c;
       if (c > 0.3) { world.vegetation[i] = 0; world.humus[i] = 0; world.forestAge[i] = 0; }
+      // (the snowpack on the slope goes down with it)
+      if (world.snow) world.snow[i] *= c > 0.3 ? 0 : 0.4;
       world.prevHeight[i] = H[i];
       cells.push(i);
     }
@@ -135,6 +137,44 @@ export function triggerLandslide(world, site) {
   world.slideAreas.push({ x: cx, z: cz, r: R + 35 });
   world.dirty = true;
   return { R, mega, removed };
+}
+
+/**
+ * Smooth down clusters of spires within r of (cx, cz): a cell more than 2.5 above five or more of
+ * its eight neighbours is brought down toward them, pass after pass, and one standing well above its
+ * second-highest side too. Run after an eruption and its lahars, whose blasts, craters and ravines
+ * can leave knife-edge ribs and needles between them. Straight cliff edges (about three lower
+ * neighbours) and anything built are left alone.
+ */
+export function despikeArea(world, cx, cz, r) {
+  const N = world.N, H = world.height;
+  const x0 = Math.max(1, Math.floor(cx - r)), x1 = Math.min(N - 2, Math.ceil(cx + r)), z0 = Math.max(1, Math.floor(cz - r)), z1 = Math.min(N - 2, Math.ceil(cz + r));
+  let fixed = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const i = z * N + x;
+      if (world.builtUp && world.builtUp(i)) continue;
+      let low = 0, sum = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const h = H[i + dz * N + dx];
+        sum += h;
+        if (H[i] - h > 2.5) low++;
+      }
+      if (low >= 5) { H[i] = sum / 8 + 0.8; world.prevHeight[i] = H[i]; fixed++; }
+    }
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const i = z * N + x;
+      if (world.builtUp && world.builtUp(i)) continue;
+      const a = H[i - 1], b = H[i + 1], c = H[i - N], d = H[i + N];
+      const nb = [a, b, c, d].sort((p, q) => q - p);
+      if (H[i] - nb[1] > 3.5) { H[i] = nb[1] + 0.8; world.prevHeight[i] = H[i]; fixed++; }
+    }
+  }
+  if (fixed) world.dirty = true;
+  return fixed;
 }
 
 /** Move debris avalanches: they run downhill, slow on gentle ground and pile up as a debris fan. */
@@ -172,6 +212,15 @@ export function debrisStep(world, dt) {
         }
       }
     }
+    // The avalanche of rock strips the snow off the ground it runs over
+    if (!out && world.snow) {
+      const cx = Math.round(p.x), cz = Math.round(p.z), sr = p.mass > 3 ? 2 : 1;
+      for (let dz = -sr; dz <= sr; dz++) for (let dx = -sr; dx <= sr; dx++) {
+        const x = cx + dx, z = cz + dz;
+        if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+        world.snow[z * N + x] *= dx || dz ? 0.6 : 0.2;
+      }
+    }
     const dead = out || p.mass < 0.05 || p.age > (p.lahar ? 14 : 6) || (speed < 1.2 && p.age > 0.6);
     // Spread each load over an area that grows with its volume, so debris forms a broad fan
     // rather than piling into a tower where several parcels come to rest together
@@ -197,7 +246,11 @@ export function debrisStep(world, dt) {
   }
   // Loose debris can't stand steeper than its angle of repose: slump fresh piles into a fan
   for (const s of settled) for (let k = 0; k < 8; k++) thermalStep(world, s, 1);
-  if (!D.length) drainSlideAreas(world);
+  if (!D.length) {
+    drainSlideAreas(world);
+    // (the lahars have stopped: tidy the needles their ravines left)
+    if (world.laharArea) { const L = world.laharArea; world.laharArea = null; despikeArea(world, L.x, L.z, L.r); }
+  }
   world.dirty = true;
   return true;
 }
@@ -257,5 +310,9 @@ function spread(world, cx, cz, amount, r) {
     world.prevHeight[i] = world.height[i];
     // Buried and smashed: plants, soil and forest age go
     world.vegetation[i] *= 0.3; world.humus[i] *= 0.5; world.forestAge[i] = 0;
+    // ...and the snow is buried under the rubble (a thin skim only partly)
+    const dep = amount * cells[k + 1] / wsum;
+    if (world.snow && world.snow[i] > 0) world.snow[i] *= Math.max(0, 1 - dep * 6);
+    if (world.ice && world.ice[i] > 0 && dep > 0.3) world.ice[i] *= 0.7;
   }
 }

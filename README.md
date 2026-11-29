@@ -114,8 +114,17 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
 - **Compass rose** (top left of the map, View → Show compass): a small 3D rose that turns and tilts
   with the view, marked in the bearings the Blast direction and Wind direction settings use (0° E,
   90° S, 180° W, 270° N).
-- **Interstate** tool (🛣): one long, straight, graded highway across the whole map, with bridges and
-  embankments, kept up by the state.
+- **Interstate** tool (🛣): one long graded highway across the whole map, sweeping along the contours
+  and bending toward towns, trail junctions, shores and parks, with bridges and embankments, kept up
+  by the state. Ash or lava closes a stretch until it's rebuilt. Where two cross, an interchange
+  draws a town. Towns build their own once there are enough of them (Civilization: Towns build
+  interstates), with a density rule after the first few.
+- **Submarine volcanoes**: vents and volcanic zones under the sea build seamounts of quenched pillow
+  lava under plumes of steam, with steam-and-ash blasts once the water is shallow, until they break
+  the surface as new islands.
+- **Ash on beaches** turns them to black volcanic sand. **Landslides** strip and bury the snow.
+  **Hot springs and geysers** spread beyond a volcanic zone through wet, porous rock. Caldera rims are
+  irregular.
 - **Probes feel volcanic heat**: a probe in the way of lava, a pyroclastic flow or a blast reads
   hundreds of degrees on its Temperature graph.
 - **Crust age** overlay: how long ago the rock at the surface formed, from rock made this year by an

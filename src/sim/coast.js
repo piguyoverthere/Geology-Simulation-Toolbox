@@ -745,6 +745,38 @@ export function drownedGrassStep(world) {
       BT[i] = beachKind(world, i, h, SH, basalt);
     } else if (BS[i] > 0) BS[i] = 1; // (still under: stays beach)
   }
+  ashBeaches(world, years, high);
+}
+
+/**
+ * Volcanic ash on the shore (sim/volcanism.js, world.ashFall). The waves wash the ash off the wet
+ * beach within a season or two (much faster than it fades inland), and the surf works it into the
+ * sand: grey-black volcanic sand (world.ashSand) that only fades over the decades as fresh sand
+ * from the rivers and the sea mixes in. Ash on the upper beach buries its dune grass and turf, and
+ * the ashen beach is sterile: its plants come back only as the ash goes.
+ */
+function ashBeaches(world, years, high) {
+  const A = world.ashFall, N = world.N, n = N * N;
+  const AS = world.ashSand && world.ashSand.length === n ? world.ashSand : null;
+  if (!A && !AS) return;
+  const SH = world.shore, BS = world.beachSand, H = world.height, V = world.vegetation, D = world.dune;
+  let any = false;
+  const S = AS || (world.ashSand = new Float32Array(n));
+  for (let i = 0; i < n; i++) {
+    if (S[i] > 0) { any = true; S[i] = Math.max(0, S[i] - 0.02 * years); } // (~50 years to mix back in)
+    const a = A ? A[i] : 0;
+    if (a <= 0.02) continue;
+    const beach = (SH && SH[i] >= 0) || (BS && BS[i] > 0.05) || (D && D[i] > 0.05);
+    if (!beach) continue;
+    any = true;
+    const wet = H[i] < high;
+    // (the surf reworks the ash into the sand, then carries the rest away)
+    S[i] = Math.min(1, S[i] + a * Math.min(1, years * (wet ? 12 : 3)));
+    A[i] = Math.max(0, a - a * Math.min(1, years * (wet ? 8 : 1.5)));
+    // (buried: dune grass and beach plants smothered under it)
+    if (a > 0.15 && V[i] > 0.02) V[i] *= 1 - Math.min(0.6, a * years * 20);
+  }
+  if (!any) world.ashSand = null;
 }
 
 /** What kind of beach drowned ground at cell i becomes. */
