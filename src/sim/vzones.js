@@ -54,6 +54,7 @@ export const vzParams = {
   tourism: true,       // hot springs and geysers draw visitors to towns
   volcanicSoils: true, // old ash weathers into rich soil
   slideTrigger: true,  // landslides off a volcano unload its chamber and can set off an eruption
+  hydroFreq: 1,        // how many hydrothermal areas (springs, geysers) and vents a zone has (× its own 1–3)
 };
 
 export const NEXT_TYPES = { auto: 'Same as the zone' };
@@ -129,10 +130,23 @@ function terraces(world, i, heat, SI) {
  * out from it. Their rifts are cut into the ground when they're first made.
  */
 function hotFields(world, zone, k) {
+  // (each zone its own one to three, times the Hydrothermal features setting, up to eight; when the
+  // setting changes, existing zones gain new areas or their extra ones die away as relics)
+  zone.fieldBase ??= 1 + Math.floor(rnd() * 3);
+  const freq = vzParams.hydroFreq ?? 1;
+  const want = Math.max(0, Math.min(8, Math.round(zone.fieldBase * freq)));
   // (version 2: on flat ground; areas chosen before that are chosen again)
-  if (zone.fields && zone.fields.length && zone.fieldsV === 2) return zone.fields;
+  const have = zone.fields && zone.fieldsV === 2 ? zone.fields : [];
+  if (zone.fieldsV === 2 && have.length === want) return have;
+  if (zone.fieldsV === 2 && have.length < want && zone.fieldsTried === want) return have; // (no room for more: tried already)
+  if (have.length > want) {
+    const gone = have.splice(want);
+    if (gone.length) (world.vzRelics ||= []).push({ fields: JSON.parse(JSON.stringify(gone)), life: 1 });
+    zone.fields = have; zone.fieldsV = 2;
+    return have;
+  }
   const N = world.N, M = world.vzMask, H = world.height, ch = zone.ch;
-  const count = 1 + Math.floor(rnd() * 3);
+  const count = want;
   const rr = Math.max(4, Math.min(11, ch.R * 0.35));
   // How much the ground rises and falls across a spot (its relief over the radius, per cell): hot
   // water pools and spreads on the flats, valley floors and benches, not on slopes
@@ -151,21 +165,25 @@ function hotFields(world, zone, k) {
     cands.push({ x, z, r, rel: relief(x, z, r) + 0.05 * rnd() });
   }
   cands.sort((p, q) => p.rel - q.rel);
-  const out = [];
+  const out = have.slice(), added = [];
+  // (more areas wanted: room made for them, on less perfectly flat ground)
+  const flatEnough = 0.45 + 0.12 * Math.max(0, count - 3), gap = count > 3 ? 1.2 : 1.6;
   for (const c of cands) {
     if (out.length >= count) break;
-    if (out.length && c.rel > 0.45) break; // (a second or third only if there's flat ground for it)
+    if (out.length && c.rel > flatEnough) break; // (another only if there's flat ground for it)
     const { x, z, r } = c;
-    if (out.some((f) => Math.hypot(f.x - x, f.z - z) < (f.r + r) * 1.6)) continue;
+    if (out.some((f) => Math.hypot(f.x - x, f.z - z) < (f.r + r) * gap)) continue;
     const kind = out.length === 0 ? (rnd() < 0.5 ? 'geyser' : 'prismatic') : out[0].kind === 'geyser' && out.length === 1 ? 'prismatic' : rnd() < 0.5 ? 'geyser' : 'prismatic';
     const f = { x, z, r, kind, seed: rnd() * 6.283, vent: z * N + x, rifts: [] };
     const nr = 1 + (rnd() < 0.5 ? 1 : 0);
     for (let q = 0; q < nr; q++) f.rifts.push({ a: rnd() * 6.283, len: r * (1.6 + 1.6 * rnd()) });
-    out.push(f);
+    out.push(f); added.push(f);
   }
   zone.fields = out; zone.fieldsV = 2;
-  // (the rifts cut a shallow, ragged crack into the ground)
-  for (const f of out) for (const rf of f.rifts) {
+  // (if there wasn't room for as many as wanted, don't keep trying every step)
+  zone.fieldsTried = want;
+  // (the new ones' rifts cut a shallow, ragged crack into the ground)
+  for (const f of added) for (const rf of f.rifts) {
     const ex = Math.cos(rf.a), ez = Math.sin(rf.a);
     for (let s = f.r * 0.6; s < f.r * 0.6 + rf.len; s += 0.5) {
       const wig = Math.sin(s * 0.45 + f.seed) * 1.2;
@@ -513,7 +531,7 @@ export function vzoneStep(world) {
         // A rift: a crack opening out from the hydrothermal area, steaming, its lips crusted with sulfur
         FU[i] = Math.max(FU[i], 0.5 + 0.3 * h);
         if (rnd() < 0.08) vents.push({ i, burst: 0, size: 0.5 });
-      } else if (vzParams.vents && inside && F0 && fd < 1.6 && h > 0.55 && fieldV(x, z, zone) + 0.3 * h > 0.95) {
+      } else if (vzParams.vents && inside && F0 && fd < 1.2 + 0.4 * Math.min(2, vzParams.hydroFreq ?? 1) && h > 0.55 && fieldV(x, z, zone) + 0.3 * h > 1.05 - 0.1 * Math.min(3, vzParams.hydroFreq ?? 1)) {
         // (and a few sulfur vents on the hot ground just round it)
         FU[i] = h;
         const surge = vzParams.gasSurges ? 1 + 4 * Math.pow(fill, 3) : 1;
@@ -581,6 +599,20 @@ export function vzoneStep(world) {
     R.life -= years / 4; // (gone in about four years)
     if (R.life <= 0) { relics.splice(r, 1); continue; }
     relicStep(world, R, { HS, TM, FU, GT, SI, geysers, seenGeyser, vents, stepSec });
+  }
+  // Sulfur stays in the soil: the crusts, vents and rifts (and, less, the acid springs and their
+  // mats) leave it behind, and it weathers out only over decades, so the ground stays sour long after
+  // the heat has gone (world.soilSulfur, 0…1: it turns the soil acid, sim/species.js)
+  {
+    const SS = field('soilSulfur');
+    const keep = Math.exp(-years / 40);
+    for (let i = 0; i < n; i++) {
+      let v = SS[i];
+      const add = FU[i] > 0 ? 0.6 * FU[i] : HS[i] > 0 ? 0.25 : TM[i] > 0 ? 0.12 : 0;
+      if (add > 0) v = Math.min(1, v + add * years * 2 * (1 - v));
+      else if (v > 0) { v *= keep; if (v < 0.005) v = 0; }
+      SS[i] = v;
+    }
   }
   for (const key of Object.keys(geysers)) if (!seenGeyser.has(+key)) delete geysers[key];
   // Round each active hydrothermal area, out to nearly three times its size, the hot, acid,

@@ -692,7 +692,22 @@ class App {
     updateWind(w, true);
     this.effects.deck.ready = false;
     this.afterLoad();
+    // (the volcanic cone comes with its volcanic zone already drawn round the summit: a magma
+    // chamber under it, its springs and vents, ready to fill and erupt)
+    if (meta.preset === 'volcano') this.placePresetZone();
     await resetGrid(this);
+  }
+
+  /** A volcanic zone round the cone's summit (the Volcanic cone preset): an irregular outline. */
+  placePresetZone() {
+    const N = this.world.N, c = N / 2, R = N * 0.15, d = this.drawings;
+    const k = 11, ph = Math.random() * 6.283;
+    for (let q = 0; q < k; q++) {
+      const a = (q / k) * 6.283 + (Math.random() - 0.5) * 0.25;
+      const r = R * (0.8 + 0.25 * Math.sin(2 * a + ph) + 0.15 * Math.random());
+      d.click({ x: c + Math.cos(a) * r, z: c + Math.sin(a) * r }, { vzone: true });
+    }
+    d.finish(true);
   }
 
   /** End every eruption going on now (Simulation → Stop all eruptions). */

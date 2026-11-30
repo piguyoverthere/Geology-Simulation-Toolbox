@@ -226,6 +226,8 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
   for (let i = 0; i < n; i++) {
     if (stride > 1 && ((i / N) | 0) % stride !== phase) { i += N - 1; continue; }
     CH[i] = world.rocksEnabled ? ROCK_CHEM[world.rockAt(H[i], i)] : 0;
+    // (sulfur left in the soil by volcanic vents and springs, sim/vzones.js: sour, acid ground)
+    if (world.soilSulfur && world.soilSulfur[i] > 0) CH[i] = Math.max(-1, CH[i] - 1.6 * world.soilSulfur[i]);
     FPR[i] = 0; GI[i] = 0; CHT[i] = 0; TR[i] = 0; EC[i] = 0;
     DS[i] = 0; PS[i] = 0; CF[i] = 0; DC[i * 3] = DC[i * 3 + 1] = DC[i * 3 + 2] = 0; AC[i * 3] = AC[i * 3 + 1] = AC[i * 3 + 2] = 0;
     if (V[i] < 0.3) { D[i] = -1; F[i] = 1; B[i] = 1; continue; }

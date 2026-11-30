@@ -76,6 +76,7 @@ export const OVERLAYS = {
   beaches: 'Starved beaches & levees',
   seeds: 'Seed dispersal',
   seedBank: 'Seed bank',
+  soilSulfur: 'Soil sulfur (acid ground)',
   seedDiv: 'Seed bank diversity',
   fireFollowers: 'Fire followers',
   fungi: 'Fungi & root rot',
@@ -393,7 +394,14 @@ export class TerrainRenderer {
         } else if (mode === 'temp') {
           // Today's temperature (annual mean + season); under the sea, the water's
           const wt = waterTempAt(w, i);
-          col = shade(tempColor(wt !== null ? wt : w.temperature[i] + seasonalAt(w, i), S3), 0.75 + 0.25 * ny, S3);
+          let t = wt !== null ? wt : w.temperature[i] + seasonalAt(w, i);
+          // (volcanic zones, sim/vzones.js: the hot ground warmer the hotter it is, the springs and
+          // their mats at their water's heat, the vents and rifts near boiling)
+          if (w.geoHeat && w.geoHeat[i] > 0.05) t = Math.max(t, t + 30 * Math.pow(w.geoHeat[i], 1.5));
+          if (w.hotSpring && w.hotSpring[i] > 0) t = Math.max(t, w.hotSpring[i]);
+          else if (w.thermoMat && w.thermoMat[i] > 0) t = Math.max(t, w.thermoMat[i]);
+          if (w.fumarole && w.fumarole[i] > 0) t = Math.max(t, 70 + 25 * Math.min(1, w.fumarole[i]));
+          col = shade(tempColor(t, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'trees') {
           // How closely the trees stand: pale open ground → dark, closed canopy
           const td = w.treeDensity ? w.treeDensity[i] : 0;
@@ -1067,6 +1075,7 @@ const OV_SIMPLE = {
   canopy: { lo: [0.86, 0.92, 0.62], hi: [0.05, 0.25, 0.12], value: (w, i) => canopyHeightAt(w, i) / 70 },
   heat: { lo: [0.98, 0.86, 0.50], hi: [0.86, 0.16, 0.10], value: (w, i) => (w.heatIsland ? w.heatIsland[i] / 2.5 : 0) },
   beaches: { lo: [0.96, 0.66, 0.40], hi: [0.80, 0.20, 0.14], value: (w, i) => (w.starved ? w.starved[i] : 0), base: (w, i) => (w.levee && w.levee[i] > 0 ? [0.20, 0.30, 0.80] : w.shore && w.shore[i] === 1 ? [0.94, 0.86, 0.62] : OV_LAND) },
+  soilSulfur: { lo: [0.96, 0.94, 0.70], hi: [0.86, 0.66, 0.04], value: (w, i) => (w.soilSulfur ? Math.min(1, w.soilSulfur[i] * 1.4) : 0) },
   seedBank: { lo: [0.92, 0.84, 0.66], hi: [0.30, 0.20, 0.06], value: (w, i) => (w.seedBank ? w.seedBank[i] : 0), base: (w, i) => (w.seedInv && w.seedInv[i] > 0.15 ? [0.86, 0.30, 0.62] : OV_LAND) },
   seedDiv: { lo: [0.96, 0.92, 0.70], hi: [0.12, 0.42, 0.30], value: (w, i) => (w.seedDiv ? w.seedDiv[i] : 0) },
   seeds: { lo: [0.86, 0.90, 0.70], hi: [0.10, 0.40, 0.20], value: (w, i) => { const S = w.speciesHere; if (!S || w.vegetation[i] < 0.2) return 0; let b = S[i], c = 0; while (b) { b &= b - 1; c++; } return c / 8; } },
@@ -1105,7 +1114,7 @@ function vegColor(v, out) {
 }
 
 /** Temperature ramp: deep blue (−15 °C) → white (0) → green (12) → yellow (22) → red (35). */
-const TEMP_RAMP = [[-15, [0.15, 0.25, 0.65]], [0, [0.92, 0.94, 0.98]], [12, [0.35, 0.65, 0.35]], [22, [0.95, 0.80, 0.30]], [35, [0.80, 0.20, 0.12]]];
+const TEMP_RAMP = [[-15, [0.15, 0.25, 0.65]], [0, [0.92, 0.94, 0.98]], [12, [0.35, 0.65, 0.35]], [22, [0.95, 0.80, 0.30]], [35, [0.80, 0.20, 0.12]], [60, [0.62, 0.06, 0.36]], [95, [1.0, 0.86, 0.96]]]; // (past 35: the hot ground, springs and vents of volcanic zones)
 function tempColor(t, out) {
   if (t <= TEMP_RAMP[0][0]) return mix(TEMP_RAMP[0][1], TEMP_RAMP[0][1], 0, out);
   for (let k = 1; k < TEMP_RAMP.length; k++) {
@@ -1114,7 +1123,7 @@ function tempColor(t, out) {
       return mix(c0, c1, (t - t0) / (t1 - t0), out);
     }
   }
-  return mix(TEMP_RAMP[4][1], TEMP_RAMP[4][1], 0, out);
+  return mix(TEMP_RAMP[TEMP_RAMP.length - 1][1], TEMP_RAMP[TEMP_RAMP.length - 1][1], 0, out);
 }
 
 /** Lava glow by temperature: dark crust → red → orange → yellow-white at the vent. */

@@ -2934,3 +2934,37 @@ mound, a prismatic spring and a second geyser mound: 2 geysers, 345 cells of sul
 lights it up on the map. If it was deleted while lit, no "mouse left" ever came, and the map stayed
 lit for something that no longer existed. The spotlight now remembers what lit it and clears itself
 each frame once that is gone from the page (`checkSpotlight`, `src/ui/spotlight.js`).
+
+## Hydrothermal settings, sulfur in the soil, hot ground on the temperature map (1.7.5-beta.7)
+
+**Hydrothermal features** (Volcanism & tectonics, 0–3, default 1; vzParams.hydroFreq):
+- **Count.** Each zone keeps its own base of one to three hydrothermal areas. The setting multiplies
+  it (rounded, up to 8). It also scales how many sulfur vents stand round them and how far out.
+- **Existing zones follow it.** Turned up, a zone opens new areas on its flattest free ground. If
+  there isn't room for as many as wanted, it doesn't keep trying. Turned down, the extra areas die
+  away over a few years as relics.
+- **Test.** A zone with a base of 2, on flat ground, had 2 areas at 1, 5 at 2.5, 1 at 0.5 and none
+  at 0, and 2 again at 1. The 4 it gave up faded as relics.
+
+**Sulfur stays in the soil** (world.soilSulfur, 0–1):
+- **Where.** Sulfur crusts, vents and rifts leave it behind, and acid hot springs and their mats
+  less.
+- **How long.** It weathers out over about 40 years, so it outlasts the springs, even after the zone
+  is removed.
+- **Effect.** It turns the soil acid: soil chemistry drops by 1.6 × sulfur (sim/species.js), so only
+  trees that take sour ground do well there.
+- **Display.** Overlay: Soil sulfur. The inspector shows it.
+- **Test.** Where sulfur stood at 0.6 the soil's chemistry averaged −0.79, against −0.03 elsewhere.
+  548 cells that had gathered sulfur round a zone's areas still held it 60 steps after the zone was
+  removed.
+
+**Hot ground on the Temperature overlay.** The colour scale now runs on past 35 °C, through magenta
+at 60 to near white at 95. Volcanic zones show on it:
+- the hot ground, 30 × heat^1.5 warmer than the air;
+- the springs and their mats at their water's heat;
+- the vents and rifts at 70–95 °C.
+
+**The Volcanic cone preset starts with a volcanic zone** (`placePresetZone`, `src/main.js`). A new
+Volcanic cone simulation has a zone already drawn round the summit: an irregular outline about 0.15
+of the map across, with its chamber under the cone, ready to fill and erupt. It is listed under
+Drawings like one you drew.
