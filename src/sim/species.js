@@ -102,7 +102,7 @@ function band(x, lo, hi, soft) {
 
 /** How well each species suits cell i (writes into `out`); returns the total. */
 // How well each tree copes with hot, acid volcanic ground (1 = thrives near the vents)
-const GEO_TOL = { pine: 1, shorepine: 0.9, juniper: 0.55, birch: 0.25 };
+const GEO_TOL = { pine: 1, shorepine: 0.9, juniper: 0.55, birch: 0.25, corkoak: 0.95 };
 
 function suitability(world, i, out) {
   const geo = world.geoHeat ? world.geoHeat[i] : 0;
@@ -167,6 +167,11 @@ function suitability(world, i, out) {
       const tol = GEO_TOL[s.id] || 0;
       f *= tol + (1 - tol) * (1 - smooth(0.3, 0.6, geo));
     }
+    // (round a hydrothermal area's open country, world.vzOpen: cork oak and the other trees that
+    // stand scattered over grassland; the tall forest trees give way)
+    const vo = world.vzOpen ? world.vzOpen[i] : 0;
+    if (s.id === 'corkoak') f *= 1 + 4 * vo;
+    else if (vo > 0.05) f *= 1 - 0.75 * vo * Math.min(1, (s.height || 25) / 30);
     // (seed dispersal, sim/dynamics.js: a species grows only where its seeds have reached)
     if (here !== null && k < 31 && !(here & (1 << k))) f *= 0.03;
     if (s.riparian) f *= smooth(0.3, 0.8, near);

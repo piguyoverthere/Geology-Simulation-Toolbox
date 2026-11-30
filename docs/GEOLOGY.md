@@ -2869,3 +2869,35 @@ inspector shows the bank at a cell.
   regrown to 0.44 cover with fungi at 0.33; the buried ground only to 0.27 with fungi at 0.13.
 - **A road** through starved ground raised the bank at its edges from 0.29 to 0.36 and the species
   from 3.35 to 3.65, while ground away from it stayed at 0.25 and 2.1.
+
+## Hydrothermal areas: prismatic springs, geyser mounds, sulfur steps and rifts (1.7.5-beta.4)
+
+(`hotFields`, `fieldDist`, `riftDist`, `src/sim/vzones.js`.) A volcanic zone no longer scatters many
+small springs over its hot ground. Each zone has **one to three large hydrothermal areas** (zone.fields):
+- **Where.** Chosen once over the zone near its chamber, well apart from each other.
+- **Size and shape.** Each is 4–11 cells in radius, set by the zone's size, with a ragged edge.
+- **Rifts.** Each has one or two cracks opening out from it.
+
+All of a zone's springs, pools, geysers, microbial mats and vents gather in these areas and along
+their rifts. A few sulfur vents also stand on the hot ground just round them. There are two kinds:
+- **Prismatic spring.** A deep blue pool over the inner third, ringed by bands of microbial mats in
+  the colours of the water's heat as it spills and cools: white, yellow, orange, green, brown (like
+  Grand Prismatic Spring). There is a sheet of sinter under it all.
+- **Geyser mound.**
+  - **The mound** is a low dome of sinter built up by the geyser's spills (up to about a sixth of
+    the area's radius high, rising slowly).
+  - **The geyser** sits in a little pool on top, erupting on its cycle and laying down terraces.
+  - **The sides** step down in bands, sulfur crust and mats in turn: the sulfur steps.
+- **Rifts.** Shallow, ragged cracks cut into the ground when the area forms, wandering as they go,
+  1.6–3.2 times the area's radius long. They steam and are crusted with sulfur along their length.
+
+**Open country round them** (world.vzOpen). Out to nearly three times each area's size, the hot,
+acid, mineral-crusted ground holds only open country. Plant cover is capped at 1 − 0.55 × openness,
+so it is grassland and shrubland. The tall forest trees give way (by up to 75% for the tallest). Cork
+oak is up to five times as favoured there and stands scattered over the grass, along with the
+heat-tolerant pines, juniper and birch.
+
+In a test, one zone made a prismatic spring of 8 cells' radius, giving one pool, 194 cells of mats
+and a sulfur-crusted rift, with about 1,000 cells of open country round it. Another made a geyser
+mound, a prismatic spring and a second geyser mound: 2 geysers, 345 cells of sulfur and the mound
+0.65 high.

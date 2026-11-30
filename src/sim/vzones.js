@@ -122,6 +122,71 @@ function terraces(world, i, heat, SI) {
   }
   SI[i] = Math.min(3, SI[i] + rate);
 }
+/**
+ * A zone's hydrothermal areas (zone.fields): one to three, chosen once over the zone's hot ground
+ * near the chamber, well apart; each 5–12 cells across its heart depending on the zone's size, an
+ * irregular shape, either a great prismatic spring or a geyser mound, with one or two rifts opening
+ * out from it. Their rifts are cut into the ground when they're first made.
+ */
+function hotFields(world, zone, k) {
+  if (zone.fields && zone.fields.length) return zone.fields;
+  const N = world.N, M = world.vzMask, H = world.height, ch = zone.ch;
+  const count = 1 + Math.floor(rnd() * 3);
+  const rr = Math.max(4, Math.min(11, ch.R * 0.35));
+  const out = [];
+  for (let tries = 0; tries < 200 && out.length < count; tries++) {
+    const a = rnd() * 6.283, d = rnd() * ch.R * 0.85;
+    const x = Math.round(ch.x + Math.cos(a) * d), z = Math.round(ch.z + Math.sin(a) * d);
+    if (x < 4 || z < 4 || x > N - 5 || z > N - 5 || M[z * N + x] !== k + 1) continue;
+    const r = rr * (0.7 + 0.6 * rnd());
+    if (out.some((f) => Math.hypot(f.x - x, f.z - z) < (f.r + r) * 1.6)) continue;
+    const kind = out.length === 0 ? (rnd() < 0.5 ? 'geyser' : 'prismatic') : out[0].kind === 'geyser' && out.length === 1 ? 'prismatic' : rnd() < 0.5 ? 'geyser' : 'prismatic';
+    const f = { x, z, r, kind, seed: rnd() * 6.283, vent: z * N + x, rifts: [] };
+    const nr = 1 + (rnd() < 0.5 ? 1 : 0);
+    for (let q = 0; q < nr; q++) f.rifts.push({ a: rnd() * 6.283, len: r * (1.6 + 1.6 * rnd()) });
+    out.push(f);
+  }
+  zone.fields = out;
+  // (the rifts cut a shallow, ragged crack into the ground)
+  for (const f of out) for (const rf of f.rifts) {
+    const ex = Math.cos(rf.a), ez = Math.sin(rf.a);
+    for (let s = f.r * 0.6; s < f.r * 0.6 + rf.len; s += 0.5) {
+      const wig = Math.sin(s * 0.45 + f.seed) * 1.2;
+      const x = Math.round(f.x + ex * s - ez * wig), z = Math.round(f.z + ez * s + ex * wig);
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+      const i = z * N + x;
+      const depth = 0.7 * Math.sin(Math.PI * Math.min(1, (s - f.r * 0.6) / rf.len));
+      H[i] -= depth * 0.15; if (world.prevHeight) world.prevHeight[i] = H[i];
+    }
+  }
+  world.dirty = true;
+  return out;
+}
+
+/** How far (x, z) is into hydrothermal area f: 0 at its heart, 1 at its ragged edge. */
+function fieldDist(f, x, z) {
+  const dx = x - f.x, dz = z - f.z, a = Math.atan2(dz, dx);
+  const wob = 1 + 0.2 * Math.sin(2 * a + f.seed) + 0.12 * Math.sin(3 * a + f.seed * 2.1) + 0.06 * Math.sin(5 * a + f.seed * 0.7);
+  return Math.hypot(dx, dz) / (f.r * wob);
+}
+
+/** How close (x, z) is to one of the areas' rifts (0 on the crack, 1 at its edge, more beyond). */
+function riftDist(fields, x, z) {
+  let best = 9;
+  for (const f of fields) for (const rf of f.rifts) {
+    const ex = Math.cos(rf.a), ez = Math.sin(rf.a);
+    const s = (x - f.x) * ex + (z - f.z) * ez;
+    if (s < f.r * 0.6 || s > f.r * 0.6 + rf.len) continue;
+    const wig = Math.sin(s * 0.45 + f.seed) * 1.2;
+    const across = Math.abs(-(x - f.x) * ez + (z - f.z) * ex - wig);
+    const w = 1.1 * Math.sin(Math.PI * Math.min(1, (s - f.r * 0.6) / rf.len)) + 0.3;
+    best = Math.min(best, across / w);
+  }
+  return best;
+}
+
+const fieldV = (x, z, zone) => vnoise(x, z, 5, zone.id * 3 + 2);
+
 const hash = (i, s = 1) => (((Math.imul(i + s * 7919, 2654435761) >>> 0) % 100000) / 100000);
 
 /** A new zone from its outline (grid points). */
@@ -255,6 +320,10 @@ export function vzoneStep(world) {
       if (dd > pad) continue;
       for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + ox, nz = cz + oz; if (nx < 0 || nz < 0 || nx >= bw || nz >= bh) continue; const j = nz * bw + nx; if (dist[j] > dd) { dist[j] = dd; queue.push(j); } }
     }
+    // The zone's hydrothermal areas: one to three big ones, scattered over it, where the cracks let
+    // the hot water up (hotFields); springs, pools, geysers, mats and vents gather in them and
+    // along their rifts, not all over the zone
+    const fieldsHere = hotFields(world, zone, k);
     let hot = 0, hotN = 0;
     for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
       const i = z * N + x;
@@ -286,45 +355,52 @@ export function vzoneStep(world) {
         continue;
       }
       if (!inside && !(porous && g > 0.5)) continue;
-      // Springs and vents don't dot the whole hot area: they gather in a few hydrothermal fields
-      // (where the cracks let the hot water up), springs in the field's low ground, vents on its
-      // hottest, high ground
-      const fieldS = vnoise(x, z, 6, zone.id * 3 + 1), fieldV = vnoise(x, z, 5, zone.id * 3 + 2);
-      const low = H[i] <= (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25 + 0.12;
-      const dC = Math.hypot(x - ch.x, z - ch.z) / ch.R;
-      if (vzParams.hotSprings && h > (inside ? 0.38 : 0.3) && g > 0.38 && (low || SI[i] > 0.01) && fieldS + 0.25 * h > 0.82) { // (a spring on its own sinter mound stays)
-        HS[i] = GT[i];
-        world.water[i] = Math.max(world.water[i], 0.08 + 0.12 * h); // (the spring's pool)
-        // (geysers: a few of the hottest springs, with a cycle set by the water's heat and supply)
-        if (vzParams.geysers && GT[i] > 62 && hash(i, 13) < 0.18) {
-          seenGeyser.add(i);
-          const gy = geysers[i] || (geysers[i] = { t: 5 + 30 * hash(i, 17) });
-          gy.period = Math.max(8, (20 + 160 * (1 - (GT[i] - 62) / 36)) * (1.35 - Math.min(1, g)));
-          gy.t -= stepSec * 4; // (a cycle of a few to tens of seconds as you watch)
-          if (gy.t <= 0) {
-            gy.t = gy.period * (0.8 + 0.4 * rnd());
-            vents.push({ i, burst: 1 });
-            world.water[i] += 0.25;
+      // In which of the zone's hydrothermal areas (if any), and how far in (0 at its heart, 1 at its edge)
+      let fd = 9, F0 = null;
+      for (const f of fieldsHere) { const d = fieldDist(f, x, z); if (d < fd) { fd = d; F0 = f; } }
+      const rift = fieldsHere.length ? riftDist(fieldsHere, x, z) : 9;
+      if (vzParams.hotSprings && F0 && fd < 1 && g > 0.3) {
+        // the area's ground is hot whatever the heat map says (the cracks bring it up here)
+        const t = Math.max(GT[i], 96 - 62 * fd);
+        GT[i] = t;
+        if (F0.kind === 'prismatic') {
+          // A great prismatic spring: a deep blue pool, ringed out from its rim with bands of
+          // microbial mats in the colours of the water's heat as it spills and cools (white,
+          // yellow, orange, green, brown)
+          if (fd < 0.32) { HS[i] = t; world.water[i] = Math.max(world.water[i], 0.3 + 0.35 * (1 - fd / 0.32)); if (rnd() < 0.06) vents.push({ i, burst: 0, size: 0.7 }); }
+          else if (vzParams.thermophiles) { TM[i] = 96 - 70 * (fd - 0.32) / 0.68; world.water[i] = Math.max(world.water[i], 0.03); }
+          // (a sheet of sinter under it all)
+          if (vzParams.sinter && SI[i] < 0.4) SI[i] += 0.002;
+        } else {
+          // A geyser mound: sinter built up into a low dome by its spills, the geyser in a little
+          // pool on top, its run-off stepping down the sides in terraces crusted with yellow sulfur
+          const mound = (F0.r * 0.16) * Math.max(0, 1 - fd * fd);
+          if (vzParams.sinter && SI[i] < mound) { const add = Math.min(0.01, mound - SI[i]); SI[i] += add; H[i] += add; if (world.prevHeight) world.prevHeight[i] = H[i]; }
+          if (fd < 0.14) {
+            HS[i] = t; world.water[i] = Math.max(world.water[i], 0.12);
+            if (vzParams.geysers && i === F0.vent) {
+              seenGeyser.add(i);
+              const gy = geysers[i] || (geysers[i] = { t: 5 + 30 * hash(i, 17) });
+              gy.period = Math.max(8, (20 + 160 * (1 - (t - 62) / 36)) * (1.35 - Math.min(1, g)));
+              gy.t -= stepSec * 4; // (a cycle of a few to tens of seconds as you watch)
+              if (gy.t <= 0) { gy.t = gy.period * (0.8 + 0.4 * rnd()); vents.push({ i, burst: 1 }); world.water[i] += 0.25; }
+              if (vzParams.sinter && rnd() < 0.3) terraces(world, i, h, SI);
+            }
+          } else if (fd < 0.95) {
+            // (the steps: bands of sulfur crust and of mats in turn, down the mound)
+            const band = Math.floor(fd * 7 + 0.6 * Math.sin(Math.atan2(z - F0.z, x - F0.x) * 3 + F0.seed));
+            if (band % 2 === 0) FU[i] = Math.max(FU[i], 0.35);
+            else if (vzParams.thermophiles) TM[i] = 90 - 55 * fd;
+            if (fd < 0.5 && rnd() < 0.02) vents.push({ i, burst: 0, size: 0.4 });
           }
         }
-        // (sinter terraces: the run-off lays down silica and lime as it spills, building rims that
-        // pond the water behind them, so over time the slope below the spring becomes a staircase
-        // of level, flat pools, each stepping down to the next)
-        if (vzParams.sinter) terraces(world, i, h, SI);
-        // (mats of heat-loving microbes, banded by the water's temperature as it runs off and cools)
-        if (vzParams.thermophiles) {
-          let j = i, t = GT[i];
-          for (let s = 0; s < 6 && t > 30; s++) {
-            TM[j] = Math.max(TM[j], t);
-            const dn = [j - 1, j + 1, j - N, j + N].reduce((m, q) => (H[q] < H[m] ? q : m), j);
-            if (dn === j) break;
-            j = dn; t -= 9;
-          }
-        }
-        if (rnd() < (GT[i] - 35) / 90) vents.push({ i, burst: 0, size: 0.5 });
-      } else if (vzParams.vents && inside && h > 0.55 && !low && (dC < 0.7 || H[i] > zone.topH - 4) && fieldV + 0.3 * h > 0.9) {
+      } else if (vzParams.vents && fieldsHere.length && rift < 1 && h > 0.25) {
+        // A rift: a crack opening out from the hydrothermal area, steaming, its lips crusted with sulfur
+        FU[i] = Math.max(FU[i], 0.5 + 0.3 * h);
+        if (rnd() < 0.08) vents.push({ i, burst: 0, size: 0.5 });
+      } else if (vzParams.vents && inside && F0 && fd < 1.6 && h > 0.55 && fieldV(x, z, zone) + 0.3 * h > 0.95) {
+        // (and a few sulfur vents on the hot ground just round it)
         FU[i] = h;
-        // Sulfur vents puff more often the hotter the groundwater, and harder before an eruption
         const surge = vzParams.gasSurges ? 1 + 4 * Math.pow(fill, 3) : 1;
         if (rnd() < Math.min(0.9, ((GT[i] - 40) / 60) * 0.5 * surge)) vents.push({ i, burst: 0, size: 0.6 + 0.4 * surge / 5 });
       }
@@ -384,6 +460,21 @@ export function vzoneStep(world) {
     if (zone.fill >= 1 && !zone.activeEv) erupt(world, zone, k, vents);
   });
   for (const key of Object.keys(geysers)) if (!seenGeyser.has(+key)) delete geysers[key];
+  // Round each active hydrothermal area, out to nearly three times its size, the hot, acid,
+  // mineral-crusted ground holds only open country: grassland, shrubs and a few heat-tolerant trees
+  // such as cork oak (world.vzOpen, 0…1: sim/vegetation.js, sim/species.js)
+  const OPEN = field('vzOpen');
+  OPEN.fill(0);
+  for (const zone of zs) for (const f of zone.fields || []) {
+    const R = f.r * 1.3 * 2.8;
+    for (let z = Math.max(1, Math.floor(f.z - R)); z <= Math.min(N - 2, Math.ceil(f.z + R)); z++) for (let x = Math.max(1, Math.floor(f.x - R)); x <= Math.min(N - 2, Math.ceil(f.x + R)); x++) {
+      const d = fieldDist(f, x, z);
+      if (d >= 2.8) continue;
+      const o = d < 1.6 ? 1 : 1 - (d - 1.6) / 1.2;
+      const i = z * N + x;
+      if (o > OPEN[i]) OPEN[i] = o;
+    }
+  }
   for (const sl of world.landslides || []) if (sl.time > (world.vzSlideT ?? -Infinity)) world.vzSlideT = sl.time;
   world.steamVents = vents;
 }

@@ -322,6 +322,8 @@ export function vegetationStep(world) {
     // steaming ground around them carries only sparse, hardy cover: the pines that tolerate it)
     if (world.hotSpring && (world.hotSpring[i] > 0 || (world.fumarole && world.fumarole[i] > 0))) target = Math.min(target, 0.03);
     else if (world.geoHeat && world.geoHeat[i] > 0.6) target = Math.min(target, 0.85 - (world.geoHeat[i] - 0.6) * 1.6);
+    // (round a hydrothermal area: open country only, grass, shrubs and scattered trees)
+    if (world.vzOpen && world.vzOpen[i] > 0) target = Math.min(target, 1 - 0.55 * world.vzOpen[i]);
     // Regrowth is faster near water and on deep soil; dieback (drought, cold) is slowed by forest
     // age, since mature trees ride out bad years on their reserves
     // (and slower in the cold: a short growing season)
