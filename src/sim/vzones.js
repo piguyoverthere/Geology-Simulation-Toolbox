@@ -27,7 +27,7 @@
 // them (tourism). Every one of these is a setting (vzParams), all on to begin with.
 
 import { recordShock } from './seismo.js';
-import { startEruption, ERUPTION_TYPES, rimWobble, wreckGround, volcanoSettings } from './volcanism.js';
+import { startEruption, ERUPTION_TYPES, rimWobble, wreckGround, volcanoSettings, ashIntoWater } from './volcanism.js';
 import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
@@ -956,6 +956,7 @@ function ashfall(world, vx, vz, strength) {
     const f = f0 * f0 * (0.65 + 0.2 * Math.sin(x * 0.21 + ph0) * Math.sin(z * 0.17 + ph1) + 0.15 * Math.sin((x - z) * 0.41 + ph2));
     const i = z * N + x;
     A[i] = Math.min(1, A[i] + f * Math.min(1, 0.4 * strength));
+    ashIntoWater(world, i, f * 0.04 * Math.min(2, strength)); // (and fouls the water it falls on)
     if (A[i] > 0.3) world.vegetation[i] *= 1 - 0.3 * A[i];
   }
 }
@@ -1069,6 +1070,32 @@ function waterMinerals(world) {
       const carried = WM[i] * 0.93;
       if (carried > WM[d]) { const f = 0.7; WM[d] = WM[d] * (1 - f) + carried * f; PH[d] = PH[d] * (1 - f) + PH[i] * f; }
     }
+  }
+  riverPollutionFlow(world);
+}
+
+/**
+ * Pollution in the rivers is washed downstream (world.riverPollution: ash fallen in, mine spoil,
+ * spills, a town's runoff): each step every stretch passes most of what's in it on to the next one
+ * down, so a slug of it travels down the river, thinning as it goes, and pools in the lakes on its
+ * way (which pass it on slowly). Where the river reaches the sea, its load goes into the sea's
+ * pollution (sim/waterQuality.js).
+ */
+function riverPollutionFlow(world) {
+  const RP = world.riverPollution, O = world.drainOrder, DN = world.drainDown;
+  const N = world.N, n = N * N, D = world.water, H = world.height;
+  if (!RP || RP.length !== n || !O || !DN || O.length !== n) return;
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
+  for (let k = 0; k < n; k++) {
+    const i = O[k], p = RP[i];
+    if (p < 1e-4 || D[i] < 0.02) continue;
+    const d = DN[i];
+    if (d < 0) continue;
+    const f = D[i] > 1 ? 0.15 : 0.6; // (a lake holds it; a stream carries it on)
+    const go = p * f;
+    RP[i] = p - go;
+    if (H[d] < sea) { if (world.pollution) world.pollution[d] = Math.min(4, world.pollution[d] + go * 0.5); }
+    else RP[d] += go;
   }
 }
 

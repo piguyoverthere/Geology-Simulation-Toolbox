@@ -3042,3 +3042,22 @@ water beside it. The water's edge triangles then climbed the bank in a row of bl
 spikes. A hidden vertex next to visible water is now put at that water's level instead, still under
 the bank, so the edge lies flat and the ground cuts it off cleanly. In a test channel 5 deep, 507
 hidden vertices beside the water would have stood above it by up to 8.7; now none do.
+
+**Ash fouls the water, and river pollution washes downstream (1.7.6c):**
+- **Ash into water** (`ashIntoWater`, `src/sim/volcanism.js`). Ash falling on water now pollutes it:
+  an eruption's ash fall, the ash pyroclastic flows lay down, and a volcanic zone's ash plume.
+  - **The open sea** gets silt (25 × the ash's thickness: brown water that cuts off the light its sea
+    beds need) and pollution (3 ×: poisoning sea life), spreading with the currents
+    (sim/waterQuality.js).
+  - **Rivers, lakes and ponds** get river pollution (8 ×), fouling their banks and the animals that
+    need clean water.
+- **Washed downstream** (`riverPollutionFlow`, `src/sim/vzones.js`). River pollution no longer stays
+  where it is put: ash, spills, mine spoil, dams, and a town's runoff (which was already traced
+  down the drainage once when added).
+  - **Streams.** Each step (every 30 frames), along the drainage, every stretch passes 60% of what's
+    in it to the next one down, so a slug of it travels down the river and thins out as it goes.
+  - **Lakes** pass on only 15%, so it lingers in them.
+  - **The sea.** Where the river reaches it, the load goes into the sea's pollution.
+  - **Test.** Ash in a stream put 0.8 of river pollution there. A step later the top stretch held
+    0.32, with 0.025 five cells down; three steps later the most, 0.084, was five cells down, a trace
+    had reached ten, and the start was down to 0.05.

@@ -26,6 +26,7 @@ import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
 import { despikeArea, collapseWalls } from './landslides.js';
+import { ensureQuality } from './waterQuality.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
 
@@ -264,6 +265,7 @@ function ashFall(world, vx, vz, radius, amount, ev = null) {
     const cap = Math.min(1, edge * 1.15 * sh.patch(x, z) * Math.min(1, 0.3 + Math.exp(-1.6 * d)));
     if (world.ashFall[i] < cap) world.ashFall[i] = Math.min(cap, world.ashFall[i] + Math.max(thick * 10, 0.01));
     if (thick < 0.002) return;
+    ashIntoWater(world, i, thick);
     depositRock(world, i, thick, ROCK_INDEX.tuff);
     // A dusting of ash weighs plants down a little; only a thick fall buries them
     world.vegetation[i] *= 1 - Math.min(0.5, thick * 3);
@@ -654,6 +656,7 @@ function layAshAndBurn(world, cx, cz, amount, r) {
   forDisc(N, cx, cz, r + 1, (i, f) => {
     if (f > 0 && amount > 0) {
       const thick = amount * f / wsum;
+      ashIntoWater(world, i, thick);
       depositRock(world, i, thick, ROCK_INDEX.tuff);
       world.freshRock[i] = Math.min(0.9, world.freshRock[i] + thick * 3);
       // (the lobe's ash thinning out to its edge, not stopping at a line)
@@ -665,6 +668,26 @@ function layAshAndBurn(world, cx, cz, amount, r) {
     if (fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0) world.fire[i] = 0.9;
     world.water[i] *= 0.8;
   });
+}
+
+/**
+ * Ash falling on water fouls it: into the sea, silt (turning it brown and cutting off the light
+ * the sea beds need) and pollution (poisoning sea life, sim/waterQuality.js); into rivers, lakes and
+ * ponds, river pollution (fouling their banks and the animals that need clean water). Both spread
+ * and wash away in time.
+ */
+export function ashIntoWater(world, i, thick) {
+  if (thick <= 0) return;
+  const sea = world.meanSea, H = world.height;
+  if (sea !== undefined && sea > -999 && H[i] < sea && (!world.openSea || world.openSea[i])) {
+    ensureQuality(world);
+    world.silt[i] = Math.min(4, world.silt[i] + thick * 25);
+    world.pollution[i] = Math.min(1, world.pollution[i] + thick * 3);
+  } else if (world.water[i] > 0.05) {
+    const n = H.length;
+    if (!world.riverPollution || world.riverPollution.length !== n) world.riverPollution = new Float32Array(n);
+    world.riverPollution[i] = Math.min(3, world.riverPollution[i] + thick * 8);
+  }
 }
 
 /** Fresh grey ash lying on the ground at cell i (fades into soil: sim/vzones.js), bare ground included. */
