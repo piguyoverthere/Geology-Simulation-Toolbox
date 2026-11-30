@@ -777,6 +777,24 @@ export class TerrainRenderer {
       }
     }
 
+    // Hidden water beside visible water: not just under its own ground, which on the bank of a steep
+    // or narrow channel stands far above the water, so the edge triangles climbed the bank in a row of
+    // spikes; it's put at the level of the water beside it instead (still under the bank), so the
+    // water's edge lies flat and is cut off cleanly by the ground
+    {
+      const WP = this.wPos, WC = this.wCol;
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+        const i = z * N + x;
+        if (WC[i * 4 + 3] > 0) continue;
+        let lo = Infinity;
+        if (x > 0 && WC[(i - 1) * 4 + 3] > 0) lo = Math.min(lo, WP[(i - 1) * 3 + 1]);
+        if (x < N - 1 && WC[(i + 1) * 4 + 3] > 0) lo = Math.min(lo, WP[(i + 1) * 3 + 1]);
+        if (z > 0 && WC[(i - N) * 4 + 3] > 0) lo = Math.min(lo, WP[(i - N) * 3 + 1]);
+        if (z < N - 1 && WC[(i + N) * 4 + 3] > 0) lo = Math.min(lo, WP[(i + N) * 3 + 1]);
+        if (lo < WP[i * 3 + 1]) WP[i * 3 + 1] = lo - 0.05;
+      }
+    }
+
     this.terrainGeo.attributes.position.needsUpdate = true;
     this.terrainGeo.attributes.normal.needsUpdate = true;
     this.terrainGeo.attributes.color.needsUpdate = true;

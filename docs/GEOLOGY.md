@@ -3034,3 +3034,11 @@ same time.
   wearing a basin round them; the Hydrothermal features setting; removed zones fading away; sulfur
   in the soil; heat on the temperature overlay; the Volcanic cone preset's zone.
 - **The app:** the running-slowly message and the version label.
+
+**No spikes along steep river banks (1.7.6b)** (`src/render/terrainRenderer.js`). Water too thin to
+show is hidden by putting its vertex just under its own ground. On the bank of a steep or narrow
+channel, such as a lahar's ravine or a cut through fresh rock, that ground stands far above the
+water beside it. The water's edge triangles then climbed the bank in a row of blue (or muddy tan)
+spikes. A hidden vertex next to visible water is now put at that water's level instead, still under
+the bank, so the edge lies flat and the ground cuts it off cleanly. In a test channel 5 deep, 507
+hidden vertices beside the water would have stood above it by up to 8.7; now none do.
