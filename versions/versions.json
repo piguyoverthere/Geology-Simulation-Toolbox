@@ -255,5 +255,11 @@
     "date": "2026-11-29",
     "notes": "Seed banks: old growth fills them and they outlast clearing; farms wear them down, pavement and burial kill them; seed returns from nearby forest, along roads (invasive pine too) and with plant-eating animals; starved ground regrows slowly with few species and fungi; Seed bank overlays",
     "prerelease": true
+  },
+  {
+    "version": "1.7.5-beta.5",
+    "date": "2026-11-29",
+    "notes": "Volcanic zones: 1-3 large hydrothermal areas on flat ground (prismatic springs with coloured rings, geyser mounds with sulfur steps), steaming rifts, an irregular basin worn round them, open grass/shrub/cork oak country",
+    "prerelease": true
   }
 ]
