@@ -2916,3 +2916,21 @@ mound, a prismatic spring and a second geyser mound: 2 geysers, 345 cells of sul
   general. After 150 zone steps it was worn down to 0.25. Measured from the area's centre, the
   ground changed out to 13–39 cells depending on direction (the far end includes the zone's
   swelling), not a circle.
+
+**Removed zones fade away (1.7.5-beta.6)** (`noteRemovedZones`, `relicStep`, `src/sim/vzones.js`):
+- **Before.** Removing a volcanic zone made its springs, geysers, mats and vents vanish at once. If
+  it was the last zone, they froze as they were instead.
+- **Now.** A removed zone's hydrothermal areas live on as relics (world.vzRelics, saved with the
+  world). Each has a life that runs from 1 down to 0 over about four years.
+- **Fading.** The pools and their rings of mats shrink in toward their hearts and cool. The geyser
+  goes off more and more rarely (its period stretching to 40 ÷ life) until it stops at life 0.3. The
+  sulfur steps and mats thin out. The rifts steam along less of their length, then fall quiet.
+- **Regrowth.** The open country round them loosens its hold, so the forest can come back.
+- **Test.** A geyser mound zone had 6 spring cells, 141 mat cells, 209 sulfur cells and 1 geyser.
+  Just after removal it still had 6, 113, 190 and 1. At half life it was down to 1, 16, 35 and the
+  geyser, and at the end nothing was left.
+
+**Highlight cleared on delete.** Hovering a zone's, park's or path's row (or its label on the map)
+lights it up on the map. If it was deleted while lit, no "mouse left" ever came, and the map stayed
+lit for something that no longer existed. The spotlight now remembers what lit it and clears itself
+each frame once that is gone from the page (`checkSpotlight`, `src/ui/spotlight.js`).

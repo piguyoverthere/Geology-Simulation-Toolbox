@@ -180,6 +180,70 @@ function hotFields(world, zone, k) {
   return out;
 }
 
+/**
+ * Notice zones that have gone (removed by you, or their outline deleted) since last time, and keep
+ * their hydrothermal areas on as relics (world.vzRelics: the areas, and life 1 → 0 as they die).
+ */
+function noteRemovedZones(world, zs) {
+  const now = new Map(zs.map((z) => [z.id, z]));
+  const known = world.vzKnown || {};
+  for (const id of Object.keys(known)) {
+    if (now.has(+id)) continue;
+    const fields = known[id];
+    if (fields && fields.length) (world.vzRelics ||= []).push({ fields: JSON.parse(JSON.stringify(fields)), life: 1 });
+  }
+  const next = {};
+  for (const z of zs) if (z.fields && z.fields.length) next[z.id] = z.fields;
+  world.vzKnown = next;
+}
+
+/** One step of a removed zone's relic hydrothermal areas, at strength R.life (1 → 0). */
+function relicStep(world, R, o) {
+  const N = world.N, H = world.height, life = R.life, { HS, TM, FU, GT, SI, geysers, seenGeyser, vents, stepSec } = o;
+  for (const f of R.fields) {
+    const B = f.r * 1.3 + 2;
+    for (let z = Math.max(1, Math.floor(f.z - B)); z <= Math.min(N - 2, Math.ceil(f.z + B)); z++) for (let x = Math.max(1, Math.floor(f.x - B)); x <= Math.min(N - 2, Math.ceil(f.x + B)); x++) {
+      const fd = fieldDist(f, x, z) / Math.max(0.05, life); // (shrinking in towards its heart)
+      const i = z * N + x;
+      if (fd < 1) {
+        const t = (96 - 62 * fd) * (0.45 + 0.55 * life); // (and cooling)
+        if (t > GT[i]) GT[i] = t;
+        if (f.kind === 'prismatic') {
+          if (fd < 0.32) { HS[i] = Math.max(HS[i], t); world.water[i] = Math.max(world.water[i], 0.1 + 0.3 * life); }
+          else if (vzParams.thermophiles && t > 35) TM[i] = Math.max(TM[i], t - 30 * (fd - 0.32));
+        } else if (fd < 0.14) {
+          HS[i] = Math.max(HS[i], t);
+          if (vzParams.geysers && i === f.vent && life > 0.3) {
+            seenGeyser.add(i);
+            const gy = geysers[i] || (geysers[i] = { t: 5 + 30 * hash(i, 17) });
+            gy.period = Math.max(8, 40 / life); // (longer and longer between eruptions)
+            gy.t -= stepSec * 4;
+            if (gy.t <= 0) { gy.t = gy.period * (0.8 + 0.4 * rnd()); vents.push({ i, burst: 1 }); }
+          }
+        } else if (fd < 0.95 && life > 0.25) {
+          const band = Math.floor(fd * 7 + 0.6 * Math.sin(Math.atan2(z - f.z, x - f.x) * 3 + f.seed));
+          if (band % 2 === 0) { if (rnd() < life) FU[i] = Math.max(FU[i], 0.35 * life); }
+          else if (vzParams.thermophiles && t > 35) TM[i] = Math.max(TM[i], t - 55 * fd);
+        }
+        if (fd < 0.5 && rnd() < 0.03 * life) vents.push({ i, burst: 0, size: 0.4 * life });
+      }
+    }
+    // (the rifts steam less and less, then fall quiet)
+    if (life > 0.35 && vzParams.vents) for (const rf of f.rifts || []) {
+      const ex = Math.cos(rf.a), ez = Math.sin(rf.a);
+      for (let st = f.r * 0.6; st < f.r * 0.6 + rf.len * life; st += 1) {
+        const wig = Math.sin(st * 0.45 + f.seed) * 1.2;
+        const x = Math.round(f.x + ex * st - ez * wig), z = Math.round(f.z + ez * st + ex * wig);
+        if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+        const i = z * N + x;
+        FU[i] = Math.max(FU[i], 0.4 * life);
+        if (rnd() < 0.04 * life) vents.push({ i, burst: 0, size: 0.4 * life });
+      }
+    }
+  }
+  void H; void SI;
+}
+
 function flattenField(world, f, SI) {
   const N = world.N, H = world.height, R = f.r * 1.3 * 1.8;
   const x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(N - 2, Math.ceil(f.x + R)), z0 = Math.max(1, Math.floor(f.z - R)), z1 = Math.min(N - 2, Math.ceil(f.z + R));
@@ -333,8 +397,11 @@ export function vzoneStep(world) {
   ashAndSoils(world, years);
   waterMinerals(world);
   const zs = world.vzones || [];
-  if (!vzParams.enabled || !zs.length) { world.steamVents = null; world.vzActive = false; return; }
-  world.vzActive = true;
+  // (a zone removed: its hydrothermal areas linger as relics, dying away over a few years)
+  noteRemovedZones(world, zs);
+  const relics = world.vzRelics || [];
+  if (!vzParams.enabled || (!zs.length && !relics.length)) { world.steamVents = null; world.vzActive = false; if (world.vzOpen) world.vzOpen = null; return; }
+  world.vzActive = zs.length > 0;
   ensureZones(world);
   const M = world.vzMask, GW = world.groundwater;
   const field = (k, T = Float32Array) => (world[k] && world[k].length === n ? world[k] : (world[k] = new T(n)));
@@ -507,18 +574,26 @@ export function vzoneStep(world) {
     // --- Eruption ---
     if (zone.fill >= 1 && !zone.activeEv) erupt(world, zone, k, vents);
   });
+  // The relics of removed zones: their springs shrinking in to their hearts and cooling, the
+  // geysers going off more and more rarely before they stop, the sulfur and the vents dying away
+  for (let r = relics.length - 1; r >= 0; r--) {
+    const R = relics[r];
+    R.life -= years / 4; // (gone in about four years)
+    if (R.life <= 0) { relics.splice(r, 1); continue; }
+    relicStep(world, R, { HS, TM, FU, GT, SI, geysers, seenGeyser, vents, stepSec });
+  }
   for (const key of Object.keys(geysers)) if (!seenGeyser.has(+key)) delete geysers[key];
   // Round each active hydrothermal area, out to nearly three times its size, the hot, acid,
   // mineral-crusted ground holds only open country: grassland, shrubs and a few heat-tolerant trees
   // such as cork oak (world.vzOpen, 0…1: sim/vegetation.js, sim/species.js)
   const OPEN = field('vzOpen');
   OPEN.fill(0);
-  for (const zone of zs) for (const f of zone.fields || []) {
+  for (const f of [...zs.flatMap((zone) => zone.fields || []), ...relics.flatMap((R) => R.fields.map((f) => ({ ...f, fade: R.life })))]) {
     const R = f.r * 1.3 * 2.8;
     for (let z = Math.max(1, Math.floor(f.z - R)); z <= Math.min(N - 2, Math.ceil(f.z + R)); z++) for (let x = Math.max(1, Math.floor(f.x - R)); x <= Math.min(N - 2, Math.ceil(f.x + R)); x++) {
       const d = fieldDist(f, x, z);
       if (d >= 2.8) continue;
-      const o = d < 1.6 ? 1 : 1 - (d - 1.6) / 1.2;
+      const o = (d < 1.6 ? 1 : 1 - (d - 1.6) / 1.2) * (f.fade ?? 1); // (a relic's hold on the land loosening as it dies)
       const i = z * N + x;
       if (o > OPEN[i]) OPEN[i] = o;
     }

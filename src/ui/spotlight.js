@@ -16,8 +16,18 @@ export function spotlight(app, mask) {
 /** Spotlight while the pointer is over `el`, using the mask `make()` builds then. */
 export function spotOnHover(el, app, make) {
   if (!el) return;
-  el.addEventListener('mouseenter', () => { try { spotlight(app, make()); } catch (err) { console.warn('Spotlight failed', err); } });
-  el.addEventListener('mouseleave', () => spotlight(app, null));
+  el.addEventListener('mouseenter', () => { try { spotlight(app, make()); if (app) app.spotOwner = el; } catch (err) { console.warn('Spotlight failed', err); } });
+  el.addEventListener('mouseleave', () => { if (app && app.spotOwner === el) app.spotOwner = null; spotlight(app, null); });
+}
+
+/**
+ * Clear the spotlight if what lit it has gone from the page while the pointer was still over it
+ * (a zone, park or path deleted from its own row, a list redrawn): no mouseleave ever comes then,
+ * and the map would stay lit for something that no longer exists. Checked every frame.
+ */
+export function checkSpotlight(app) {
+  const el = app && app.spotOwner;
+  if (el && !el.isConnected) { app.spotOwner = null; spotlight(app, null); }
 }
 
 function blank(world) { return new Float32Array(world.N * world.N); }

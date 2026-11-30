@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { World } from './core/world.js';
+import { checkSpotlight } from './ui/spotlight.js';
 import { generateTerrain, PRESETS } from './core/generate.js';
 import { generateGeology } from './core/rocks.js';
 import { TerrainRenderer } from './render/terrainRenderer.js';
@@ -1027,6 +1028,7 @@ class App {
       }
     }
 
+    checkSpotlight(this); // (a highlighted zone, park or path deleted while highlighted: the map comes back)
     this.renderer.update();
     // (paused: everything in the world stands still, the eruption's particles, ash clouds and
     // bombs, the steam, the clouds and storms, the animals, the currents and the boats; only the
