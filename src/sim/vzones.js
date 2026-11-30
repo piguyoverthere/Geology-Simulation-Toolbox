@@ -953,7 +953,7 @@ function ashfall(world, vx, vz, strength) {
     if (Math.abs(across) > spread) continue;
     const f0 = (1 - Math.max(0, along) / L) * (1 - Math.abs(across) / spread);
     // (patchy, and fading out at its edges rather than ending at a line)
-    const f = f0 * f0 * (0.65 + 0.2 * Math.sin(x * 0.21 + ph0) * Math.sin(z * 0.17 + ph1) + 0.15 * Math.sin((x - z) * 0.41 + ph2));
+    const f = f0 * f0 * (0.6 + 0.4 * vnoise(x + ph0 * 40, z + ph1 * 40, 9, 77 + Math.round(ph2 * 10))); // (patchy, in no pattern)
     const i = z * N + x;
     A[i] = Math.min(1, A[i] + f * Math.min(1, 0.4 * strength));
     ashIntoWater(world, i, f * 0.04 * Math.min(2, strength)); // (and fouls the water it falls on)

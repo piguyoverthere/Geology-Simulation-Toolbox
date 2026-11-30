@@ -27,6 +27,7 @@ import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
 import { despikeArea, collapseWalls } from './landslides.js';
 import { ensureQuality } from './waterQuality.js';
+import { createNoise2D, fbm } from '../core/noise.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
 
@@ -230,7 +231,8 @@ function eruptionUpdate(world, ev, dt) {
   if (ev.bombs === undefined) ev.bombs = Math.random() < 0.65; // (not every eruption throws them)
   if (ev.bombs && ev.type.ash > 0 && (ev.vei || 0) >= 2 && ev.t < ev.duration * 0.4) {
     ev.bombAcc = (ev.bombAcc || 0) + dt * (ev.vei - 1) * 1.3 * (ev.giant ? 3 : 1);
-    while (ev.bombAcc >= 1) { ev.bombAcc--; throwBomb(world, ev); }
+    // (not without end: at most a few dozen blocks big enough to leave a crater, even from a giant)
+    while (ev.bombAcc >= 1) { ev.bombAcc--; if ((ev.bombsThrown = (ev.bombsThrown || 0) + 1) <= 20 + 5 * (ev.vei || 3)) throwBomb(world, ev); }
   }
   // Ash: most falls in the first third of the eruption
   if (ev.ashLeft > 0 && ev.t < ev.duration * 0.35) {
@@ -257,7 +259,7 @@ function ashFall(world, vx, vz, radius, amount, ev = null) {
     if (e >= 1) return;
     const d = Math.hypot(x - vx, z - vz) / (radius * reach);
     const edge = 1 - smooth(Math.max(0, (e - 0.45) / 0.55)); // (thinning to nothing over the outer half)
-    const thick = amount * Math.exp(-2.2 * d) * edge * sh.patch(x, z);
+    const thick = amount * Math.exp(-2.2 * d) * edge * sh.lay(x, z); // (the depth: smooth; the patches are only in how grey it lies)
     // (how grey it lies: thick near the vent, a thinning dusting farther out, fading to nothing at
     // the irregular edge; not a cut-off where each fall gets too thin to count, which, with the
     // falls adding up, left a full grey disc ending at a sharp circle)
@@ -277,9 +279,12 @@ function ashFall(world, vx, vz, radius, amount, ev = null) {
 /** An irregular outline (by direction) and a patchiness (by place) for a fall of ash or a melt. */
 function ashShape() {
   const wob = rimWobble(null, 1.6);
-  const p = [Math.random() * 6.283, Math.random() * 6.283, Math.random() * 6.283, Math.random() * 6.283];
-  const patch = (x, z) => Math.max(0.25, 0.7 + 0.18 * Math.sin(x * 0.19 + p[0]) * Math.sin(z * 0.23 + p[1]) + 0.12 * Math.sin((x - z) * 0.37 + p[2]) + 0.1 * Math.sin((x + 2 * z) * 0.53 + p[3]));
-  return { wob, patch };
+  // (patches in no pattern: fractal noise, not crossed waves, which lay a regular grid of spots)
+  const noise = createNoise2D((Math.random() * 1e9) | 0);
+  const patch = (x, z) => Math.max(0.25, Math.min(1.2, 0.72 + 0.45 * fbm(noise, x / 22, z / 22, 4)));
+  // (the layer itself: very nearly even, a fall of ash settles like snow; only a slight unevenness)
+  const lay = (x, z) => 0.92 + 0.16 * (0.5 + 0.5 * fbm(noise, x / 40 + 31.7, z / 40 + 7.3, 3));
+  return { wob, patch, lay };
 }
 
 /** Launch a ring of pyroclastic flows from a vent. */
@@ -318,6 +323,7 @@ export function flowStep(world, dt) {
     p.vx -= gx * 30 * dt; p.vz -= gz * 30 * dt;   // pulled downhill
     const drag = 1 - (p.fast ? 0.2 : 0.45) * (p.drag || 1) * dt;  // friction and air entrainment (rhyolite's are faster, riding on their gas)
     p.vx *= drag; p.vz *= drag;
+    const px = p.x, pz = p.z;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const speed = Math.hypot(p.vx, p.vz);
     const ix = Math.round(p.x), iz = Math.round(p.z);
@@ -331,7 +337,14 @@ export function flowStep(world, dt) {
     p.mass -= drop;
     const dead = out || p.mass < 0.03 || p.age > (p.fast ? 16 : 9) || (speed < 2 && p.age > 0.5);
     const r = p.fast ? (dead ? 6 + Math.min(8, Math.sqrt(drop + p.mass) * 3) : 3.5 + Math.min(3, p.mass)) : dead ? 3.5 : 2.5;
-    if (!out) layAshAndBurn(world, p.x, p.z, dead ? drop + p.mass : drop, r);
+    if (!out) {
+      // (laid evenly along the way it went this step, not in one heap where it ended up: a fast flow
+      // dropping a heap every step left a string of beads with a hollow between each pair, and the
+      // hollows filled with water in rows)
+      const load = dead ? drop + p.mass : drop, seg = Math.hypot(p.x - px, p.z - pz), k = Math.max(1, Math.ceil(seg / Math.max(1, r * 0.5)));
+      if (dead) layAshAndBurn(world, p.x, p.z, load, r);
+      else for (let q = 1; q <= k; q++) layAshAndBurn(world, px + ((p.x - px) * q) / k, pz + ((p.z - pz) * q) / k, load / k, r);
+    }
     if (!out && p.fast) flatten(world, p.x, p.z, r + 1);
     if (dead) { fl.splice(k, 1); if (!out && p.fast) settled.push({ x: p.x, z: p.z, r: r + 4 }); }
   }
@@ -410,10 +423,12 @@ function bombStep(world, dt) {
     if (b.vy < 0 && b.y <= ground) {
       // (a little crater, its rim thrown up round it, the block left in the middle; plants
       // flattened and, hot from the vent, set alight)
-      const r = 1 + b.size * 1.2, depth = 0.25 + 0.5 * b.size;
+      // (into thick fresh ash it just sinks, leaving a shallow dent and no rim)
+      const ci = Math.round(b.z) * N + Math.round(b.x), soft = (world.freshRock && world.freshRock[ci] > 0.5) || (world.ashFall && world.ashFall[ci] > 0.5);
+      const r = 1 + b.size * 1.2, depth = (0.25 + 0.5 * b.size) * (soft ? 0.35 : 1);
       forDisc(N, b.x, b.z, r + 1.2, (i, f, x, z) => {
         const d = Math.hypot(x - b.x, z - b.z) / r;
-        const dh = d < 1 ? -depth * (1 - d * d) : d < 1.6 ? depth * 0.35 * (1 - (d - 1) / 0.6) : 0;
+        const dh = d < 1 ? -depth * (1 - d * d) : d < 1.6 && !soft ? depth * 0.35 * (1 - (d - 1) / 0.6) : 0;
         if (dh < -0.3) wreckGround(world, i);
         H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
         if (d < 1.4) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] *= 0.5; }

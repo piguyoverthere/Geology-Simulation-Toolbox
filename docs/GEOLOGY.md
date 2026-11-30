@@ -3061,3 +3061,19 @@ hidden vertices beside the water would have stood above it by up to 8.7; now non
   - **Test.** Ash in a stream put 0.8 of river pollution there. A step later the top stretch held
     0.32, with 0.025 five cells down; three steps later the most, 0.084, was five cells down, a trace
     had reached ten, and the start was down to 0.05.
+
+**No grid of pools after a big eruption (1.7.6d).** After a VEI 8 the ash blanket could fill with
+water in a regular pattern of pools and in rows. There were three causes:
+- **The ash's patchiness** (`ashShape`) was made of crossed sine waves, a regular grid, and it also
+  set the ash layer's depth, so the land came out as an egg-crate of bumps and hollows. The patches
+  now come from fractal noise in no pattern, and only in how grey the ash lies. The layer itself is
+  laid nearly even (±8%), as a fall of ash settles like snow.
+- **Pyroclastic flows, debris avalanches and lahars** dropped their load in one round heap where
+  they were at each step. A fast one left a string of beads with a hollow between each pair, and
+  rows of pools. Each step's load is now spread evenly along the way it went that step.
+- **Volcanic bombs.** A giant eruption threw hundreds, each punching a crater with a raised rim that
+  held water. Now at most 20 + 5 per VEI are thrown (60 at VEI 8), and one landing in thick fresh
+  ash sinks in, leaving a shallow, rimless dent.
+- **Test.** On smooth ground, a VEI 8 left 243 closed hollows in the ash blanket 40–100 cells out
+  (26,404 cells) by 83% of the way through. With the fixes it left 61 by the same point, in no
+  pattern.

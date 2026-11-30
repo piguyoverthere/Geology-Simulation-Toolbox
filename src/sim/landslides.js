@@ -244,6 +244,7 @@ export function debrisStep(world, dt) {
     p.vx -= gx * 30 * dt; p.vz -= gz * 30 * dt;
     const drag = 1 - (p.lahar ? 0.35 : 0.9) * dt; // rock debris is draggier than a pyroclastic flow; a lahar's mud runs far
     p.vx *= drag; p.vz *= drag;
+    const px = p.x, pz = p.z;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const speed = Math.hypot(p.vx, p.vz);
     const out = p.x < 1 || p.z < 1 || p.x > N - 2 || p.z > N - 2;
@@ -281,7 +282,12 @@ export function debrisStep(world, dt) {
     // rather than piling into a tower where several parcels come to rest together
     const load = dead ? drop + p.mass : drop;
     const r = Math.min(18, (dead ? 4 : 2.5) + Math.sqrt(load) * 0.9);
-    if (!out) spread(world, p.x, p.z, load, r);
+    if (!out) {
+      // (spread along the way it went this step, so a fast parcel doesn't leave a string of heaps
+      // with water-filled hollows between them)
+      const seg = Math.hypot(p.x - px, p.z - pz), k = dead ? 1 : Math.max(1, Math.ceil(seg / Math.max(1, r * 0.5)));
+      for (let q = 1; q <= k; q++) spread(world, px + ((p.x - px) * q) / k, pz + ((p.z - pz) * q) / k, load / k, r);
+    }
     // (a lahar: a slurry of ash, rock and meltwater that buries and drowns what it runs over)
     if (p.lahar && !out) {
       const cx = Math.round(p.x), cz = Math.round(p.z), rr = Math.ceil(r);
