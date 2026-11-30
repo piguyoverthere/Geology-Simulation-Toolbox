@@ -249,5 +249,11 @@
     "date": "2026-11-29",
     "notes": "Mushroom clouds that form and slowly come apart; Stop eruption buttons; eruptions take the same time at any frame rate; shorter giant eruptions; ash falling from the cloud and low ash haze; pausing freezes everything",
     "prerelease": true
+  },
+  {
+    "version": "1.7.5-beta.3",
+    "date": "2026-11-29",
+    "notes": "Seed banks: old growth fills them and they outlast clearing; farms wear them down, pavement and burial kill them; seed returns from nearby forest, along roads (invasive pine too) and with plant-eating animals; starved ground regrows slowly with few species and fungi; Seed bank overlays",
+    "prerelease": true
   }
 ]
