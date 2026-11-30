@@ -277,5 +277,10 @@
     "version": "1.7.6c",
     "date": "2026-11-29",
     "notes": "No water spikes along steep river banks; ash falling on water pollutes it; river pollution washes downstream into lakes and the sea"
+  },
+  {
+    "version": "1.7.6d",
+    "date": "2026-11-29",
+    "notes": "No grid of pools after big eruptions; eruptions pollute the air, soil, rivers, lakes and sea across their whole reach"
   }
 ]
