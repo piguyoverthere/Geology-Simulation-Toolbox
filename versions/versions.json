@@ -272,5 +272,10 @@
     "version": "1.7.6",
     "date": "2026-11-29",
     "notes": "Ash falls from eruption clouds, mushroom clouds, Stop eruption buttons, eruptions on the clock, steam eruptions and flank bulges; seed banks; hydrothermal areas with prismatic springs, geyser mounds and rifts, sulfur in the soil, heat on the temperature map; removed zones fade; a collapsible running-slowly message; seismograph in the Biomes & trees window; no climate change with no people; pausing freezes everything"
+  },
+  {
+    "version": "1.7.6c",
+    "date": "2026-11-29",
+    "notes": "No water spikes along steep river banks; ash falling on water pollutes it; river pollution washes downstream into lakes and the sea"
   }
 ]
