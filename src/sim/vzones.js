@@ -418,7 +418,13 @@ export function vzoneStep(world) {
   // (a zone removed: its hydrothermal areas linger as relics, dying away over a few years)
   noteRemovedZones(world, zs);
   const relics = world.vzRelics || [];
-  if (!vzParams.enabled || (!zs.length && !relics.length)) { world.steamVents = null; world.vzActive = false; if (world.vzOpen) world.vzOpen = null; return; }
+  if (!vzParams.enabled || (!zs.length && !relics.length)) {
+    world.steamVents = null; world.vzActive = false; if (world.vzOpen) world.vzOpen = null;
+    // (sulfur an eruption left in the soil still weathers out, zones or none)
+    const SS = world.soilSulfur;
+    if (SS && SS.length === n) { const keep = Math.exp(-years / 40); for (let i = 0; i < n; i++) if (SS[i] > 0) { SS[i] *= keep; if (SS[i] < 0.005) SS[i] = 0; } }
+    return;
+  }
   world.vzActive = zs.length > 0;
   ensureZones(world);
   const M = world.vzMask, GW = world.groundwater;

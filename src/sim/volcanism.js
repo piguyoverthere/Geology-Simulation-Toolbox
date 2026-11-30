@@ -234,6 +234,11 @@ function eruptionUpdate(world, ev, dt) {
     // (not without end: at most a few dozen blocks big enough to leave a crater, even from a giant)
     while (ev.bombAcc >= 1) { ev.bombAcc--; if ((ev.bombsThrown = (ev.bombsThrown || 0) + 1) <= 20 + 5 * (ev.vei || 3)) throwBomb(world, ev); }
   }
+  // Pollution over the eruption's whole reach, through its first half (gas, ash and acid)
+  if (ev.t < ev.duration * 0.5) {
+    ev.polAcc = (ev.polAcc || 0) + dt;
+    if (ev.polAcc >= 0.5) { eruptionPollution(world, ev, ev.polAcc); ev.polAcc = 0; }
+  }
   // Ash: most falls in the first third of the eruption
   if (ev.ashLeft > 0 && ev.t < ev.duration * 0.35) {
     const amount = Math.min(ev.ashLeft, type.ash * ev.size * dt / (ev.duration * 0.35));
@@ -683,6 +688,43 @@ function layAshAndBurn(world, cx, cz, amount, r) {
     if (fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0) world.fire[i] = 0.9;
     world.water[i] *= 0.8;
   });
+}
+
+/**
+ * An eruption pollutes everything within its reach, not just where its ash happens to land: its
+ * gas (sulfur dioxide) fouls the air (world.airPollution, drifting downwind and falling as acid
+ * rain), its acid fallout sours the soil (world.soilSulfur), and the ash, acid and debris washed in
+ * foul every river, lake and pond (world.riverPollution, carried on downstream) and the sea (silt
+ * and pollution, sim/waterQuality.js). Strongest at the vent, fading out to the edge of its reach:
+ * as far as its ash falls (or a blast reaches, if farther), or for a basaltic eruption, with no ash,
+ * the haze of its fumes (vog). The bigger the eruption, the more: totals over its first half.
+ */
+function eruptionPollution(world, ev, dt) {
+  const N = world.N, n = N * N, H = world.height, D = world.water, type = ev.type, v = ev.vents[0];
+  const ashR = type.ash > 0 ? (type.ashRadius || 30) * Math.sqrt(ev.size) * (ev.giant ? 2.2 : 1) * 1.4 : 0;
+  const R = Math.min(N * 1.5, Math.max(ashR, Math.min(ev.blastR || 0, N), 10 + 8 * ev.size));
+  const share = dt / (ev.duration * 0.5); // (this call's part of the total)
+  const vei = Math.max(1, ev.vei || 2), strength = (vei / 5) * (ev.giant ? 1.6 : 1) * (type.ash > 0 ? 1 : 0.5);
+  const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -Infinity;
+  if (!world.airPollution || world.airPollution.length !== n) world.airPollution = new Float32Array(n);
+  if (!world.soilSulfur || world.soilSulfur.length !== n) world.soilSulfur = new Float32Array(n);
+  if (!world.riverPollution || world.riverPollution.length !== n) world.riverPollution = new Float32Array(n);
+  ensureQuality(world);
+  const AP = world.airPollution, SS = world.soilSulfur, RP = world.riverPollution;
+  const [wx, wz] = volcanoSettings.wind;
+  // (its reach leans downwind, as the plume does)
+  const cx = v.x + wx * R * 0.25, cz = v.z + wz * R * 0.25;
+  const sh = ev.ashShape || (ev.ashShape = ashShape());
+  const x0 = Math.max(0, Math.floor(cx - R * 1.45)), x1 = Math.min(N - 1, Math.ceil(cx + R * 1.45)), z0 = Math.max(0, Math.floor(cz - R * 1.45)), z1 = Math.min(N - 1, Math.ceil(cz + R * 1.45));
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const e = Math.hypot(x - cx, z - cz) / (R * sh.wob(Math.atan2(z - cz, x - cx)));
+    if (e >= 1) continue;
+    const f = (1 - e) * (1 - e) * strength * share, i = z * N + x;
+    AP[i] = Math.min(3, AP[i] + 1.2 * f);
+    if (H[i] < sea && (!world.openSea || world.openSea[i])) { world.pollution[i] = Math.min(4, world.pollution[i] + 0.6 * f); world.silt[i] = Math.min(4, world.silt[i] + 1.5 * f); }
+    else if (D[i] > 0.05) RP[i] = Math.min(3, RP[i] + 2 * f);
+    else SS[i] = Math.min(1, SS[i] + 0.25 * f);
+  }
 }
 
 /**

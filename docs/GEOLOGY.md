@@ -3077,3 +3077,22 @@ water in a regular pattern of pools and in rows. There were three causes:
 - **Test.** On smooth ground, a VEI 8 left 243 closed hollows in the ash blanket 40–100 cells out
   (26,404 cells) by 83% of the way through. With the fixes it left 61 by the same point, in no
   pattern.
+
+**Eruptions pollute their whole reach** (`eruptionPollution`, `src/sim/volcanism.js`). Through the
+first half of an eruption, every half second of it, pollution is laid over everything it reaches,
+not only where its ash happens to land:
+- **Air.** Its gas (sulfur dioxide) fouls the air (world.airPollution), which drifts downwind and
+  falls as acid rain (sim/civilization.js).
+- **Soil.** Its acid fallout sours the soil (world.soilSulfur, weathering out over about 40 years,
+  zones or none).
+- **Water.** The ash, acid and debris washed in foul every river, lake and pond (river pollution,
+  carried on downstream) and the sea (silt and pollution).
+
+**How far and how much.** Its reach is as far as its ash falls, or as far as a blast reaches if
+that's farther, irregular in outline and leaning downwind. For a basaltic eruption, with no ash, it's
+the haze of its fumes (vog): 10 + 8 × its size, at half strength. It's strongest at the vent, fading
+out as (1 − distance)². The amount grows with the VEI (and 1.6× for a giant).
+
+**Test.** Halfway through a VEI 5 andesitic eruption the air and soil were fouled out to 64 cells
+(about 4,900 cells each) and the rivers out to 49. 101 of the 288 water cells within 60 cells were
+clearly polluted (over 0.1), the rest less, out toward the edge.
