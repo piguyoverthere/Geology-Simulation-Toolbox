@@ -261,5 +261,11 @@
     "date": "2026-11-29",
     "notes": "Volcanic zones: 1-3 large hydrothermal areas on flat ground (prismatic springs with coloured rings, geyser mounds with sulfur steps), steaming rifts, an irregular basin worn round them, open grass/shrub/cork oak country",
     "prerelease": true
+  },
+  {
+    "version": "1.7.5-beta.7",
+    "date": "2026-11-29",
+    "notes": "Hydrothermal features setting; sulfur stays in the soil and turns it acid; volcanic heat on the temperature overlay; Volcanic cone preset starts with a volcanic zone; removed zones fade away; highlights clear when their zone is deleted",
+    "prerelease": true
   }
 ]
