@@ -33,6 +33,10 @@ export function climateChangeStep(world, seaOn) {
   // (a save from before: its hidden warming offset moves onto the settings, once)
   if (climateParams.warming) { applyWarming(world, climateParams.warming); climateParams.warming = 0; }
   if (!civParams.climateChange) return 0; // (switched off: the settings stay where it left them)
+  // (no people, no climate change: without towns there's nothing driving it, and the wildfires and
+  // forest losses of a wild world don't warm it; it stands where it is, like switched off)
+  const pop = (world.towns || []).reduce((t, town) => t + (town.pop > 0 ? town.pop : 0), 0);
+  if (pop <= 0) { world.emissionRate = 0; return 0; }
   const e = civParams.emissions ?? 1;
   let emit = 0;
   for (const t of world.towns || []) emit += t.pop * 1.5e-6;

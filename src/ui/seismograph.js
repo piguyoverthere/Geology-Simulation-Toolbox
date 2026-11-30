@@ -1,46 +1,37 @@
-// The seismograph window (bottom right of the map): the ground-motion trace scrolling past like a
+// The seismograph (the Seismograph tab of the Biomes & trees window): the ground-motion trace scrolling past like a
 // drum recorder, and the latest shocks with their magnitudes (sim/seismo.js). Click a shock to
 // look at where it happened.
 
 import { trace, quakeKindLabel } from '../sim/seismo.js';
 
 export class Seismograph {
+  /** Inside the Biomes & trees window, as its Seismograph tab (ui/biomeChart.js): parent is its body. */
   constructor(app, parent) {
     this.app = app;
-    const win = (this.win = document.createElement('div'));
-    win.className = 'seismo-win';
-    const head = document.createElement('button');
-    head.className = 'graph-head';
     this.body = document.createElement('div');
     this.body.className = 'seismo-body';
+    this.body.title = 'A record of the ground shaking: earthquakes, faults slipping, eruptions, landslides and collapsing sea cliffs, with their magnitudes. Between them, volcanic tremor while a volcano erupts and the hum of storm waves on the coast.';
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'seismo-trace';
     this.list = document.createElement('div');
     this.list.className = 'seismo-list';
     this.body.append(this.canvas, this.list);
-    win.append(head, this.body);
-    parent.append(win);
-    head.title = 'A record of the ground shaking: earthquakes, faults slipping, eruptions, landslides and collapsing sea cliffs, with their magnitudes. Between them, volcanic tremor while a volcano erupts and the hum of storm waves on the coast.';
-    let open = false;
-    try { open = localStorage.getItem('geo.seismo') === '1'; } catch { /* storage blocked */ }
+    parent.append(this.body);
     this.setOpen = (o) => {
-      this.open = o; this.body.hidden = !o; win.classList.toggle('open', o); parent.classList.toggle('seismo-open', o); // (the biome window keeps clear of it)
-      head.textContent = o ? '〰 Seismograph ▾' : '〰 Seismograph ▸';
-      try { localStorage.setItem('geo.seismo', o ? '1' : '0'); } catch { /* storage blocked */ }
+      this.open = o; this.body.hidden = !o;
       if (o) { this.lastCount = -1; this.draw(); }
     };
-    head.addEventListener('click', () => this.setOpen(!this.open));
     this.list.addEventListener('click', (e) => {
       const row = e.target.closest('[data-x]');
       if (row && this.app.focusOn) this.app.focusOn(+row.dataset.x, +row.dataset.z);
     });
-    this.setOpen(open);
+    this.setOpen(false);
   }
 
   /** Each frame while open: redraw the trace (and the list when a shock is logged). */
   draw() {
     if (!this.open) return;
-    const cv = this.canvas, dpr = window.devicePixelRatio || 1, W = 300, Hh = 86;
+    const cv = this.canvas, dpr = window.devicePixelRatio || 1, W = 318, Hh = 96;
     if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px'; }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);

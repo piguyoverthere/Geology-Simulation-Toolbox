@@ -32,7 +32,6 @@ import { recordStats } from './sim/stats.js';
 import { groundwaterStep, groundwaterParams } from './sim/groundwater.js';
 import { climateChangeStep } from './sim/climateChange.js';
 import { seismoSample } from './sim/seismo.js';
-import { Seismograph } from './ui/seismograph.js';
 import { carbonStep } from './sim/forestCarbon.js';
 import { pollinatorStep } from './sim/pollinators.js';
 import { recordProbes, watchProbeHeat } from './sim/probes.js';
@@ -147,7 +146,7 @@ class App {
     this.toolbox = new Toolbox(document.getElementById('toolbox'), document.getElementById('toolbar'), this);
     this.menubar = new MenuBar(this, document.getElementById('menubar'));
     this.biomeChart = new BiomeChart(this, document.getElementById('viewport'));
-    this.seismograph = new Seismograph(this, document.getElementById('viewport'));
+
     this.saveWarning = new SaveWarning(this, document.getElementById('viewport'));
     this.perfWarning = new PerfWarning(this, document.getElementById('viewport')); // (running slowly: turn off clouds, lower the resolution)
     { // (which version this is, faintly in the map's top-left corner just under the menu bar)
@@ -1076,7 +1075,7 @@ class App {
     this.effects.removeShake(this.camera);
 
     if (this.frame % 6 === 0) { this.monthBar.update(); this.updateSky(); }
-    if (this.frame % 2 === 0) this.seismograph.draw();
+    if (this.frame % 2 === 0) this.biomeChart.seismo?.draw();
     if (this.frame % 15 === 0) {
       const s = this.world.stats();
       this.toolbox.setStats(

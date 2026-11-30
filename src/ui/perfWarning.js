@@ -21,14 +21,44 @@ export class PerfWarning {
     this.clouds = btn('Turn off clouds', () => this.cloudsOff());
     this.res = btn('Lower resolution', () => this.lowerRes());
     this.both = btn('Both', () => { this.cloudsOff(); this.lowerRes(); });
+    // (so it never gets in the way: collapse it to a small tag in the corner, which stays collapsed
+    // and can be opened again; close it for this session; or never show it again on this device)
+    const collapse = document.createElement('button');
+    collapse.className = 'save-warning-close';
+    collapse.textContent = '▾';
+    collapse.title = 'Collapse to a small tag (it stays collapsed)';
+    collapse.addEventListener('click', () => this.setCollapsed(true));
+    const never = document.createElement('button');
+    never.className = 'perf-never';
+    never.textContent = 'Don\'t show again';
+    never.title = 'Never show this on this device';
+    never.addEventListener('click', () => { try { localStorage.setItem('geo.perfWarning', 'off'); } catch { /* storage blocked */ } this.off = true; this.hideAll(); });
     const close = document.createElement('button');
     close.className = 'save-warning-close';
     close.textContent = '✕';
     close.title = 'Hide this (it won\'t come back this session)';
-    close.addEventListener('click', () => { el.hidden = true; this.dismissed = true; });
-    el.append(this.text, this.clouds, this.res, this.both, close);
+    close.addEventListener('click', () => { this.dismissed = true; this.hideAll(); });
+    el.append(this.text, this.clouds, this.res, this.both, never, collapse, close);
     parent.append(el);
+    // (the collapsed tag)
+    const tag = (this.tag = document.createElement('button'));
+    tag.className = 'perf-tag';
+    tag.hidden = true;
+    tag.title = 'The map is running slowly: click for ways to speed it up';
+    tag.addEventListener('click', () => this.setCollapsed(false));
+    parent.append(tag);
+    try { this.off = localStorage.getItem('geo.perfWarning') === 'off'; } catch { this.off = false; }
+    this.collapsed = false;
   }
+
+  hideAll() { this.el.hidden = true; this.tag.hidden = true; }
+
+  setCollapsed(c) {
+    this.collapsed = c;
+    if (c) { this.el.hidden = true; this.tag.hidden = false; this.refreshTag(); } else { this.tag.hidden = true; this.refresh(); this.el.hidden = false; }
+  }
+
+  refreshTag() { this.tag.textContent = `⚠ Slow · ${Math.round(this.app.fps)} fps`; }
 
   cloudsOff() {
     const r = this.app.renderer;
@@ -56,14 +86,16 @@ export class PerfWarning {
   /** Each frame: dt seconds, at the app's smoothed frame rate. */
   update(dt) {
     const app = this.app;
-    if (this.dismissed || !app.sim.running || app.loadingLevel || document.hidden) { this.slowFor = 0; return; }
+    if (this.off || this.dismissed || !app.sim.running || app.loadingLevel || document.hidden) { this.slowFor = 0; return; }
     if (app.fps < SLOW) { this.slowFor += dt; this.fastFor = 0; } else { this.slowFor = 0; if (app.fps > RECOVER) this.fastFor += dt; }
-    if (this.el.hidden && this.slowFor > WAIT) {
+    const showing = !this.el.hidden || !this.tag.hidden;
+    if (!showing && this.slowFor > WAIT) {
       const clouds = !!app.renderer.showClouds, res = (app.display?.resolution ?? 100) > 25;
-      if (clouds || res) { this.refresh(); this.el.hidden = false; }
-    } else if (!this.el.hidden) {
-      if (this.fastFor > 5) { this.el.hidden = true; this.fastFor = 0; }
-      else if (Math.random() < 0.05) this.refresh(); // (keep the frame rate it quotes up to date)
+      // (once collapsed, it comes back only as the small tag)
+      if (clouds || res) { if (this.collapsed) { this.refreshTag(); this.tag.hidden = false; } else { this.refresh(); this.el.hidden = false; } }
+    } else if (showing) {
+      if (this.fastFor > 5) { this.hideAll(); this.fastFor = 0; }
+      else if (Math.random() < 0.05) { if (!this.el.hidden) this.refresh(); else this.refreshTag(); } // (keep the frame rate it quotes up to date)
     }
   }
 }

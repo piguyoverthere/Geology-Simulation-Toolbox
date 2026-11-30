@@ -3006,3 +3006,31 @@ Drawings like one you drew.
 
 **Version label.** The version (and "prerelease") shows faintly in the top-left corner of the map,
 just under the menu bar.
+
+## 1.7.6
+
+**The running-slowly message can be put away:**
+- **Collapse (▾).** Shrinks it to a small "⚠ Slow · N fps" tag in the corner. It stays collapsed: if
+  things run slowly again later, only the tag comes back. Clicking the tag opens it again.
+- **✕** hides it for the session.
+- **Don't show again** turns it off on this device. View → Running-slowly warning turns it back on.
+
+**Seismograph in the Biomes & trees window.** The seismograph is now that window's fourth tab, with
+its trace and its list of shocks, instead of a box of its own. The window is wider (340 px), and so
+are its graphs.
+
+**No people, no climate change.** With no towns (a population of 0), climate change stands still as
+if switched off: the wildfires and forest losses of a wild world no longer raise the carbon or warm
+the climate. Warming already done stays where it is. In a test, with no towns and 500 cells
+burning, carbon and warming didn't move. With a town of 5,000 people, carbon rose 20 ppm over the
+same time.
+
+1.7.6 also brings out of prerelease everything from 1.7.5-beta.1 to beta.8:
+- **Eruptions:** ash falling from the cloud and low-hanging ash clouds; mushroom clouds; Stop
+  eruption buttons; eruptions that take the same time at any frame rate; steam eruptions round an
+  eruption; the flank bulge before a sideways blast.
+- **Land and life:** seed banks; and pausing freezes everything.
+- **Volcanic zones:** hydrothermal areas (prismatic springs, geyser mounds, rifts) on flat ground,
+  wearing a basin round them; the Hydrothermal features setting; removed zones fading away; sulfur
+  in the soil; heat on the temperature overlay; the Volcanic cone preset's zone.
+- **The app:** the running-slowly message and the version label.

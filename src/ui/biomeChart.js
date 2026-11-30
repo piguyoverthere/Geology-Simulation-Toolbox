@@ -97,6 +97,8 @@ const TABS = {
   trees: { label: 'Trees', key: 'treeHistory', info: (id) => SPECIES.find((s) => s.id === id), color: (id) => SPECIES.find((s) => s.id === id)?.mapColor, what: 'of the land' },
 };
 
+import { Seismograph } from './seismograph.js';
+
 export class BiomeChart {
   constructor(app, parent) {
     this.app = app;
@@ -108,14 +110,14 @@ export class BiomeChart {
     this.body.className = 'biome-body';
     let open = false;
     try { open = localStorage.getItem('geo.biomes') === '1'; this.tab = localStorage.getItem('geo.biomeTab') || 'biomes'; } catch { /* storage blocked */ }
-    if (!TABS[this.tab]) this.tab = 'biomes';
+    if (!TABS[this.tab] && this.tab !== 'seismo') this.tab = 'biomes';
     this.setOpen = (o) => {
       this.open = o; this.body.hidden = !o; win.classList.toggle('open', o);
       head.textContent = o ? '🌍 Biomes & trees ▾' : '🌍 Biomes & trees ▸';
       try { localStorage.setItem('geo.biomes', o ? '1' : '0'); } catch { /* storage blocked */ }
-      if (o) this.draw();
+      if (o) this.draw(); else this.seismo?.setOpen(false);
     };
-    head.title = 'How the share of the land in each biome, and of the trees in each species, changes over time.';
+    head.title = 'How the share of the land in each biome, and of the trees in each species, changes over time; and the seismograph.';
     head.addEventListener('click', () => this.setOpen(!this.open));
     // Tabs, graph and legend
     this.tabs = document.createElement('div');
@@ -125,6 +127,14 @@ export class BiomeChart {
       b.textContent = t.label;
       b.dataset.tab = k;
       b.addEventListener('click', () => { this.tab = k; try { localStorage.setItem('geo.biomeTab', k); } catch { /* storage blocked */ } this.draw(); });
+      this.tabs.append(b);
+    }
+    // (and the seismograph, as a tab of its own)
+    {
+      const b = document.createElement('button');
+      b.textContent = 'Seismograph';
+      b.dataset.tab = 'seismo';
+      b.addEventListener('click', () => { this.tab = 'seismo'; try { localStorage.setItem('geo.biomeTab', 'seismo'); } catch { /* storage blocked */ } this.draw(); });
       this.tabs.append(b);
     }
     this.canvas = document.createElement('canvas');
@@ -139,6 +149,7 @@ export class BiomeChart {
     this.body.append(this.tabs, this.canvas, this.legend, this.note);
     win.append(head, this.body);
     parent.append(win);
+    this.seismo = new Seismograph(app, this.body);
     this.hot = null;
     this.setOpen(open);
   }
@@ -172,6 +183,11 @@ export class BiomeChart {
   /** Redraw the graph and its list of names. */
   draw() {
     for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === this.tab);
+    // (the Seismograph tab: its trace and shocks in place of the graph)
+    const seis = this.tab === 'seismo';
+    this.canvas.hidden = seis; this.legend.hidden = seis; this.note.hidden = seis;
+    this.seismo.setOpen(seis && this.open);
+    if (seis) return;
     const ids = this.paint();
     const tab = TABS[this.tab], h = this.app.world[tab.key];
     this.legend.textContent = '';
@@ -209,7 +225,7 @@ export class BiomeChart {
   /** Draw the graph; returns the ids drawn (null if there's nothing yet). */
   paint() {
     const tab = TABS[this.tab], w = this.app.world, h = w[tab.key];
-    const cv = this.canvas, dpr = window.devicePixelRatio || 1, W = 258, Hh = 140;
+    const cv = this.canvas, dpr = window.devicePixelRatio || 1, W = 318, Hh = 140;
     cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = `${W}px`; cv.style.height = `${Hh}px`;
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
