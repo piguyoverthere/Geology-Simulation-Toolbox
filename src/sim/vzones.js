@@ -27,7 +27,7 @@
 // them (tourism). Every one of these is a setting (vzParams), all on to begin with.
 
 import { recordShock } from './seismo.js';
-import { startEruption, ERUPTION_TYPES, rimWobble, wreckGround } from './volcanism.js';
+import { startEruption, ERUPTION_TYPES, rimWobble, wreckGround, volcanoSettings } from './volcanism.js';
 import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
@@ -572,6 +572,23 @@ export function vzoneStep(world) {
     }
     // --- Steam explosions: groundwater flashing all at once blows out a small crater ---
     if (vzParams.steamBlasts && rnd() < wetHeat * 0.012 * (0.5 + zone.freq * 0.25)) steamBlast(world, zone, k, vents);
+    // --- Steam eruptions (phreatic): in the few years before an eruption, as the rising magma heats
+    // the groundwater over it, and the few after, while the fresh rock cools under it, the water
+    // flashes to steam in bigger bursts: a white column of steam and rock, a crater ringed with the
+    // blocks it threw out, a quake, but no ash and no magma. Strongest just before and just after ---
+    if (vzParams.steamBlasts) {
+      const yrsTo = rate > 0 ? Math.max(0, (1 - fill) / rate) : Infinity;
+      const nowY = (seasonParams.year || 1) + (seasonParams.phase || 0);
+      const since = zone.lastEruptY !== undefined ? nowY - zone.lastEruptY : Infinity;
+      const pre = yrsTo < 3 ? 1 - yrsTo / 3 : 0, post = since >= 0 && since < 3 ? 1 - since / 3 : 0;
+      const win = Math.max(pre, post * 0.8);
+      if (win > 0 && rnd() < 1 - Math.exp(-years * 5 * win * win * (0.6 + 0.4 * Math.min(1, wetHeat * 2)))) {
+        steamBlast(world, zone, k, vents, true);
+        world.vzNews = `${zone.name}: a steam eruption (no ash)`;
+      }
+    }
+    // --- The flank bulges before a sideways blast ---
+    flankBulge(world, zone, fill);
     // --- Landslides unloading the volcano: rock sliding off its flanks takes weight off the chamber,
     // the pressure on the magma drops, its gas comes out of solution and, if it's well filled, it
     // erupts (Mount St Helens, 1980). Only a big slide does it: a giant one, or one 24+ cells across,
@@ -635,7 +652,7 @@ export function vzoneStep(world) {
 }
 
 /** A small crater blown out by steam (no lava). */
-function steamBlast(world, zone, k, vents) {
+function steamBlast(world, zone, k, vents, big = false) {
   const N = world.N, H = world.height, M = world.vzMask, HEAT = world.geoHeat;
   let best = -1, bh = 0;
   for (let t = 0; t < 40; t++) {
@@ -646,20 +663,79 @@ function steamBlast(world, zone, k, vents) {
     if (s > bh) { bh = s; best = i; }
   }
   if (best < 0) return;
-  const x0 = best % N, z0 = (best / N) | 0, r = 2 + 1.5 * rnd(), depth = 1.2 + 1.2 * rnd();
-  for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+  const x0 = best % N, z0 = (best / N) | 0, r = (big ? 3 : 2) + (big ? 2.5 : 1.5) * rnd(), depth = (big ? 1.6 : 1.2) + (big ? 1.8 : 1.2) * rnd();
+  const B = Math.ceil(r * 2.2);
+  let thrown = 0;
+  for (let dz = -B; dz <= B; dz++) for (let dx = -B; dx <= B; dx++) {
     const x = x0 + dx, z = z0 + dz;
     if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
     const d = Math.hypot(dx, dz) / r, i = z * N + x;
-    if (d < 1) { if (depth * (1 - d * d) > 0.3) wreckGround(world, i); H[i] -= depth * (1 - d * d); if (world.prevHeight) world.prevHeight[i] = H[i]; }
+    if (d < 1) { const cut = depth * (1 - d * d); if (cut > 0.3) wreckGround(world, i); H[i] -= cut; thrown += cut; if (world.prevHeight) world.prevHeight[i] = H[i]; }
     if (d < 1.8) { world.vegetation[i] *= 0.2; if (world.forestAge) world.forestAge[i] = 0; }
   }
-  recordShock(world, 'phreatic', 2.4 + 1.2 * rnd(), x0, z0);
-  world.quake = Math.min(1.5, (world.quake || 0) + 0.3);
-  vents.push({ i: best, burst: 2 });
+  // (a steam eruption throws the rock it blew out round the crater: a low, rough rim of blocks)
+  if (big && thrown > 0) {
+    let wsum = 0; const ring = [];
+    for (let dz = -B; dz <= B; dz++) for (let dx = -B; dx <= B; dx++) { const d = Math.hypot(dx, dz) / r; if (d >= 1 && d < 2.2) { const wgt = (1 - Math.abs(d - 1.3) / 0.9) * (0.6 + 0.8 * rnd()); if (wgt > 0) { ring.push([dx, dz, wgt]); wsum += wgt; } } }
+    for (const [dx, dz, wgt] of ring) { const x = x0 + dx, z = z0 + dz; if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue; const i = z * N + x; H[i] += (thrown * 0.7 * wgt) / wsum; if (world.prevHeight) world.prevHeight[i] = H[i]; }
+  }
+  recordShock(world, 'phreatic', big ? 2.8 + rnd() : 2.4 + 1.2 * rnd(), x0, z0);
+  world.quake = Math.min(1.5, (world.quake || 0) + (big ? 0.5 : 0.3));
+  vents.push({ i: best, burst: big ? 3 : 2 });
+  // (a big one's white column keeps roaring up for several seconds: sim's effects)
+  if (big) (world.steamColumns ||= []).push({ i: best, t: 5 + 4 * rnd(), size: r });
   world.dirty = true;
 }
 
+
+/**
+ * Before a VEI 4+ eruption that will burst out sideways (as at Mount St Helens in 1980), magma
+ * pushing into the volcano's flank makes it bulge outward, more the fuller the chamber, until the
+ * flank gives way. Decided once the chamber is half full (as the card says, or by chance as for
+ * any sideways blast), out of the zone's set blast direction or its steepest, lowest flank. The
+ * sideways blast then tears the bulge away; if it doesn't come after all, the bulge sinks back.
+ */
+function flankBulge(world, zone, fill) {
+  const N = world.N, H = world.height, ch = zone.ch;
+  // (the plan, made once the chamber is half full)
+  if (zone.bulgePlan === undefined && fill >= 0.5) {
+    const type = zone.next && zone.next !== 'auto' ? zone.next : zone.type;
+    const chosen = chosenVEI(zone), vei = chosen || veiOf(zone.nextSize ?? zone.strength, zone.nextGiant, type);
+    const nl = zone.nextLateral || 'auto';
+    let side = false;
+    if (type !== 'basaltic' && vei >= 4 && vei < 7 && nl !== 'no') {
+      const odds = (vei >= 6 ? 0.4 : vei === 5 ? 0.25 : 0.08) * (volcanoSettings.lateralChance ?? 1);
+      side = nl === 'yes' || rnd() < odds;
+    }
+    let dir = null;
+    if (side) {
+      if (zone.lateralDir && String(zone.lateralDir).startsWith('a')) dir = (parseFloat(String(zone.lateralDir).slice(1)) * Math.PI) / 180;
+      else { let lo = Infinity; for (let q = 0; q < 24; q++) { const a = (q / 24) * 6.283, x = Math.round(ch.x + Math.cos(a) * ch.R * 0.8), z = Math.round(ch.z + Math.sin(a) * ch.R * 0.8); if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue; const h = H[z * N + x]; if (h < lo) { lo = h; dir = a; } } }
+    }
+    zone.bulgePlan = side && dir !== null ? { dir, vei, height: 1.5 + 1.4 * (vei - 4) } : null;
+    zone.bulge = 0;
+  }
+  // (called off: the card says no now)
+  if (zone.bulgePlan && zone.nextLateral === 'no') zone.bulgePlan = null;
+  const P = zone.bulgePlan;
+  const target = P ? P.height * Math.pow(Math.max(0, (Math.min(1, fill) - 0.5) / 0.5), 1.4) : 0;
+  const d = target - (zone.bulge || 0);
+  if (Math.abs(d) < 0.002) return;
+  const dir = P ? P.dir : zone.bulgeLastDir;
+  if (dir === undefined || dir === null) { zone.bulge = 0; return; }
+  zone.bulgeLastDir = dir;
+  const cx = ch.x + Math.cos(dir) * ch.R * 0.55, cz = ch.z + Math.sin(dir) * ch.R * 0.55, R = ch.R * 0.6;
+  for (let z = Math.max(1, Math.floor(cz - R)); z <= Math.min(N - 2, Math.ceil(cz + R)); z++) for (let x = Math.max(1, Math.floor(cx - R)); x <= Math.min(N - 2, Math.ceil(cx + R)); x++) {
+    // (a dome pushed out of the flank, a little longer up and down the slope than across it)
+    const ax = x - cx, az = z - cz, along = ax * Math.cos(dir) + az * Math.sin(dir), across = -ax * Math.sin(dir) + az * Math.cos(dir);
+    const q = (along * along) / (R * R) + (across * across) / (R * R * 0.6);
+    if (q >= 1) continue;
+    const i = z * N + x;
+    H[i] += d * (1 - q) * (1 - q); if (world.prevHeight) world.prevHeight[i] = H[i];
+  }
+  zone.bulge = (zone.bulge || 0) + d;
+  world.dirty = true;
+}
 
 /** The zone erupts. */
 function erupt(world, zone, k, vents) {
@@ -691,10 +767,16 @@ function erupt(world, zone, k, vents) {
   // (set off by a landslide: the flank it took away gives way, and the blast goes out that side)
   // (sideways: set off by a landslide, out the side it took away; or as the card says)
   const nl = zone.nextLateral || 'auto';
-  const lateral = zone.slideTriggered && zone.slideDir !== undefined && nl !== 'no' ? zone.slideDir : nl === 'yes' ? 'always' : nl === 'no' ? 'never' : 'auto';
+  // (and a flank that has been bulging out bursts that way: flankBulge)
+  const bulged = zone.bulgePlan && nl !== 'no' ? zone.bulgePlan.dir : null;
+  const lateral = zone.slideTriggered && zone.slideDir !== undefined && nl !== 'no' ? zone.slideDir : bulged !== null ? bulged : nl === 'yes' ? 'always' : nl === 'no' ? 'never' : 'auto';
   // (VEI 6+: the zone's own crater, below, rather than the mountain's collapse)
   const evx = startEruption(world, a, b2, { eruption: type, size, vei, collapse: vzParams.calderas && vei < 6 ? undefined : false, lateral, lateralDir: zone.lateralDir || 'auto' });
   zone.activeEv = evx; // (smoothed over when it ends: zoneAftermath)
+  zone.lastEruptY = (seasonParams.year || 1) + (seasonParams.phase || 0); // (steam eruptions go on for a few years after)
+  // (the bulge: torn away by the sideways blast, or sinking back if it didn't come that way)
+  if (zone.bulgePlan && evx && evx.lateral) zone.bulge = 0;
+  zone.bulgePlan = undefined;
   zone.history = (zone.history || []).slice(-19);
   zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined, by: zone.triggeredBy || undefined });
   zone.triggeredBy = undefined;

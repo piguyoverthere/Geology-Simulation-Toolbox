@@ -393,6 +393,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; font-size: 12px; line-height: 1.4;
   background: rgba(120, 40, 20, 0.95); border: 1px solid #ff9a6a; color: #fff; box-shadow: 0 4px 18px rgba(0,0,0,0.45); }
 .save-warning[hidden] { display: none; }
+.perf-warning { background: #2c4a6e; bottom: 116px; }
+.perf-warning button[hidden] { display: none; }
+.perf-warning button:not(.save-warning-close) { color: #1d3350; }
 .save-warning-text { flex: 1; }
 .save-warning button { flex: none; background: #fff; color: #5a1e0e; border: none; border-radius: 6px; padding: 5px 9px; font: inherit; font-weight: 600; cursor: pointer; }
 .save-warning button.save-warning-close { background: none; color: #fff; padding: 2px 4px; }
@@ -540,3 +543,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* (a zone card's buttons wrap onto a second row rather than running off the panel) */
 .vz-card .tb-row { flex-wrap: wrap; gap: 4px; }
 .vz-card .tb-row > button { flex: 1 1 30%; min-width: 0; white-space: normal; }
+
+/* The version, faintly in the map's top-left corner */
+.version-tag { position: absolute; left: 8px; top: 4px; z-index: 6; pointer-events: none; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.5); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }

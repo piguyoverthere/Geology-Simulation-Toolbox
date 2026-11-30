@@ -543,6 +543,17 @@ export class Effects {
       s.vel[k * 3] = (Math.random() - 0.5) * 0.6; s.vel[k * 3 + 1] = up * (0.7 + 0.6 * Math.random()); s.vel[k * 3 + 2] = (Math.random() - 0.5) * 0.6;
       s.life[k] = life * (0.7 + 0.6 * Math.random());
     };
+    // (a steam eruption, sim/vzones.js: a white column roaring up for several seconds, no ash)
+    const SC = w.steamColumns;
+    if (SC && SC.length && dt > 0) {
+      for (let q = SC.length - 1; q >= 0; q--) {
+        const c = SC[q];
+        c.t -= dt;
+        const n = Math.round(dt * 90 * Math.min(1, c.t / 2 + 0.3));
+        for (let e = 0; e < n; e++) emit(c.i, 10 + 6 * Math.random(), 1 + (c.size || 3) * 0.6, 3.5);
+        if (c.t <= 0) SC.splice(q, 1);
+      }
+    }
     // (lava quenched under water, sim/volcanism.js: steam boiling up off the surface)
     const Q = w.quenchSteam;
     if (Q && Q.length) {

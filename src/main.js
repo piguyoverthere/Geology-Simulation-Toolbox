@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { World } from './core/world.js';
 import { checkSpotlight } from './ui/spotlight.js';
+import { PerfWarning } from './ui/perfWarning.js';
 import { generateTerrain, PRESETS } from './core/generate.js';
 import { generateGeology } from './core/rocks.js';
 import { TerrainRenderer } from './render/terrainRenderer.js';
@@ -55,7 +56,7 @@ import { armAutoFullscreen } from './ui/fullscreen.js';
 import { getSim, updateSim, pushHistory, newSimMeta, addSim, wasDeleted } from './core/sims.js';
 import { Home } from './ui/home.js';
 import { MenuBar } from './ui/menubar.js';
-import { APP_VERSION, tooNew } from './version.js';
+import { APP_VERSION, tooNew, IS_PRERELEASE } from './version.js';
 import { loadGrid, saveGrid, resetGrid, gridTick, gridStartup, travelTo, thumbnail, freshen, blankWorld } from './core/worldGrid.js';
 import { Drawings, drawSettings, VZONE_COLOR } from './render/drawings.js';
 import { Compass } from './render/compass.js';
@@ -148,6 +149,13 @@ class App {
     this.biomeChart = new BiomeChart(this, document.getElementById('viewport'));
     this.seismograph = new Seismograph(this, document.getElementById('viewport'));
     this.saveWarning = new SaveWarning(this, document.getElementById('viewport'));
+    this.perfWarning = new PerfWarning(this, document.getElementById('viewport')); // (running slowly: turn off clouds, lower the resolution)
+    { // (which version this is, faintly in the map's top-left corner just under the menu bar)
+      const tag = document.createElement('div');
+      tag.className = 'version-tag';
+      tag.textContent = `v${APP_VERSION}${IS_PRERELEASE ? ' (prerelease)' : ''}`;
+      document.getElementById('viewport').append(tag);
+    }
     if (keep) this.saveWarning.check();
     this.inspector = new Inspector(document.getElementById('inspector'), this);
     this.monthBar = new MonthBar(document.getElementById('monthbar'), this);
@@ -939,6 +947,7 @@ class App {
     const rawDt = this.clock.getDelta(), dt = Math.min(rawDt, 0.1);
     this.frame++;
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    this.perfWarning?.update(rawDt);
 
     const hit = this.pick();
     if (hit) this.lastHit = hit;

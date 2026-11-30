@@ -2968,3 +2968,41 @@ at 60 to near white at 95. Volcanic zones show on it:
 Volcanic cone simulation has a zone already drawn round the summit: an irregular outline about 0.15
 of the map across, with its chamber under the cone, ready to fill and erupt. It is listed under
 Drawings like one you drew.
+
+## Steam eruptions round an eruption, the flank bulge, and two helpers (1.7.5-beta.8)
+
+**Steam (phreatic) eruptions** (`steamBlast` with big, `src/sim/vzones.js`):
+- **When.** In the 3 years before a zone erupts, as the rising magma heats the groundwater over it,
+  and the 3 years after, while the fresh rock cools under it. Strongest right before and right
+  after: the window is (1 − years away ÷ 3)², weighed by how hot and wet the ground is. It applies
+  to every zone eruption (VEI 1+).
+- **What happens.** Bursts of flashing water and no magma: a crater of 3–5.5 cells' radius, ringed by
+  a rough rim of the blocks it threw out. A white column of steam roars up for 5–9 seconds
+  (world.steamColumns, drawn by the effects), with a magnitude 2.8–3.8 quake and a status message.
+  No ash.
+- **Small steam explosions** still happen now and then at any time, as before.
+
+**The flank bulges before a sideways blast** (`flankBulge`):
+- **The plan.** Once a zone's chamber is half full, it decides whether its next eruption will burst
+  out sideways. That's when the eruption will be VEI 4–6 and explosive, and the card's Next sideways
+  blast says Yes, or by chance as for any sideways blast. The flank is the zone's Blast direction,
+  else its lowest, steepest side.
+- **The bulge.** That flank swells into a dome, as magma pushes into it, as at Mount St Helens in
+  1980. It's centred halfway out on that side, a little longer down the slope than across. It
+  grows to 1.5 + 1.4 per VEI over 4 as the chamber fills from half to full.
+- **The eruption** bursts out sideways that way and tears it off. If the card is set to No
+  meanwhile, it sinks back.
+- **Test.** A VEI 5 zone's flank had bulged 0.36 at 61% full, 1.26 at 78% and 2.37 at 93%, then blew
+  out sideways at 300°, the bulge's direction.
+
+**Running slowly** (`src/ui/perfWarning.js`):
+- **When.** The frame rate stays under 18 a second for 6 seconds while the simulation runs.
+- **The banner** says so and offers Turn off clouds, Lower resolution (25% less, not below 25%) and
+  Both, showing only what's left to turn down.
+- **It hides** by itself once the frame rate stays over 30 for 5 seconds. Closing it keeps it away for
+  the session.
+- **Test.** It showed after 6 seconds at 10 fps. Both turned the clouds off and the resolution to 75%,
+  and it hid itself when the frame rate recovered.
+
+**Version label.** The version (and "prerelease") shows faintly in the top-left corner of the map,
+just under the menu bar.
