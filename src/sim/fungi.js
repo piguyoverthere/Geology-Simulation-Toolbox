@@ -47,6 +47,8 @@ function target(world, i) {
   else if (LU === 1) t *= 0.3;       // (ploughed and fertilised fields)
   else if (LU) t *= 0.1;             // (paved, built over)
   if (world.burnt[i] > 0) t *= 1 - 0.8 * Math.min(1, world.burnt[i]);
+  // (fungi live with the plants: a starved seed bank, few kinds of plant coming back, few kinds of fungi)
+  if (world.seedDiv && world.seedDiv.length === world.vegetation.length) t *= 0.35 + 0.65 * world.seedDiv[i];
   if (world.airPollution && world.airPollution[i] > 0.1) t *= 1 - 0.5 * Math.min(1, world.airPollution[i]);
   // (fungi brought in with the Fungi tool: they hold on for years where something grows to host them)
   if (world.inoculum && world.inoculum[i] > 0) t += 0.45 * world.inoculum[i] * Math.min(1, v / 0.5);

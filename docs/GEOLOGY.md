@@ -2826,3 +2826,46 @@ after the column and its spreading umbrella:
   giant one lasts 1.25× (was 1.6×).
 - **Test.** A VEI 8 lasts about 17 seconds, and it advanced at 1.95, 2.0 and 2.05 seconds of eruption
   per real second at 60, 20 and 5 fps.
+
+## Seed banks (`src/sim/seedBank.js`, 1.7.5-beta.3)
+
+Every place has a seed bank: the seed lying dormant in its soil (world.seedBank, 0–1). It also has a
+diversity (world.seedDiv, 0–1), and which tree species are in it is the seed-dispersal memory
+(world.speciesHere). That memory isn't wiped when the trees go, so cleared ground grows back as what
+grew there before. Runs with the dynamics, every 30 frames (Life → Seed banks; Seed carriers 0–3).
+
+**What fills and empties it:**
+- **Forest** fills it toward 0.35 + 0.65 × forest age. Its diversity rises toward 0.25 + 0.45 × tree
+  richness + 0.3 × age, so old growth is fullest and most varied, and keeps that for decades after
+  it's cleared or burnt.
+- **Open ground** loses about 2% of its bank a year (grass and shrubs keep a little).
+- **Farmland** wears it down by 5% a year, its diversity by 6%.
+- **Pavement** seals it off: 40% a year.
+- **Burial kills it.** Lava empties it at once. Fresh rock and thick ash cap it at
+  1 − 0.95 × fresh rock (or 1 − 0.8 × ash), so a pyroclastic or ash blanket leaves it starved.
+- **A starved bank loses species.** Below 0.3 on open ground, kinds of tree drop out of the memory,
+  the faster the emptier it is. Diversity can't exceed what the remaining kinds allow.
+
+**What brings seed in:**
+- **Blown and dropped from forest nearby,** weighted by that forest's own bank and diversity.
+- **Traffic.** Along roads, interstates and paved ground, the bank and its diversity grow, and kinds
+  of tree that grow beside roads anywhere on the map arrive. Where the invasive pine has got loose,
+  its seed comes too (world.seedInv), and it seeds itself into regrowing ground.
+- **Plant-eating animals** bring seed out into starved ground (below 0.5), along with kinds of tree
+  from forest up to a dozen cells away.
+
+**What it does:**
+- Bare ground is colonised only as fast as there is seed for it:
+  0.15 + 0.85 × min(1, 1.6 × bank + cover) of the usual rate.
+- What grows back is limited to the species the bank holds.
+- Fungi grow at 0.35 + 0.65 × its diversity, since they live with the plants.
+
+**Overlays:** Seed bank (pink where invasive pine seed lies in the soil) and Seed bank diversity. The
+inspector shows the bank at a cell.
+
+**Tests:**
+- **Cleared old growth** kept a bank of 0.81 with 4.2 species per cell. **Buried ground** with little
+  forest left nearby fell to 0.28 with 2.3. About 420 frames later the cleared old growth had
+  regrown to 0.44 cover with fungi at 0.33; the buried ground only to 0.27 with fungi at 0.13.
+- **A road** through starved ground raised the bank at its edges from 0.29 to 0.36 and the species
+  from 3.35 to 3.65, while ground away from it stayed at 0.25 and 2.1.

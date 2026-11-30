@@ -47,6 +47,7 @@ import { boxBlur } from '../core/grid.js';
 import { FOREST, FOREST_TYPES, forestTypeAt } from './forests.js';
 import { climateParams, seasonParams, updateTemperature, updatePrecip, updateSnow, seasonalAt } from './climate.js';
 import { updateForestComposition } from './species.js';
+import { seedFactor } from './seedBank.js';
 import { waterParams } from './water.js';
 import { coastParams } from './coast.js';
 
@@ -351,6 +352,8 @@ export function vegetationStep(world) {
       ? p.growth * fungal * (1 + p.riparianBoost * W[i] + 1.5 * salmonFed) * (0.5 + SO[i]) * (0.25 + 0.75 * smoothstep(-2, 12, VT[i]))
         * (seasonal ? 0.3 + 1.1 * smoothstep(0, 10, world.temperature[i] + seasonalAt(world, i, st)) : 1)
       : p.growth * (1 - 0.75 * age);
+    // (bare ground is colonised only as fast as there's seed for it: its seed bank, sim/seedBank.js)
+    if (target > v && world.seedBank) rate *= seedFactor(world, i);
     if (burnt > 0) {
       if (target > v) rate *= 1 - 0.8 * burnt;
       world.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]));

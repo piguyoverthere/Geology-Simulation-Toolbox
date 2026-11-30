@@ -22,6 +22,7 @@ import { triggerLandslide } from './landslides.js';
 import { ecoParams, newAnimal, animalField, canLive, ensureEcology } from './ecology.js';
 import { civParams } from './civilization.js';
 import { SPECIES, treeShares } from './species.js';
+import { seedBankStep } from './seedBank.js';
 
 export const dynParams = {
   floods: true, floodRate: 1,     // river floods in storms and wet seasons
@@ -35,6 +36,8 @@ export const dynParams = {
   wetlandDrainage: true,          // towns drain wetlands for farmland
   rewetWetlands: false,           // towns block the ditches: drained wetlands fill back up
   seedDispersal: true,            // trees spread from where they grow (sim/species.js)
+  seedBanks: true,                // seed in the soil: starved ground grows back slowly, with few species (sim/seedBank.js)
+  seedCarriers: 1,                // how much seed roads and plant-eating animals carry into new ground (× the usual)
   bogs: true,                     // peat bogs build up on cool, flat, waterlogged ground
   invasiveAnimals: true,          // feral pigs and goats, ship rats
   cropPests: true,                // pests and blights in the fields
@@ -69,6 +72,7 @@ export function dynamicsStep(world) {
   if (dynParams.wetlandDrainage || dynParams.rewetWetlands) wetlandStep(world);
   if (dynParams.bogs) bogStep(world);
   if (dynParams.seedDispersal) seedStep(world); else if (world.speciesHere) world.speciesHere = null;
+  if (dynParams.seedBanks) seedBankStep(world, dynParams.seedCarriers); else if (world.seedBank) { world.seedBank = null; world.seedDiv = null; world.seedInv = null; }
   if (dynParams.invasiveAnimals && tick % 10 === 0) invasiveStep(world, news);
   if (dynParams.cropPests) pestStep(world); else if (world.cropPest) world.cropPest.fill(0);
   if (dynParams.urbanHeat && tick % 4 === 0) heatStep(world); else if (!dynParams.urbanHeat && world.heatIsland) world.heatIsland = null;

@@ -75,6 +75,8 @@ export const OVERLAYS = {
   heat: 'Urban heat',
   beaches: 'Starved beaches & levees',
   seeds: 'Seed dispersal',
+  seedBank: 'Seed bank',
+  seedDiv: 'Seed bank diversity',
   fireFollowers: 'Fire followers',
   fungi: 'Fungi & root rot',
   permafrost: 'Permafrost',
@@ -1065,6 +1067,8 @@ const OV_SIMPLE = {
   canopy: { lo: [0.86, 0.92, 0.62], hi: [0.05, 0.25, 0.12], value: (w, i) => canopyHeightAt(w, i) / 70 },
   heat: { lo: [0.98, 0.86, 0.50], hi: [0.86, 0.16, 0.10], value: (w, i) => (w.heatIsland ? w.heatIsland[i] / 2.5 : 0) },
   beaches: { lo: [0.96, 0.66, 0.40], hi: [0.80, 0.20, 0.14], value: (w, i) => (w.starved ? w.starved[i] : 0), base: (w, i) => (w.levee && w.levee[i] > 0 ? [0.20, 0.30, 0.80] : w.shore && w.shore[i] === 1 ? [0.94, 0.86, 0.62] : OV_LAND) },
+  seedBank: { lo: [0.92, 0.84, 0.66], hi: [0.30, 0.20, 0.06], value: (w, i) => (w.seedBank ? w.seedBank[i] : 0), base: (w, i) => (w.seedInv && w.seedInv[i] > 0.15 ? [0.86, 0.30, 0.62] : OV_LAND) },
+  seedDiv: { lo: [0.96, 0.92, 0.70], hi: [0.12, 0.42, 0.30], value: (w, i) => (w.seedDiv ? w.seedDiv[i] : 0) },
   seeds: { lo: [0.86, 0.90, 0.70], hi: [0.10, 0.40, 0.20], value: (w, i) => { const S = w.speciesHere; if (!S || w.vegetation[i] < 0.2) return 0; let b = S[i], c = 0; while (b) { b &= b - 1; c++; } return c / 8; } },
 };
 const PF_NONE = [0.78, 0.78, 0.76], PF_FROZEN = [0.16, 0.36, 0.72], PF_EDGE = [0.62, 0.86, 0.92], PF_THAWING = [0.86, 0.24, 0.16], PF_THAWED = [0.56, 0.40, 0.26], PF_SEA = [0.30, 0.38, 0.48];

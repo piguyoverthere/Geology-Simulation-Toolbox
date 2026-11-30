@@ -145,6 +145,7 @@ export class Inspector {
         w.levee && w.levee[i] > 0 ? ['Levee', dim('a raised river bank holding floods out of the town')] : null,
         w.starved && w.starved[i] > 0.05 ? ['Starved beach', dim('losing its sand: a dam or sea wall cuts off its supply')] : null,
         w.heatIsland && w.heatIsland[i] > 0.2 ? ['Urban heat', `+${w.heatIsland[i].toFixed(1)} °C ${dim('warmer than the country round it')}`] : null,
+        w.seedBank && w.seedBank.length === w.vegetation.length ? ['Seed bank', `${bar(Math.min(1, w.seedBank[i]), '#7a5a2a')} ${dim(`${w.seedBank[i] < 0.15 ? 'starved' : w.seedBank[i] < 0.45 ? 'thin' : 'rich'}, ${w.seedDiv[i] < 0.3 ? 'few kinds' : w.seedDiv[i] < 0.6 ? 'some variety' : 'many kinds'}${w.seedInv && w.seedInv[i] > 0.15 ? ', invasive pine seed' : ''}`)}`] : null,
         w.fungi && w.fungi[i] > 0.03 ? ['Fungi', `${bar(Math.min(1, w.fungi[i]), '#7a4f9a')} ${dim(w.fungi[i] > 0.6 ? 'rich: trees grow faster, soil builds faster' : w.fungi[i] > 0.3 ? 'some fungal life' : 'little fungal life')}`] : null,
         w.rootRot && w.rootRot[i] > 0.03 ? ['Root rot', `${bar(Math.min(1, w.rootRot[i]), '#d0401e')} ${dim(w.rootRot[i] > 0.55 ? 'honey mushroom killing the trees' : 'honey mushroom in the roots')}`] : null,
         v > 0.5 && w.fireproof && w.fireproof[i] > 0.05 ? ['Fire resistance', `${bar(Math.min(1, w.fireproof[i]), '#c8783c')} ${dim(w.fireproof[i] > 0.15 ? 'thick bark: lives through smaller fires' : 'a few thick-barked trees')}`] : null,
