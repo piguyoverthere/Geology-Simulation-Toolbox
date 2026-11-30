@@ -129,16 +129,33 @@ function terraces(world, i, heat, SI) {
  * out from it. Their rifts are cut into the ground when they're first made.
  */
 function hotFields(world, zone, k) {
-  if (zone.fields && zone.fields.length) return zone.fields;
+  // (version 2: on flat ground; areas chosen before that are chosen again)
+  if (zone.fields && zone.fields.length && zone.fieldsV === 2) return zone.fields;
   const N = world.N, M = world.vzMask, H = world.height, ch = zone.ch;
   const count = 1 + Math.floor(rnd() * 3);
   const rr = Math.max(4, Math.min(11, ch.R * 0.35));
-  const out = [];
-  for (let tries = 0; tries < 200 && out.length < count; tries++) {
-    const a = rnd() * 6.283, d = rnd() * ch.R * 0.85;
+  // How much the ground rises and falls across a spot (its relief over the radius, per cell): hot
+  // water pools and spreads on the flats, valley floors and benches, not on slopes
+  const relief = (x, z, r) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let q = 0; q < 16; q++) { const a = (q / 16) * 6.283; for (const f of [0.5, 1]) { const xx = Math.round(x + Math.cos(a) * r * f), zz = Math.round(z + Math.sin(a) * r * f); if (xx < 1 || zz < 1 || xx > N - 2 || zz > N - 2) continue; const h = H[zz * N + xx]; if (h < lo) lo = h; if (h > hi) hi = h; } }
+    return (hi - lo) / r;
+  };
+  // (many candidates, the flattest kept)
+  const cands = [];
+  for (let tries = 0; tries < 400; tries++) {
+    const a = rnd() * 6.283, d = rnd() * ch.R * 0.9;
     const x = Math.round(ch.x + Math.cos(a) * d), z = Math.round(ch.z + Math.sin(a) * d);
     if (x < 4 || z < 4 || x > N - 5 || z > N - 5 || M[z * N + x] !== k + 1) continue;
     const r = rr * (0.7 + 0.6 * rnd());
+    cands.push({ x, z, r, rel: relief(x, z, r) + 0.05 * rnd() });
+  }
+  cands.sort((p, q) => p.rel - q.rel);
+  const out = [];
+  for (const c of cands) {
+    if (out.length >= count) break;
+    if (out.length && c.rel > 0.45) break; // (a second or third only if there's flat ground for it)
+    const { x, z, r } = c;
     if (out.some((f) => Math.hypot(f.x - x, f.z - z) < (f.r + r) * 1.6)) continue;
     const kind = out.length === 0 ? (rnd() < 0.5 ? 'geyser' : 'prismatic') : out[0].kind === 'geyser' && out.length === 1 ? 'prismatic' : rnd() < 0.5 ? 'geyser' : 'prismatic';
     const f = { x, z, r, kind, seed: rnd() * 6.283, vent: z * N + x, rifts: [] };
@@ -146,7 +163,7 @@ function hotFields(world, zone, k) {
     for (let q = 0; q < nr; q++) f.rifts.push({ a: rnd() * 6.283, len: r * (1.6 + 1.6 * rnd()) });
     out.push(f);
   }
-  zone.fields = out;
+  zone.fields = out; zone.fieldsV = 2;
   // (the rifts cut a shallow, ragged crack into the ground)
   for (const f of out) for (const rf of f.rifts) {
     const ex = Math.cos(rf.a), ez = Math.sin(rf.a);
@@ -161,6 +178,33 @@ function hotFields(world, zone, k) {
   }
   world.dirty = true;
   return out;
+}
+
+function flattenField(world, f, SI) {
+  const N = world.N, H = world.height, R = f.r * 1.3 * 1.8;
+  const x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(N - 2, Math.ceil(f.x + R)), z0 = Math.max(1, Math.floor(f.z - R)), z1 = Math.min(N - 2, Math.ceil(f.z + R));
+  // (the area's level: the median of its ground, under any mound)
+  const hs = [];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (fieldDist(f, x, z) < 1) hs.push(H[z * N + x] - (f.kind === 'geyser' ? SI[z * N + x] : 0));
+  if (!hs.length) return;
+  hs.sort((p, q) => p - q);
+  const level = hs[hs.length >> 1];
+  // (not a neat terrace: its edge wanders in and out in lobes and bays, its floor undulates a little
+  // and tilts gently the way the land falls)
+  const sd = Math.round(f.seed * 1000);
+  const gx = (H[f.z * N + Math.min(N - 2, f.x + 3)] - H[f.z * N + Math.max(1, f.x - 3)]) / 6, gz = (H[Math.min(N - 2, f.z + 3) * N + f.x] - H[Math.max(1, f.z - 3) * N + f.x]) / 6;
+  const tilt = Math.min(0.12, Math.hypot(gx, gz) * 0.35), tl = Math.hypot(gx, gz) || 1;
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const d = fieldDist(f, x, z) + 0.45 * (vnoise(x, z, 4, sd) - 0.5) + 0.2 * (vnoise(x, z, 2, sd + 7) - 0.5);
+    if (d >= 1.8) continue;
+    const i = z * N + x;
+    if (world.builtUp && world.builtUp(i)) continue;
+    const w = (d < 0.9 ? 1 : 1 - (d - 0.9) / 0.9) * (0.6 + 0.4 * vnoise(x, z, 3, sd + 3)); // (fading out unevenly round its edge)
+    const lie = 0.5 * (vnoise(x, z, 5, sd + 11) - 0.5) + tilt * (((x - f.x) * gx + (z - f.z) * gz) / tl);
+    const target = level + lie + (f.kind === 'geyser' ? SI[i] : 0);
+    const dh = (target - H[i]) * 0.02 * w;
+    H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
+  }
 }
 
 /** How far (x, z) is into hydrothermal area f: 0 at its heart, 1 at its ragged edge. */
@@ -324,6 +368,10 @@ export function vzoneStep(world) {
     // the hot water up (hotFields); springs, pools, geysers, mats and vents gather in them and
     // along their rifts, not all over the zone
     const fieldsHere = hotFields(world, zone, k);
+    // …and the hot, acid water slowly eats down and spreads out over the ground round each one,
+    // laying sinter in the hollows, so it wears into a flat basin at the area's own level (a geyser's
+    // mound standing up from the flat)
+    for (const f of fieldsHere) flattenField(world, f, SI);
     let hot = 0, hotN = 0;
     for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
       const i = z * N + x;

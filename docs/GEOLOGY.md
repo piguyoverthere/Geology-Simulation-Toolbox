@@ -2901,3 +2901,18 @@ In a test, one zone made a prismatic spring of 8 cells' radius, giving one pool,
 and a sulfur-crusted rift, with about 1,000 cells of open country round it. Another made a geyser
 mound, a prismatic spring and a second geyser mound: 2 geysers, 345 cells of sulfur and the mound
 0.65 high.
+
+**On the flats, and wearing them flatter (1.7.5-beta.5).** Hydrothermal areas now form on flat ground:
+- **Choosing the spot** (`hotFields`). Of 400 candidate spots in the zone, the ones with the least
+  relief across their radius are kept. A second or third area is only made if there is flat enough
+  ground for it (relief under 0.45 a cell). Areas chosen before this version are chosen again.
+- **Flattening** (`flattenField`). Each step the hot, acid water eats down and spreads out over the
+  ground round each area, out to about 1.8 times its size. It pulls the ground 2% of the way toward
+  the area's own level (the median of its ground), so the land wears slowly into a basin. A geyser's
+  mound stands up from that flat.
+- **Not geometric.** The basin's edge wanders in and out with noise, fading unevenly. Its floor
+  undulates a little and tilts gently the way the land falls.
+- **Test.** On a rugged map, the spot chosen had a relief of 1.19 a cell against 2.82 for the zone in
+  general. After 150 zone steps it was worn down to 0.25. Measured from the area's centre, the
+  ground changed out to 13–39 cells depending on direction (the far end includes the zone's
+  swelling), not a circle.
