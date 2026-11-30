@@ -267,5 +267,10 @@
     "date": "2026-11-29",
     "notes": "Hydrothermal features setting; sulfur stays in the soil and turns it acid; volcanic heat on the temperature overlay; Volcanic cone preset starts with a volcanic zone; removed zones fade away; highlights clear when their zone is deleted",
     "prerelease": true
+  },
+  {
+    "version": "1.7.6",
+    "date": "2026-11-29",
+    "notes": "Ash falls from eruption clouds, mushroom clouds, Stop eruption buttons, eruptions on the clock, steam eruptions and flank bulges; seed banks; hydrothermal areas with prismatic springs, geyser mounds and rifts, sulfur in the soil, heat on the temperature map; removed zones fade; a collapsible running-slowly message; seismograph in the Biomes & trees window; no climate change with no people; pausing freezes everything"
   }
 ]
