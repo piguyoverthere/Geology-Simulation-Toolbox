@@ -991,6 +991,9 @@ export class Effects {
       transparent: true, opacity: steamy ? 0.5 : explosive ? 0.55 : 0.95, depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
+    // (glowing lava drawn after the ash clouds: they don't record their depth, so drawn first it was
+    // painted over by any ash cloud behind it; incandescent lava shows through a thin cloud anyway)
+    if (fountain) points.renderOrder = 6;
     const v = ev.vents[Math.floor(ev.vents.length / 2)];
     const light = new THREE.PointLight(0xff6a20, 0, 90, 1);
     light.position.copy(this.renderer.toWorld(v.x, v.z, this.world.sampleHeight(v.x, v.z) + 4));

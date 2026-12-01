@@ -3225,3 +3225,8 @@ Now:
 - **Test.** In a VEI 5 the umbrella's billows were on average 133 out from the vent at 7.5 seconds,
   189 at 10 and 246 at 12.5, spreading past the map's edge. The low clouds went from 58 to 86 out
   over the same time.
+
+**Lava fountains in front of ash clouds.** The ash clouds don't record their depth when drawn (so
+their soft billows blend), and a lava fountain was drawn before them, so any ash cloud behind a
+fountain was painted over it and hid it. The fountain is now drawn after the ash clouds. Glowing lava
+shows through a thin cloud anyway.
