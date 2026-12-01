@@ -3148,3 +3148,17 @@ middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
     time in the air, and piles up into a spatter cone round the vent.
   - **The rest** pours out at the vent as before.
   - **Test.** A VEI 4's lava reached 15 cells from its vent within a few seconds.
+
+**Longer basaltic eruptions and lava rivers (1.7.7c)** (`startEruption`, `lavaStep`, `src/sim/volcanism.js`):
+- **Longer.** A basaltic eruption now lasts 2.5 times as long, pouring out its lava more steadily
+  (70% of the rate), so it puts out about 1.75 times as much lava in all. At the standard speed a
+  VEI 3 runs for about 38 seconds.
+- **Lava rivers.** Runny basalt now gathers into channels instead of spreading as sheets:
+  - **Channelling.** The lava flowing out of a cell is shared among the lower neighbours by the drop
+    squared, not the drop, so most goes the steepest way.
+  - **Hot core.** Lava that is deep (over 0.2) and moving cools at only 35% of the usual rate,
+    roofed and banked by its own crust, so its core stays hot and runs on far.
+  - **Levees.** Thin lava (under 0.25) at the open edges, with two or more sides open, cools 2.6
+    times as fast and freezes into raised banks that hold the stream in.
+- **Test.** On an even slope, halfway through a VEI 3 basaltic eruption, the lava had run 223 cells
+  downhill, to the map's edge, in a stream 9–27 cells wide.

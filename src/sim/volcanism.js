@@ -71,7 +71,7 @@ export const volcanoSettings = {
 };
 
 const LAVA_DT = 0.05;
-let dL = null, dHeat = null;
+let dL = null, moving = null, dHeat = null;
 
 /** Whether an eruption blasts sideways: told to (a bearing, true/'always'), told not to, or by chance. */
 function lateralWanted(settings, vei) {
@@ -130,7 +130,7 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
     lateral: !submarine && type.ash > 0 && !giant && lateralWanted(settings, vei),
     lateralDir: typeof settings.lateral === 'number' ? settings.lateral : typeof settings.lateralDir === 'string' && settings.lateralDir.startsWith('a') ? (parseFloat(settings.lateralDir.slice(1)) * Math.PI) / 180 : null,
     // (big ones last longer, but not without end: at most about twice a moderate one)
-    duration: type.duration * (0.6 + 0.4 * Math.min(1.5, settings.size)) * (giant ? 1.25 : 1),
+    duration: type.duration * (0.6 + 0.4 * Math.min(1.5, settings.size)) * (giant ? 1.25 : 1) * (typeKey === 'basaltic' ? 2.5 : 1), // (a basaltic eruption goes on, pouring out lava for a long time)
     // Explosive eruptions blast at the start; andesite also has smaller ash bursts later on
     ashLeft: type.ash * settings.size * big * 1.8, // (thick enough to see piled on the ground) crater: type.crater * Math.sqrt(settings.size) * (giant ? 1.5 : 1),
     get active() { return this.t < this.duration; },
@@ -207,7 +207,7 @@ function eruptionUpdate(world, ev, dt) {
   if (ev.submarine) { const v0 = ev.vents[0]; if (Math.random() < (ev.submarine === 'shallow' ? 0.9 : 0.5)) (world.quenchSteam ||= []).push(Math.round(v0.z) * N + Math.round(v0.x)); }
   // Lava pours out of each vent, fastest early on and tapering off
   const pulse = 1 - 0.7 * (ev.t / ev.duration);
-  const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : ev.cone ? 0.2 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
+  const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : ev.cone ? 0.2 : 1) * (ev.typeKey === 'basaltic' ? 0.7 : 1)) / ev.vents.length; // (basalt: longer, steadier) // (after a collapse, only a trickle on the caldera floor)
   // (a basaltic eruption fountains part of its lava up into the air: it rains back down round the
   // vent as spatter, out to farther the bigger the eruption, and piles up into a spatter cone)
   const fountainShare = ev.typeKey === 'basaltic' && !ev.submarine ? Math.min(0.45, 0.12 + 0.07 * (ev.vei || 2)) : 0;
@@ -819,8 +819,8 @@ function waterDepth(world, i) {
 export function lavaStep(world, dt = LAVA_DT) {
   const N = world.N, n = N * N;
   const L = world.lava, T = world.lavaTemp, K = world.lavaType, H = world.height;
-  if (!dL || dL.length !== n) { dL = new Float32Array(n); dHeat = new Float32Array(n); }
-  dL.fill(0); dHeat.fill(0);
+  if (!dL || dL.length !== n) { dL = new Float32Array(n); dHeat = new Float32Array(n); moving = new Uint8Array(n); }
+  dL.fill(0); dHeat.fill(0); moving.fill(0);
   let any = false;
   const nb = [0, 0, 0, 0], wts = [0, 0, 0, 0];
 
@@ -838,21 +838,25 @@ export function lavaStep(world, dt = LAVA_DT) {
         L[i] -= Math.min(L[i], L[i] * 0.3 + 0.02);
         if (L[i] < 1e-3) { L[i] = 0; T[i] = 0; continue; }
       }
-      let total = 0;
+      let total = 0, wsum = 0;
+      // (runny basalt gathers into the steepest way down: the drops squared, so most of it goes the
+      // one way and it runs as a stream, a lava river, rather than spreading as a sheet)
+      const chan = type.rock === ROCK_INDEX.basalt;
       for (let k = 0; k < 4; k++) {
         const j = nb[k];
         wts[k] = 0;
         if (j < 0) continue;
         const d = s - (H[j] + L[j]) - type.yield;
-        if (d > 0) { wts[k] = d; total += d; }
+        if (d > 0) { wts[k] = chan ? d * d : d; total += d; wsum += wts[k]; }
       }
       if (total <= 0) continue;
       // Hot lava runs; cooling lava stiffens
       const temp = T[i];
       const amount = Math.min(L[i] * 0.45, type.fluidity * temp * temp * total * dt * 6);
+      if (chan && amount > 1e-4) moving[i] = 1;
       for (let k = 0; k < 4; k++) {
         if (wts[k] <= 0) continue;
-        const q = amount * wts[k] / total;
+        const q = amount * wts[k] / wsum;
         dL[nb[k]] += q; dHeat[nb[k]] += q * temp;
         if (L[nb[k]] < 1e-3) K[nb[k]] = K[i];
       }
@@ -869,7 +873,16 @@ export function lavaStep(world, dt = LAVA_DT) {
     T[i] = Math.max(0, heat / L[i]);
     const type = TYPE_LIST[K[i]];
     // Thin lava loses heat faster; a thick flow keeps a hot core
-    T[i] -= type.cool * dt * (0.4 + 0.6 / (L[i] + 0.4));
+    let coolK = 1;
+    if (type.rock === ROCK_INDEX.basalt) {
+      // (a lava river: its deep, moving core, roofed and banked by its own crust, keeps its heat and
+      // runs on a long way; its thin, still edges chill fast and freeze into levees that hold it in)
+      let open = 0;
+      for (const j of [i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < n && L[j] < 1e-3) open++;
+      if (moving[i] && L[i] > 0.2) coolK = 0.35;
+      else if (open >= 2 && L[i] < 0.25) coolK = 2.6;
+    }
+    T[i] -= type.cool * dt * (0.4 + 0.6 / (L[i] + 0.4)) * coolK;
     world.vegetation[i] = 0;
     // Under water the lava doesn't push the water aside: it's quenched the moment it meets it, into
     // pillow lava and glassy rubble, in a cloud of steam. It piles up where it comes out, only
