@@ -66,7 +66,7 @@ export function fireFollowerStep(world) {
       const nb = [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, z > 0 ? i - N : -1, z < N - 1 ? i + N : -1];
       for (const j of nb) if (j >= 0 && !label[j] && B[j] >= 0.15 && H[j] >= sea) { label[j] = next; queue[tail++] = j; }
     }
-    if (burning) continue; // (still burning: wait until it's out to know how big it was)
+    if (burning) continue; // (still burning: wait until it is out to know how big it was)
     const size = tail, sm = smallness(size);
     for (let q = 0; q < tail; q++) {
       const i = queue[q];

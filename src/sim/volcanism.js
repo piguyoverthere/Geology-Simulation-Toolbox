@@ -65,7 +65,7 @@ export const volcanoSettings = {
   size: 1,          // scales eruption volume / ash
   lateral: 'auto',  // the Erupt tool's sideways blasts: 'auto' (now and then), 'always' or 'never'
   lateralDir: 'auto', // 'auto' (down the steepest flank) or 'a<degrees>' (towards that bearing, as Wind direction)
-  lateralChance: 1, // how likely a sideways blast is when it's left to chance (× the natural odds; 0 = never)
+  lateralChance: 1, // how likely a sideways blast is when it is left to chance (× the natural odds; 0 = never)
   intrusion: 'pluton',
   wind: [1, 0.35],  // ash drifts downwind
 };
@@ -772,7 +772,7 @@ function depositRock(world, i, thick, rock) {
     world.rockBorn[i] = simYear();
   }
   world.height[i] = h + thick;
-  world.prevHeight[i] = world.height[i]; // the vegetation step shouldn't count this as erosion
+  world.prevHeight[i] = world.height[i]; // the vegetation step should not count this as erosion
   world.humus[i] = 0;                    // the old soil is buried
   world.forestAge[i] = 0;
 }

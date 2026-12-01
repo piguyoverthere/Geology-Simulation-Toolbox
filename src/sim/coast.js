@@ -232,7 +232,7 @@ export function coastStep(world) {
   // spot is replaced patch by patch over several years (the new one starting sparse and filling in).
   const ph = seasonParams.phase;
   let years = seasonParams.enabled ? (ph - (world.seaPhase ?? ph) + 1) % 1 : 1 / 360;
-  if (years > 0.1) years = 0.1; // (a jump in the calendar doesn't count as years passing)
+  if (years > 0.1) years = 0.1; // (a jump in the calendar does not count as years passing)
   world.seaPhase = ph;
   if (!world.coastInit || world.seaClimate === undefined) world.seaClimate = climateParams.seaTemp;
   else world.seaClimate += (climateParams.seaTemp - world.seaClimate) * Math.min(1, years / 3);
@@ -686,7 +686,7 @@ export function drownedGrassStep(world) {
   if (!world.beachType || world.beachType.length !== n) { world.beachType = new Int8Array(n); world.beachType.fill(SHORE.sand); }
   if (!world.beachSalt || world.beachSalt.length !== n) {
     world.beachSalt = new Float32Array(n);
-    for (let i = 0; i < n; i++) if (world.beachSand[i] > 0) world.beachSalt[i] = Math.min(1, world.beachSand[i]); // (beaches from before: salty to the degree they're still beach)
+    for (let i = 0; i < n; i++) if (world.beachSand[i] > 0) world.beachSalt[i] = Math.min(1, world.beachSand[i]); // (beaches from before: salty to the degree they are still beach)
   }
   const BS = world.beachSand, WG = world.wasGrass, BT = world.beachType, SH = world.shore, SALT = world.beachSalt;
   const rainNow = seasonalRain();

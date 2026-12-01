@@ -249,7 +249,7 @@ export class Effects {
         const [ox, oz] = disc(st.seed + 500 + j * 5.31, st.r * 1.2);
         const x = st.x + ox, z = st.z + oz;
         if (x < 0 || z < 0 || x > N - 1 || z > N - 1) continue;
-        if (hash(st.seed + j * 4.3) > intensityAt(st, x, z)) continue; // only where it's raining
+        if (hash(st.seed + j * 4.3) > intensityAt(st, x, z)) continue; // only where it is raining
         const i = clampCell(x, N) + clampCell(z, N) * N;
         const ground = w.height[i] + w.water[i];
         const top = Math.max(base, ground + 2);
@@ -787,7 +787,7 @@ export class Effects {
       const x = fpos.getX(k) + F.vel[k * 3] * dt, y = fpos.getY(k) + F.vel[k * 3 + 1] * dt, z = fpos.getZ(k) + F.vel[k * 3 + 2] * dt;
       const g = r.toGrid({ x, z });
       const ground = g.x >= 0 && g.z >= 0 && g.x < w.N - 1 && g.z < w.N - 1 ? w.sampleHeight(g.x, g.z) : -1e9;
-      if (F.life[k] <= 0 || y <= ground + 0.2) { F.life[k] = 0; fpos.setY(k, -9999); continue; } // (landed: it's in the ash layer now)
+      if (F.life[k] <= 0 || y <= ground + 0.2) { F.life[k] = 0; fpos.setY(k, -9999); continue; } // (landed: it is in the ash layer now)
       alive++;
       fpos.setXYZ(k, x, y, z);
     }

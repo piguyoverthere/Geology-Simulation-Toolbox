@@ -33,7 +33,7 @@ export class Home {
     const head = el('div', 'home-head');
     head.append(el('h1', '', 'Geology Simulation Toolbox'), el('div', 'home-sub', 'Your simulations are kept in this browser. Export one to a file to keep it safe or move it to another computer.'));
     const actions = el('div', 'home-actions');
-    const guide = btn('📖 Guide', () => { location.href = `${SITE_ROOT}docs.html`; });
+    const guide = btn('Guide', () => { location.href = `${SITE_ROOT}docs.html`; });
     guide.title = 'How to use the toolbox, and how each part of the simulation works';
     // (how the list is sorted: remembered between visits)
     try { this.sortBy = localStorage.getItem('homeSort') || 'updated'; } catch { this.sortBy = 'updated'; }
@@ -63,7 +63,7 @@ export class Home {
     this.side = el('aside', 'home-side');
     this.side.hidden = true;
     const mainCol = el('div', 'home-main');
-    if (IS_PRERELEASE) mainCol.append(el('div', 'home-pre-banner', `⚗ You're running ${APP_VERSION}, an experimental prerelease: it may be unstable. Simulations saved here may not open cleanly in older versions: try it on a copy.`));
+    if (IS_PRERELEASE) mainCol.append(el('div', 'home-pre-banner', `You are running ${APP_VERSION}, an experimental prerelease: it may be unstable. Simulations saved here may not open cleanly in older versions: try it on a copy.`));
     mainCol.append(head, actions, this.status, this.list, foot);
     box.append(mainCol, this.side);
     root.append(box);
@@ -109,7 +109,7 @@ export class Home {
     S.textContent = '';
     S.hidden = !pre.length;
     if (!pre.length) return;
-    S.append(el('h3', '', '⚗ Try a prerelease'), el('p', 'home-side-note', 'Experimental versions with features still being worked on. They might be unstable, and a simulation you open and save in one can\'t be opened again in this version (going back to an older version isn\'t supported), so try them on a new simulation or an exported copy.'));
+    S.append(el('h3', '', 'Prerelease versions'), el('p', 'home-side-note', 'Experimental versions with features still being worked on. They might be unstable, and a simulation you open and save in one cannot be opened again in this version (going back to an older version is not supported), so try them on a new simulation or an exported copy.'));
     for (const v of pre) {
       const card = el('div', 'home-pre');
       card.append(el('div', 'home-pre-ver', v.version), el('div', 'home-pre-notes', v.notes || ''), el('div', 'home-pre-date', v.date || ''));
@@ -122,7 +122,7 @@ export class Home {
     const L = this.list;
     L.textContent = '';
     let sims = [];
-    try { sims = await listSims(); } catch (err) { this.setStatus(`This browser won't let the page store data, so simulations can't be kept: ${err.message}`); }
+    try { sims = await listSims(); } catch (err) { this.setStatus(`This browser will not let the page store data, so simulations cannot be kept: ${err.message}`); }
     if (!sims.length) { L.append(el('div', 'home-empty', 'No simulations yet. Make a new one to begin.')); return; }
     const by = { updated: (a, b) => (b.updated || 0) - (a.updated || 0), name: (a, b) => a.name.localeCompare(b.name), created: (a, b) => (b.created || 0) - (a.created || 0), oldest: (a, b) => (a.created || 0) - (b.created || 0) }[this.sortBy] || ((a, b) => (b.updated || 0) - (a.updated || 0));
     sims.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
@@ -142,7 +142,7 @@ export class Home {
     const row = el('div', 'home-card-actions');
     row.append(btn('Open', () => { autoFullscreen(); this.app.openSim(s.id); }, 'primary'));
     // (saved by a newer version of the app: it can still be opened here, with a warning)
-    if (tooNew(s.appVersion)) { const warn = el('span', 'home-newer', `⚠ saved by version ${s.appVersion}`); warn.title = `Saved by version ${s.appVersion}, newer than this one (${APP_VERSION}): opening it here may lose or break what the newer version added.`; row.append(warn); }
+    if (tooNew(s.appVersion)) { const warn = el('span', 'home-newer', `Saved by version ${s.appVersion}`); warn.title = `Saved by version ${s.appVersion}, newer than this one (${APP_VERSION}): opening it here may lose or break what the newer version added.`; row.append(warn); }
     // Earlier saves to roll back to
     if (s.history && s.history.length) {
       const sel = el('select', 'home-history');
@@ -179,7 +179,7 @@ export class Home {
           if (s.id === this.app.simMeta?.id) await this.app.autosave(); // (its latest state first)
           const c = await duplicateSim(s.id, n.trim().slice(0, 60));
           this.setStatus(c ? `Copied "${s.name}" to "${c.name}".` : 'That simulation could not be found.');
-        } catch (err) { this.setStatus(`Couldn't copy: ${err.message}`); }
+        } catch (err) { this.setStatus(`Could not copy: ${err.message}`); }
         await this.render();
       }),
       btn('Export', () => this.exportSim(s)),
@@ -188,7 +188,7 @@ export class Home {
         if (n && n.trim()) { await updateSim(s.id, { name: n.trim().slice(0, 60) }); await this.render(); }
       }),
       btn('Delete', async () => {
-        if (!confirm(`Delete "${s.name}" for good? Its saves and history in this browser are removed and can't be brought back (export it first to keep a copy).`)) return;
+        if (!confirm(`Delete "${s.name}" for good? Its saves and history in this browser are removed and cannot be brought back (export it first to keep a copy).`)) return;
         await deleteSim(s.id);
         this.setStatus(`Deleted "${s.name}".`);
         await this.render();
@@ -223,7 +223,7 @@ export class Home {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       this.setStatus(`Exported "${s.name}" (${(blob.size / 1e6).toFixed(1)} MB).`);
-    } catch (err) { this.setStatus(`Couldn't export: ${err.message}`); }
+    } catch (err) { this.setStatus(`Could not export: ${err.message}`); }
   }
 
   importFile() {
@@ -245,7 +245,7 @@ export class Home {
         await addSim(meta);
         this.setStatus(`Imported "${meta.name}". Open it from the list.`);
         await this.render();
-      } catch (err) { this.setStatus(`Couldn't import ${file.name}: ${err.message}`); }
+      } catch (err) { this.setStatus(`Could not import ${file.name}: ${err.message}`); }
     };
     input.click();
   }
@@ -269,7 +269,7 @@ export class Home {
     field('Terrain', preset, 'The kind of landscape to start from (some come with their own climate and sea).');
     const seedRow = el('div', 'home-seed');
     const seed = Object.assign(el('input'), { type: 'number', value: Math.floor(Math.random() * 100000), min: 0 });
-    seedRow.append(seed, btn('🎲', (e) => { e.preventDefault(); seed.value = Math.floor(Math.random() * 100000); }));
+    seedRow.append(seed, btn('Random', (e) => { e.preventDefault(); seed.value = Math.floor(Math.random() * 100000); }));
     field('Seed', seedRow, 'The same terrain and seed always make the same map.');
     const size = el('select');
     for (const n of SIZES) { const o = el('option', '', `${n} × ${n}${n === 256 ? ' (standard)' : n > 256 ? ' (slower)' : ''}`); o.value = n; size.append(o); }
@@ -300,7 +300,7 @@ export class Home {
     f.append(btns);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      autoFullscreen(); // (while it's still the click that made it)
+      autoFullscreen(); // (while it is still the click that made it)
       const meta = newSimMeta({
         name: name.value.trim() || 'New simulation', N: +size.value, preset: preset.value, seed: +seed.value || 1,
         settings: { sea: sea.value, seaLevel: +level.value, seasons: seasons.checked, civ: civ.checked, erosion: erosion.checked, wildlife: wildlife.checked },

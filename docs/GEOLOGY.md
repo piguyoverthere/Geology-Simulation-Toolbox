@@ -3107,3 +3107,27 @@ meltwater into a crater. Two guards now stop this:
   the highest surface beside it (it's put 0.3 over it instead), whatever left it there.
 - **Test.** A column of 10 extra water in one cell was drawn just 0.3 above its neighbours, and 40
   frames later it had levelled out.
+
+## 1.7.7
+
+**A more formal interface.**
+- **Emoji.** Decorative emoji are gone from the panels, windows and messages:
+  - **Panels and windows:** the settings tabs, the Home button, the Graphs and Biomes & trees
+    headings, the Drawings buttons (now Protect, Limit and Rules), the town, footpath and probe
+    lists, the prerelease notices on the home screen, and the Random seed button.
+  - **Labels and messages:** the town labels (now "· illness", "· timber shortage", "· smog"), the
+    fire labels ("(burning)"), the year banner, the save and performance warnings, the Play/Pause
+    button and the Tools menu.
+  - **Kept.** The tool bar keeps its icons, since there is no room for text in those buttons. The
+    functional marks (✕ to close, ▸/▾ to open and close, ✓, ★, ⌘) stay too.
+- **Wording.** Contractions are written out in the interface's text, and the status messages are
+  worded more formally (for example "No eruption is in progress", "phreatic (steam) eruption,
+  without ash", "Interstate closed: buried sections are under reconstruction").
+
+**Interstate eraser** (Civilization tools, `eraseInterstateAt`, `src/sim/civilization.js`). Paint over
+an interstate to remove just that stretch: its road, bridges and record for rebuilding go, and the
+graded ground is left open. The sections either side stay as they are. (Shift with the Interstate
+tool still removes a whole interstate.) In a test a brush of radius 5 took 29 cells out of the
+middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
+
+**No columns of water** (1.7.6e, released with this). See above.

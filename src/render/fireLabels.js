@@ -32,7 +32,7 @@ export class FireLabels {
       this.v.copy(p).project(app.camera);
       const visible = this.v.z < 1 && Math.abs(this.v.x) < 1.1 && Math.abs(this.v.y) < 1.1;
       const size = f.cells >= 1000 ? `${(f.cells / 1000).toFixed(f.cells >= 10000 ? 0 : 1)}k` : `${f.cells}`;
-      const text = `${f.active ? '🔥' : ''}${f.name} · #${f.id} · yr ${f.year}${f.endYear && f.endYear !== f.year ? `–${f.endYear}` : ''} · ${size} cells`;
+      const text = `${f.name}${f.active ? ' (burning)' : ''} · #${f.id} · yr ${f.year}${f.endYear && f.endYear !== f.year ? `–${f.endYear}` : ''} · ${size} cells`;
       const px = ((this.v.x + 1) / 2) * rect.width, py = ((1 - this.v.y) / 2) * rect.height;
       // (estimated box: centred above the point, about 6 px a character, 18 px tall, with a margin)
       const hw = text.length * 3.1 + 10, box = [px - hw, py - 20, px + hw, py + 2];

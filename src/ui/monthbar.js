@@ -81,7 +81,7 @@ export class MonthBar {
     const part = day <= 10 ? 'Early' : day <= 20 ? 'Mid' : 'Late';
     const yk = YEAR_KINDS[seasonParams.yearKind] || YEAR_KINDS.normal;
     this.label.innerHTML = on
-      ? `<b>${part} ${FULL[month]}</b> <span>${SEASON[month]} · year ${seasonParams.year || 1}</span>${yk.short ? ` <span class="mb-year mb-${seasonParams.yearKind}">${yk.short}</span>` : ''}${this.app.world.greatStormActive ? ' <span class="mb-year mb-hot">🌀 Great storm <button class="mb-stop" title="Stop the great storm now: it blows out and its surge drains off the land">Stop</button></span>' : ''}`
+      ? `<b>${part} ${FULL[month]}</b> <span>${SEASON[month]} · year ${seasonParams.year || 1}</span>${yk.short ? ` <span class="mb-year mb-${seasonParams.yearKind}">${yk.short}</span>` : ''}${this.app.world.greatStormActive ? ' <span class="mb-year mb-hot">Great storm <button class="mb-stop" title="Stop the great storm now: it blows out and its surge drains off the land">Stop</button></span>' : ''}`
       : '<b>Seasons off</b>';
   }
 }

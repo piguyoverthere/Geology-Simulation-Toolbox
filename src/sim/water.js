@@ -33,7 +33,7 @@ export const waterParams = {
   stagnantEvap: 1,     // still, shallow standing water on land (puddles, ponds, swampy sheets) evaporates this many times faster
   infiltration: 0.12,  // depth per second shallow water on land soaks into the soil (dry soil, plants: faster)
   minTilt: 0.02,       // keeps a little erosion going on near-flat river beds
-  critSpeed: 0.4,      // flow slower than this can't lift grains off the bed (Hjulström/Shields threshold)
+  critSpeed: 0.4,      // flow slower than this cannot lift grains off the bed (Hjulström/Shields threshold)
   maxConcentration: 0.3, // most sediment a unit of water depth can carry
   channelDepth: 2,     // flow this deep carries full capacity; shallower sheet flow carries less
   damping: 0.997,      // flux friction per step: calms sloshing in pools without choking river flow
@@ -272,7 +272,7 @@ export function waterStep(world) {
     // (a stream on the drainage network, sim/rivers.js, is shaded by its banks and kept moving: it
     // loses far less, so small streams hold on long enough to join up into rivers)
     if (world.riverInflow && world.riverInflow[i] > 0 && B[i] >= sea) er *= 0.35;
-    D[i] *= 1 - Math.min(0.06, evapK * er); // (at most 6% of it a step, however high the setting: a pool shrinks steadily, it doesn't blink out and refill)
+    D[i] *= 1 - Math.min(0.06, evapK * er); // (at most 6% of it a step, however high the setting: a pool shrinks steadily, it does not blink out and refill)
     if (D[i] > 0 && B[i] >= sea && SM) {
       const x = i % N, z = (i / N) | 0;
       const gx = x > 0 && x < N - 1 ? (B[i + 1] - B[i - 1]) * 0.5 : 0, gz = z > 0 && z < N - 1 ? (B[i + N] - B[i - N]) * 0.5 : 0;

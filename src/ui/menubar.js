@@ -101,13 +101,13 @@ export class MenuBar {
         toggle('Civilization', () => app.civParams, 'enabled'),
         toggle('Sea', () => app.sim, 'seaEnabled', () => app.applySea()),
         '-',
-        { label: 'Stop all eruptions', action: () => { const k = app.stopEruptions(); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'Nothing is erupting'); } },
+        { label: 'Stop all eruptions', action: () => { const k = app.stopEruptions(); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'No eruption is in progress'); } },
         '-',
         { label: 'Generate new terrain', action: () => { if (confirm('Replace this map with newly generated terrain (same preset and seed settings as the Terrain panel)?')) app.generate(); } },
       ],
       Tools: () => {
         const groups = [...new Set(Object.values(TOOLS).map((t) => t.group))];
-        return groups.map((g) => ({ label: g, sub: () => Object.entries(TOOLS).filter(([, t]) => t.group === g).map(([id, t]) => ({ label: `${t.icon}  ${t.label}`, key: toolKey(id), checked: () => app.tool === id, action: () => app.setTool(id) })) }));
+        return groups.map((g) => ({ label: g, sub: () => Object.entries(TOOLS).filter(([, t]) => t.group === g).map(([id, t]) => ({ label: t.label, key: toolKey(id), checked: () => app.tool === id, action: () => app.setTool(id) })) }));
       },
       Window: [
         { label: 'Graphs', checked: () => !!app.toolbox.graphsOpen?.(), action: () => app.toolbox.setGraphsOpen?.(!app.toolbox.graphsOpen()) },
@@ -191,7 +191,7 @@ export class MenuBar {
 
   refresh() {
     const app = this.app;
-    this.play.textContent = app.sim.running ? '❚❚ Pause' : '▶ Play';
+    this.play.textContent = app.sim.running ? 'Pause' : 'Play';
     this.play.classList.toggle('running', !!app.sim.running);
     this.simName.textContent = app.simMeta ? app.simMeta.name : '';
   }

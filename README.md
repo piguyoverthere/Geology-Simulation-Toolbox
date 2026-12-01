@@ -114,6 +114,7 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
 - **Compass rose** (top left of the map, View → Show compass): a small 3D rose that turns and tilts
   with the view, marked in the bearings the Blast direction and Wind direction settings use (0° E,
   90° S, 180° W, 270° N).
+- **Interstate eraser** brush: paint over an interstate to remove just that stretch.
 - **Interstate** tool (🛣): one long graded highway across the whole map, sweeping along the contours
   and bending toward towns, trail junctions, shores and parks, with bridges and embankments, kept up
   by the state. Ash or lava closes a stretch until it's rebuilt. Where two cross, an interchange

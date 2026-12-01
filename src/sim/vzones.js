@@ -170,7 +170,7 @@ function hotFields(world, zone, k) {
   const flatEnough = 0.45 + 0.12 * Math.max(0, count - 3), gap = count > 3 ? 1.2 : 1.6;
   for (const c of cands) {
     if (out.length >= count) break;
-    if (out.length && c.rel > flatEnough) break; // (another only if there's flat ground for it)
+    if (out.length && c.rel > flatEnough) break; // (another only if there is flat ground for it)
     const { x, z, r } = c;
     if (out.some((f) => Math.hypot(f.x - x, f.z - z) < (f.r + r) * gap)) continue;
     const kind = out.length === 0 ? (rnd() < 0.5 ? 'geyser' : 'prismatic') : out[0].kind === 'geyser' && out.length === 1 ? 'prismatic' : rnd() < 0.5 ? 'geyser' : 'prismatic';
@@ -590,7 +590,7 @@ export function vzoneStep(world) {
       const win = Math.max(pre, post * 0.8);
       if (win > 0 && rnd() < 1 - Math.exp(-years * 5 * win * win * (0.6 + 0.4 * Math.min(1, wetHeat * 2)))) {
         steamBlast(world, zone, k, vents, true);
-        world.vzNews = `${zone.name}: a steam eruption (no ash)`;
+        world.vzNews = `${zone.name}: phreatic (steam) eruption, without ash`;
       }
     }
     // --- The flank bulges before a sideways blast ---
@@ -831,7 +831,7 @@ function zoneCrater(world, zone, k, vei) {
   ringH.sort((p, q) => p - q);
   const rim = ringH[Math.floor(ringH.length * 0.25)];
   const depth = 2 + 0.8 * (vei - 5) + 0.4 * zone.strength; // (a few units: 3.2 at VEI 6, 4.8 at VEI 8)
-  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : Math.max(rim - depth, rim - 2); // (a low-lying zone: barely sinks, the sea isn't let in)
+  const floor = rim > sea + 2.5 ? Math.max(rim - depth, sea + 1.2) : Math.max(rim - depth, rim - 2); // (a low-lying zone: barely sinks, the sea is not let in)
   // (the crater's shape: not the outline you drew, straight sides and all, but a natural one of
   // about the zone's size, round the chamber, with a wandering, ragged rim; the walls slope up
   // over the outer half)

@@ -63,7 +63,7 @@ export const HABITS = {
   killsTrees: ['Kills the trees it eats', 'Kills whole stands of the trees it eats (like bark beetles), leaving grey dead wood that burns fiercely.'],
   fertilises: ['Fertilises the ground', 'Its droppings enrich the soil where it lives: plants grow faster.'],
   roots: ['Roots up the ground', 'Digs up the soil for roots and grubs (like feral pigs): the soil is broken up and washes away, and seedlings are torn up.'],
-  overbrowse: ['Strips the young trees', 'Browses every seedling and sapling it can reach (like feral goats): woods and scrub where it lives can\'t grow back, and bare slopes erode.'],
+  overbrowse: ['Strips the young trees', 'Browses every seedling and sapling it can reach (like feral goats): woods and scrub where it lives cannot grow back, and bare slopes erode.'],
   runsRivers: ['Swims up rivers in autumn', 'Lives at sea, then each autumn runs up the rivers to spawn in cool, clean water (like salmon), fertilising the stream banks. Next year\'s run depends on how many made it.'],
 };
 
@@ -87,7 +87,7 @@ export function newAnimal(opts = {}) {
     roam: opts.roam ?? 3,
     habits: { ...(opts.habits || {}) },
     migrates: opts.migrates || 'none',
-    tempMin: opts.tempMin ?? -10,   // °C: the range it's comfortable in (air on land, water at sea)
+    tempMin: opts.tempMin ?? -10,   // °C: the range it is comfortable in (air on land, water at sea)
     tempMax: opts.tempMax ?? 30,
     stock: 1, // (runs up rivers: this year's run strength)
   };
@@ -292,7 +292,7 @@ function stepAnimal(world, a, M, sea, k) {
     dp -= 0.12 * k * hu * hu * p; // (starving)
     if (hunted) dp -= 0.25 * k * hunted[i] * p * (ecoParams.predation ?? 1);
     if (hb.avoidsSnow && SNW && SNW[i] > 1.2) dp -= 0.02 * k * p * wint;
-    if (sick && p > 0.35) dp -= 0.12 * k * p * (p - 0.2); // (an outbreak: worst where they're crowded)
+    if (sick && p > 0.35) dp -= 0.12 * k * p * (p - 0.2); // (an outbreak: worst where they are crowded)
     if (hb.pollution && ((PO && PO[i] > 0.4) || (world.riverPollution && world.riverPollution[i] > 0.3))) dp -= 0.1 * k * p;
     if (M.seaM[i] && OX && OX[i] < 0.35) dp -= 0.15 * k * p; // (suffocating)
     p = Math.max(0, Math.min(1.5, p + dp));

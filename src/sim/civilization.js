@@ -129,7 +129,7 @@ function nearestWater(world) {
 }
 
 /**
- * Protected zones: polygons you draw (Drawings → 🛡 Protect) are kept wild. No town is founded or
+ * Protected zones: polygons you draw (Drawings → Protect) are kept wild. No town is founded or
  * built there, no farmland cleared, no industry, and roads between towns go around them.
  * world.protectedZone is the rasterised mask (1 = protected).
  */
@@ -172,14 +172,14 @@ export function markOldField(world, i) {
  * protected zone has all those on land). Each is a bit in world.zoneFlags.
  */
 export const RESTRICTIONS = [
-  { key: 'towns', bit: 1, icon: '🏘', label: 'No new towns', help: 'No towns are founded inside, and towns don\'t spread their streets or industry into it (or build harbours there).' },
+  { key: 'towns', bit: 1, icon: '🏘', label: 'No new towns', help: 'No towns are founded inside, and towns do not spread their streets or industry into it (or build harbours there).' },
   { key: 'fields', bit: 2, icon: '🌾', label: 'No fields', help: 'No land inside is cleared for fields.' },
-  { key: 'timber', bit: 4, icon: '🌲', label: 'No timber plantations', help: 'Towns don\'t plant or fell timber inside (your own painted plantations still can be painted).' },
+  { key: 'timber', bit: 4, icon: '🌲', label: 'No timber plantations', help: 'Towns do not plant or fell timber inside (your own painted plantations still can be painted).' },
   { key: 'roads', bit: 8, icon: '🛣', label: 'No roads', help: 'Roads between towns, forest tracks and road widening keep out (they go round it, unless there is truly no other way). Footpaths are still allowed.' },
   { key: 'earthworks', bit: 16, icon: '⛏', label: 'No earthworks', help: 'No terracing, quarrying, quays, breakwaters, dams, or spoil dumped there.' },
-  { key: 'hunting', bit: 32, icon: '🏹', label: 'No hunting', help: 'Towns don\'t hunt your animals inside.' },
-  { key: 'fishing', bit: 64, icon: '🎣', label: 'No fishing', help: 'Boats don\'t fish or trawl the sea inside (a marine reserve).' },
-  { key: 'fires', bit: 128, icon: '🔥', label: 'No fires set', help: 'Towns don\'t burn land inside to clear it, and no fires get away from them there (lightning still can).' },
+  { key: 'hunting', bit: 32, icon: '🏹', label: 'No hunting', help: 'Towns do not hunt your animals inside.' },
+  { key: 'fishing', bit: 64, icon: '🎣', label: 'No fishing', help: 'Boats do not fish or trawl the sea inside (a marine reserve).' },
+  { key: 'fires', bit: 128, icon: '🔥', label: 'No fires set', help: 'Towns do not burn land inside to clear it, and no fires get away from them there (lightning still can).' },
 ];
 const Z = Object.fromEntries(RESTRICTIONS.map((r) => [r.key, r.bit]));
 const LIMITED_BIT = 256;
@@ -523,7 +523,7 @@ export function buildBreakwater(world, t) {
     world.dirty = true;
     return true;
   }
-  t.breakwaters = k + 1; // (nowhere suitable: don't keep trying)
+  t.breakwaters = k + 1; // (nowhere suitable: do not keep trying)
   return false;
 }
 
@@ -887,7 +887,7 @@ function buildDam(world, t) {
       if (H[jj] >= crest) continue;
       H[jj] = crest; world.prevHeight[jj] = crest; world.water[jj] = 0;
       LU[jj] = 7; world.paved[jj] = 1; world.civOwner[jj] = t.num; world.vegetation[jj] = 0;
-      if (world.dam) world.dam[jj] = 2; // (fish can't get past)
+      if (world.dam) world.dam[jj] = 2; // (fish cannot get past)
     }
   }
   // The work muddies and fouls the river below
@@ -1147,7 +1147,7 @@ function timberStep(world, t, farmCells, R) {
     for (let dz = -4; dz <= 4; dz += 2) for (let dx = -4; dx <= 4; dx += 2) {
       const j = (z + dz) * N + x + dx;
       if (LU[j] || H[j] < sea + 0.5 || world.water[j] > 0.1 || zoneHas(world, j, Z.timber)) continue;
-      if (FS[j] < 0.6 || (HU && HU[j] < 0.08)) continue; // (worn-out or thin-soiled ground isn't planted again until its soil has recovered)
+      if (FS[j] < 0.6 || (HU && HU[j] < 0.08)) continue; // (worn-out or thin-soiled ground is not planted again until its soil has recovered)
       s += forestSuitability(world, j); c++;
     }
     const score = s / 25 - d / (reach * 4) + (V[z * N + x] > 0.6 ? 0.3 : 0); // (an existing forest first)
@@ -1380,7 +1380,7 @@ export function removeTown(world, t) {
 function pave(world, i, owner, use) {
   const N = world.N, H = world.height, x = i % N, z = (i / N) | 0;
   if (use === 3 && world.roadH) world.roadH[i] = NaN; // (a road laid or relaid: its ground height taken afresh)
-  if (world.channel && world.channel[i]) { // (canals and sewers aren't paved over: a road bridges them)
+  if (world.channel && world.channel[i]) { // (canals and sewers are not paved over: a road bridges them)
     if (use === 3) { world.landUse[i] = 3; world.bridge[i] = 1; world.paved[i] = 1; world.roadCond[i] = 1; }
     return;
   }
@@ -1510,7 +1510,7 @@ export function civStep(world) {
       let c = i;
       for (let k = 0; k < 160; k++) {
         if (H[c] < sea) { if (world.pollution) world.pollution[c] = Math.min(4, world.pollution[c] + load * 1.6); break; }
-        if (world.water[c] > 0.1) RP[c] += load; // (only real streams: a damp patch isn't a river)
+        if (world.water[c] > 0.1) RP[c] += load; // (only real streams: a damp patch is not a river)
         const cx = c % N, cz = (c / N) | 0;
         if (cx < 1 || cz < 1 || cx > N - 2 || cz > N - 2) break;
         let low = c, lh = H[c] + world.water[c];
@@ -1834,7 +1834,7 @@ export function civStep(world) {
     // (trade, sim/dynamics.js: food bought from the towns it trades with)
     if (dynParams.trade && t.tradeFood) food += t.tradeFood;
     let K = Math.max(20, Math.min(food * waterOK * (1 - 0.4 * dirty), (townCells / 2 + indCells + 4) * PER_TOWN_CELL * 1.3));
-    if (t.harbor === undefined && K > 1000) K = 1000; // (no harbour, no trade: it can't grow past a thousand)
+    if (t.harbor === undefined && K > 1000) K = 1000; // (no harbour, no trade: it cannot grow past a thousand)
     // Timber: a town burns and builds with wood all the time (more people, more wood). Its stock is
     // filled by felling its plantations; a small village gets by gathering fallen wood from the forest
     // around it, but a town can't. When the stock runs out and the wood coming in doesn't cover what
@@ -2980,7 +2980,7 @@ function interstateRepair(world) {
     world.paved[i] = 1; if (world.roadCond) world.roadCond[i] = 1; if (world.roadCore) world.roadCore[i] = 1;
     world.vegetation[i] = 0; world.water[i] = 0;
   }
-  if (world._istNew && !world.istClosedNews) { world.istClosedNews = true; world.civNews = 'Interstate closed: buried stretches are being rebuilt'; }
+  if (world._istNew && !world.istClosedNews) { world.istClosedNews = true; world.civNews = 'Interstate closed: buried sections are under reconstruction'; }
   if (!left) { if (world.istClosedNews) world.civNews = 'Interstate reopened'; world.istClosedNews = false; world.istDamage = null; }
   world._istNew = false;
   if (fixed) world.dirty = true;
@@ -3420,7 +3420,7 @@ export function parkStep(world, t, pick = null) {
     const i = z * N + x;
     if (LU[i] || V[i] < 0.25 || H[i] < sea + 0.5 || world.water[i] > 0.1) continue;
     // (not in or on top of another park; your own drawn areas don't stop a park, whatever they restrict)
-    if (sites.some((p) => p.kind !== 'national' && (inPark(p, x, z) || edgeDist(p, x, z) < 5))) continue; // (a National Forest doesn't keep parks out)
+    if (sites.some((p) => p.kind !== 'national' && (inPark(p, x, z) || edgeDist(p, x, z) < 5))) continue; // (a National Forest does not keep parks out)
     // (wild forest all over: nothing built, farmed or planted in it)
     // (wild all over, nothing built, farmed or planted in it; the last woods of a farmed district may
     // have fields close round them, but not right up against the middle)
@@ -3497,7 +3497,7 @@ export function parkStep(world, t, pick = null) {
     // (something the map's parks already protect counts for less: each new park something different)
     const key = kind === 'old' ? 'old' : SPECIES[sp].id;
     for (const p of sites) for (const f of p.features || [p.kind === 'old' ? 'old' : p.species]) if (f === key) score *= key === 'old' ? 0.88 : 0.55; // (old growth is always worth keeping: only a little less for each reserve already made)
-    score -= far + (kind === 'old' && edge ? 0 : devCost); // (plantations beside old growth don't count against it)
+    score -= far + (kind === 'old' && edge ? 0 : devCost); // (plantations beside old growth do not count against it)
     // (ground next to a park the town already has is handier still: parks tend to grow together)
     if (sites.some((p) => edgeDist(p, x, z) < 9)) score += 0.1;
     if (score > 0.25 && (!best || score > best.score)) best = { x, z, score, kind, sp };
@@ -4282,7 +4282,7 @@ function autoInterstate(world) {
   const other = towns.filter((u) => u !== t && u.pop >= 250 && Math.hypot(u.x - t.x, u.z - t.z) > 50).sort((p, q) => q.pop - p.pop)[0];
   if (!other) return;
   const r = buildInterstate(world, { x: t.x, z: t.z }, { x: other.x, z: other.z }, [t, other]);
-  if (r) world.civNews = `${t.name || 'A town'} gets an interstate`;
+  if (r) world.civNews = `Interstate construction has begun at ${t.name || 'a town'}`;
 }
 
 /**
@@ -4307,6 +4307,35 @@ function interchangeTowns(world, fields) {
     v.interchange = true;
     if (near && bd < 90) linkTowns(world, near, v);
   }
+}
+
+/**
+ * Erase the interstate within r of (x, z) (the Interstate eraser brush): only that stretch, the rest
+ * left standing as separate sections. Its road, bridges and graded record go; the ground stays as it
+ * was graded, open again for anything to grow or be built.
+ */
+export function eraseInterstateAt(world, x, z, r) {
+  const IST = world.interstate;
+  if (!IST) return 0;
+  const N = world.N, LU = world.landUse;
+  let n = 0;
+  for (let zz = Math.max(0, Math.floor(z - r)); zz <= Math.min(N - 1, Math.ceil(z + r)); zz++) for (let xx = Math.max(0, Math.floor(x - r)); xx <= Math.min(N - 1, Math.ceil(x + r)); xx++) {
+    if ((xx - x) ** 2 + (zz - z) ** 2 > r * r) continue;
+    const i = zz * N + xx;
+    if (!IST[i]) continue;
+    IST[i] = 0; n++;
+    if (LU && LU[i] === 3) LU[i] = 0;
+    if (world.paved) world.paved[i] = 0;
+    if (world.roadCond) world.roadCond[i] = 0;
+    if (world.roadCore) world.roadCore[i] = 0;
+    if (world.bridge) world.bridge[i] = 0;
+    if (world.civOwner) world.civOwner[i] = 0;
+    if (world.istH) world.istH[i] = NaN;
+    if (world.istDamage) world.istDamage[i] = 0;
+    if (world.roadH) world.roadH[i] = NaN;
+  }
+  if (n) world.dirty = true;
+  return n;
 }
 
 /** Remove the interstate(s) the line from a to b crosses: every cell joined to where it's crossed. */

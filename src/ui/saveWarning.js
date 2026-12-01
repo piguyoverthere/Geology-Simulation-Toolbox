@@ -47,7 +47,7 @@ export class SaveWarning {
   /** Show the warning and ask before the page is left. */
   show(message, detail) {
     this.blocked = true;
-    this.text.textContent = `⚠ ${message}`;
+    this.text.textContent = `Warning: ${message}`;
     this.el.title = detail ? `Reason: ${detail}` : '';
     if (!this.dismissed) this.el.hidden = false;
     if (!this.guarding) { addEventListener('beforeunload', this.guard); this.guarding = true; }

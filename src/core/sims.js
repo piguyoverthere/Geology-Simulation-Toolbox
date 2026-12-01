@@ -208,7 +208,7 @@ export async function duplicateSim(id, name) {
   copy.thumb = s.thumb || null;
   copy.appVersion = s.appVersion;
   copy.copyOf = s.name;
-  await addSim(copy); // (listed first, so its save is never taken for a lost one while it's copied)
+  await addSim(copy); // (listed first, so its save is never taken for a lost one while it is copied)
   const snap = await fetchLevel(s.saveKey);
   if (snap) await storeLevel(copy.saveKey, snap);
   try {

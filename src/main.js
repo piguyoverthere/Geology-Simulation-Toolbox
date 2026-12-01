@@ -566,7 +566,7 @@ class App {
         this.setSaveStatus(`Loaded ${file.name}`);
         this.autosave();
       } catch (err) {
-        this.setSaveStatus(`Couldn't load: ${err.message}`);
+        this.setSaveStatus(`Could not load: ${err.message}`);
       }
     };
     input.click();
@@ -605,7 +605,7 @@ class App {
     const id = params.get('open');
     if (id) {
       window.history.replaceState(null, '', `?size=${GRID}`);
-      try { await this.openSim(id); } catch (err) { console.warn('Opening the simulation failed', err); this.home.show(`Couldn't open the simulation: ${err.message}`); }
+      try { await this.openSim(id); } catch (err) { console.warn('Opening the simulation failed', err); this.home.show(`Could not open the simulation: ${err.message}`); }
       await hideLoading(); // (never left covering the page)
     } else await this.home.show();
   }
@@ -616,7 +616,7 @@ class App {
       console.warn('Opening the simulation failed', err);
       this.loadingLevel = false;
       await hideLoading();
-      this.home.show(`Couldn't open the simulation: ${err.message}`);
+      this.home.show(`Could not open the simulation: ${err.message}`);
     }
   }
 
@@ -644,7 +644,7 @@ class App {
       if (snap && tooNew(snap.meta.appVersion) && !confirm(`"${meta.name}" was saved by version ${snap.meta.appVersion}, newer than this one (${APP_VERSION}). Opening it in an older version may lose or break things the newer version added, and saving it here saves it in this older form. Open it anyway?`)) {
         this.loadingLevel = false; this.simMeta = null;
         await hideLoading();
-        this.home.show(`"${meta.name}" wasn't opened (it was saved by version ${snap.meta.appVersion}, newer than this one). It's best opened in version ${snap.meta.appVersion} or later.`);
+        this.home.show(`"${meta.name}" was not opened (it was saved by version ${snap.meta.appVersion}, newer than this one). It is best opened in version ${snap.meta.appVersion} or later.`);
         return;
       }
       // (from a blank world and the settings' defaults: nothing of the simulation open before, its
@@ -653,7 +653,7 @@ class App {
       else { snap = null; await this.startNewSim(meta); }
     } catch (err) {
       console.warn('Opening the simulation failed', err);
-      this.setSaveStatus(`Couldn't open "${meta.name}": ${err.message}`);
+      this.setSaveStatus(`Could not open "${meta.name}": ${err.message}`);
     }
     this.loadingLevel = false;
     await loadingStep('Loading the world grid…', 0.75);

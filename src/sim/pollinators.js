@@ -24,7 +24,7 @@ function habitatBase(world, i) {
   const v = world.vegetation[i], LU = world.landUse ? world.landUse[i] : 0;
   if (world.height[i] < (world.meanSea > -999 ? world.meanSea : -1e9) || world.water[i] > 0.2) return 0;
   if (LU === 2 || LU === 3 || LU === 4 || LU === 5 || LU === 6 || LU === 11 || LU === 12) return 0;
-  if (LU === 1) return 0.15; // (the crop flowers for a while, but it's no home)
+  if (LU === 1) return 0.15; // (the crop flowers for a while, but it is no home)
   if (LU === 10) return 0.1;
   if (world.snow && world.snow[i] > 0.6) return 0.05;
   // Meadows and scrub best; open woods and forest edges good; deep closed forest poor

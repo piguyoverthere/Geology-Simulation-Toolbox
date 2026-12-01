@@ -113,7 +113,7 @@ export class BiomeChart {
     if (!TABS[this.tab] && this.tab !== 'seismo') this.tab = 'biomes';
     this.setOpen = (o) => {
       this.open = o; this.body.hidden = !o; win.classList.toggle('open', o);
-      head.textContent = o ? '🌍 Biomes & trees ▾' : '🌍 Biomes & trees ▸';
+      head.textContent = o ? 'Biomes & trees ▾' : 'Biomes & trees ▸';
       try { localStorage.setItem('geo.biomes', o ? '1' : '0'); } catch { /* storage blocked */ }
       if (o) this.draw(); else this.seismo?.setOpen(false);
     };

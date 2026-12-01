@@ -61,7 +61,7 @@ export const SPECIES = [
   { id: 'shorepine', height: 12, label: 'Shore pine', color: [0.20, 0.33, 0.22], mapColor: [0.62, 0.84, 0.62], temp: [-2, 18], moist: [0.05, 1.1], age: 0.2, ageW: 0.4, soil: 'any', slope: 1.3, chem: -0.3, chemW: 2.5, coastal: true, dune: true, flam: 1.2, soilBuild: 0.7,
     help: 'Salt- and wind-tolerant pine of the coast: the first tree on stabilised dunes and coastal bogs, often stunted and wind-twisted.' },
   { id: 'sitka', height: 70, label: 'Sitka spruce', color: [0.07, 0.24, 0.18], mapColor: [0.12, 0.52, 0.46], temp: [2, 16], moist: [0.55, 1.1], age: 0.8, ageW: 0.5, soil: 'any', slope: 1.3, chem: -0.2, chemW: 2, coastal: true, flam: 0.8, soilBuild: 1.0,
-    help: 'Giant spruce of the foggy, salt-sprayed coastal strip (the Pacific coast rainforests); thrives on sea fog and spray that other trees can\'t take.' },
+    help: 'Giant spruce of the foggy, salt-sprayed coastal strip (the Pacific coast rainforests); thrives on sea fog and spray that other trees cannot take.' },
   { id: 'mangrove', height: 10, label: 'Mangrove', color: [0.10, 0.30, 0.16], mapColor: [0.35, 0.75, 0.20], temp: [18, 40], moist: [0.5, 1.2], age: 0.5, ageW: 0.2, soil: 'any', slope: 1.5, chem: 0, chemW: 3, mangrove: true, flam: 0.2, soilBuild: 1.4,
     help: 'Salt-tolerant trees of warm tidal mudflats, standing in the sea on stilt roots; they trap mud, build land and shelter the coast from waves.' },
   { id: 'cedar', height: 50, label: 'Cedar (wetland)', color: [0.09, 0.27, 0.19], mapColor: [0.62, 0.20, 0.45], temp: [-2, 22], moist: [0.7, 1.15], age: 0.9, ageW: 1.0, soil: 'any', slope: 0.7, chem: -0.2, chemW: 2, riparian: true, flam: 0.7, soilBuild: 1.2,

@@ -212,7 +212,7 @@ function debrisFlowStep(world, news) {
     }
     flows++;
   }
-  if (flows) { world.debrisFlows = (world.debrisFlows || 0) + flows; if (flows >= 2) news.push('Debris flows are pouring off the burn scars'); }
+  if (flows) { world.debrisFlows = (world.debrisFlows || 0) + flows; if (flows >= 2) news.push('Debris flows are descending from the burn scars'); }
 }
 
 /**
@@ -592,7 +592,7 @@ function invasiveStep(world, news) {
   if (ports.length && !has('Feral goat') && rnd() < 0.2) {
     const goat = newAnimal({ name: 'Feral goat', color: [0.80, 0.78, 0.70], habitat: 'mountains', eats: { grass: true, young: true, decid: true }, breed: 1.3, roam: 4, habits: { overbrowse: true }, tempMin: -10, tempMax: 35 });
     world.animals.push(goat); seedNear(goat, ports.slice(0, 2), 10);
-    news.push('Feral goats are loose on the hills');
+    news.push('Feral goats have become established in the hills');
   }
   if (ports.length && !has('Ship rat') && rnd() < 0.3) {
     const small = world.animals.filter((a) => /bird|pecker|nest|moth|beetle|lizard|vole|mouse/i.test(a.name)).map((a) => a.id);

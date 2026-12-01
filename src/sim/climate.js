@@ -15,7 +15,7 @@ export const climateParams = {
   seaTemp: 22,        // °C at sea level (the Temperature slider)
   lapse: 0.4,         // °C lost per unit of height
   sunEffect: 3,       // °C warmer on a slope facing the sun (colder facing away)
-  treeLineTemp: 2.5,  // trees can't grow below this temperature (tundra above)
+  treeLineTemp: 2.5,  // trees cannot grow below this temperature (tundra above)
   windAngle: 20,      // direction the prevailing wind blows toward (degrees; 0 = +x)
   humidity: 1,        // moisture of the air arriving at the upwind edge
   cloudLift: 6,       // height of the clouds above the ground (their temperature decides snow vs rain)
@@ -64,9 +64,9 @@ export const seasonParams = {
  */
 export const YEAR_KINDS = {
   normal: { label: 'Normal year', short: '' },
-  hot: { label: 'Drought & heat wave year', short: '🔥 Drought year' },
-  mild: { label: 'Mild, cool summer', short: '🌦 Mild summer' },
-  windy: { label: 'Windstorm year', short: '💨 Windstorm year' },
+  hot: { label: 'Drought & heat wave year', short: 'Drought year' },
+  mild: { label: 'Mild, cool summer', short: 'Mild summer' },
+  windy: { label: 'Windstorm year', short: 'Windstorm year' },
 };
 /** Draw the kind of year at a new year. */
 export function rollYear() {

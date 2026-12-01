@@ -55,7 +55,7 @@ export class Toolbox {
     r.innerHTML = '';
 
     const header = el('div', 'tb-header');
-    const home = button('🏠', () => app.goHome(), 'tb-home', 'Home: your simulations (this one is saved first).', this);
+    const home = button('Home', () => app.goHome(), 'tb-home', 'Home: your simulations (this one is saved first).', this);
     this.simNameEl = el('h1', '', app.simMeta ? app.simMeta.name : 'Geology Toolbox');
     this.simNameEl.title = 'The simulation you have open';
     header.append(home, this.simNameEl);
@@ -69,7 +69,7 @@ export class Toolbox {
     this.tabButtons = {};
     for (const [id, t] of Object.entries(TABS)) {
       const b = el('button', 'tb-tab');
-      b.append(el('span', 'tb-tab-icon', t.icon), el('span', '', t.label));
+      b.append(el('span', '', t.label)); // (text only: no icons on the tabs)
       b.addEventListener('click', () => this.showTab(id));
       this.helpOn(b, `<b>${t.label}</b> — ${t.help}`);
       this.tabBar.append(b);
@@ -124,7 +124,7 @@ export class Toolbox {
     const labels = (types) => Object.fromEntries(Object.entries(types).map(([k, v]) => [k, v.label]));
     const helps = (types) => Object.values(types).map((v) => `<br>• <b>${v.label}</b>: ${v.help}`).join('');
     vt.append(
-      el('div', 'tb-group-label', 'Eruption (♨ tool)'),
+      el('div', 'tb-group-label', 'Eruption (Erupt tool)'),
       select('Type', labels(ERUPTION_TYPES), app.volcanoSettings, 'eruption',
         `What kind of magma erupts.${helps(ERUPTION_TYPES)}`, this),
       slider('Size', app.volcanoSettings, 'size', 0.3, 2.5, 0.1,
@@ -134,13 +134,13 @@ export class Toolbox {
       select('Blast direction', Object.assign({ auto: 'Down the steepest flank' }, Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => ['a' + d, `Towards ${d}°`]))), app.volcanoSettings, 'lateralDir',
         'Which way a sideways blast goes: down the volcano\'s steepest, lowest flank (as it would), or the way you choose, in degrees the same way as the Wind direction setting.', this),
       slider('Sideways blast chance', app.volcanoSettings, 'lateralChance', 0, 3, 0.1,
-        'How likely a sideways blast is whenever it\'s left to chance (the Erupt tool on Sometimes, and every volcanic zone\'s eruptions): 1 is the natural odds, 0 never, 3 three times as likely. A zone set off by a big landslide always blasts out the side the slide took away, unless this is 0.', this),
-      button('Stop all eruptions', () => { const k = stopEruption(app.world); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'Nothing is erupting'); }, '', 'End every eruption going on now, zones\' included: no more lava, ash or blasts come out (what is already out finishes its run, and the clouds drift off).', this),
-      el('div', 'tb-group-label', 'Intrusion (◍ tool)'),
+        'How likely a sideways blast is whenever it is left to chance (the Erupt tool on Sometimes, and every volcanic zone\'s eruptions): 1 is the natural odds, 0 never, 3 three times as likely. A zone set off by a big landslide always blasts out the side the slide took away, unless this is 0.', this),
+      button('Stop all eruptions', () => { const k = stopEruption(app.world); app.setSaveStatus(k ? `Stopped ${k} eruption${k > 1 ? 's' : ''}` : 'No eruption is in progress'); }, '', 'End every eruption going on now, zones\' included: no more lava, ash or blasts come out (what is already out finishes its run, and the clouds drift off).', this),
+      el('div', 'tb-group-label', 'Intrusion (Intrusion tool)'),
       select('Type', labels(INTRUSION_TYPES), app.volcanoSettings, 'intrusion',
         `Magma that cools underground.${helps(INTRUSION_TYPES)}`, this),
-      el('div', 'tb-group-label', 'Volcanic zones (🌋 tool)'),
-      el('div', 'tb-note', 'Outline a zone with the 🌋 tool, like a polygon: it lives on its own over a magma chamber. It shows on the map as a thin orange outline (also listed under Drawings, where ✕ removes it); see its heat and chamber in the Volcanic zones and Underground overlays.'),
+      el('div', 'tb-group-label', 'Volcanic zones (Volcanic zone tool)'),
+      el('div', 'tb-note', 'Outline a zone with the Volcanic zone tool, like a polygon: it lives on its own over a magma chamber. It shows on the map as a thin orange outline (also listed under Drawings, where ✕ removes it); see its heat and chamber in the Volcanic zones and Underground overlays.'),
       (this.zoneList = el('div', 'vz-list')),
       el('div', 'tb-group-label', 'What volcanic zones do'),
       ...[
@@ -192,15 +192,15 @@ export class Toolbox {
       slider('Sim speed', app.sim, 'substeps', 1, 20, 1,
         'Water-flow steps per frame. Higher = faster geological time, lower framerate.', this),
       toggle('Groundwater', app.groundwaterParams, 'enabled', 'Water stored in the ground: rain refills it, it seeps to lower ground and out into springs and streams in the valleys (keeping rivers running through dry spells), and towns pump it from wells. See it with the Groundwater and Groundwater drawdown overlays.', this),
-      slider('Well pumping', app.groundwaterParams, 'pumping', 0, 4, 0.1, 'How hard the towns pump groundwater for their people and fields (1 = usual). Pumped faster than the rain refills it, the water table falls in a cone around each town: streams fail, the town runs short of water and the ground sinks where it\'s pumped dry.', this),
+      slider('Well pumping', app.groundwaterParams, 'pumping', 0, 4, 0.1, 'How hard the towns pump groundwater for their people and fields (1 = usual). Pumped faster than the rain refills it, the water table falls in a cone around each town: streams fail, the town runs short of water and the ground sinks where it is pumped dry.', this),
       slider('Global rain', app.waterParams, 'rain', 0, 0.1, 0.002,
         'Rainfall over the whole map, fed into the shallow-water flow model. Rivers form where runoff converges.', this),
       slider('Evaporation', app.waterParams, 'evaporate', 0, 0.3, 0.005,
         'Overall evaporation rate. Each spot evaporates faster in warm air, in sun and on bare ground, and slower in shaded valleys and under forest (see Inspect → Evaporation). Lakes and ponds high up evaporate much faster (thin, dry, windy air and strong sun), so high basins hold only small tarns. Dry lakes leave their sediment behind as flat lake beds.', this),
       slider('Stagnant water evaporation ×', app.waterParams, 'stagnantEvap', 1, 1000, 1,
-        'How many times faster still, shallow standing water on land evaporates: puddles, ponds and swampy sheets on flat ground. Flowing rivers, deep lakes and the sea aren\'t affected, and the soil isn\'t dried out (only the standing water itself goes), so the forests keep their moisture. Turn it up to stop water pooling over the land.', this),
+        'How many times faster still, shallow standing water on land evaporates: puddles, ponds and swampy sheets on flat ground. Flowing rivers, deep lakes and the sea are not affected, and the soil is not dried out (only the standing water itself goes), so the forests keep their moisture. Turn it up to stop water pooling over the land.', this),
       slider('Soaking in', app.waterParams, 'infiltration', 0, 0.5, 0.01,
-        'How fast standing water on land soaks into the ground: on flat ground and in still ponds most, on slopes and in fast rivers and deep lakes hardly at all. What soaks in wets the soil (the plants drink it) and drains on down into the groundwater, even through soil that\'s already wet, so water doesn\'t pool over the land. Higher: drier ground with fewer puddles and sheets of water, without drying the forests out the way more evaporation does.', this),
+        'How fast standing water on land soaks into the ground: on flat ground and in still ponds most, on slopes and in fast rivers and deep lakes hardly at all. What soaks in wets the soil (the plants drink it) and drains on down into the groundwater, even through soil that is already wet, so water does not pool over the land. Higher: drier ground with fewer puddles and sheets of water, without drying the forests out the way more evaporation does.', this),
       slider('Summer evaporation ×', app.waterParams, 'summerEvap', 1, 5, 0.1,
         'With Seasons on: how many times faster lakes and ponds evaporate at the height of summer (long, hot, sunny days), easing in from spring and back out in autumn. Higher values shrink lakes and dry out ponds over the summer.', this, () => app.climateChanged()),
       toggle('Plant growth', app.sim, 'vegetation',
@@ -278,7 +278,7 @@ export class Toolbox {
     const dr = this.section('Drawings', false);
     dr.append(
       select('Shape', { path: 'Path (line)', polygon: 'Polygon (area)' }, app.drawSettings, 'shape',
-        'What the Draw tool (✎, key D) makes. A path is an open line; a polygon closes back to its first point and is filled. You can also close a path into a polygon by clicking its first point.', this, () => app.setTool('draw')),
+        'What the Draw tool (key D) makes. A path is an open line; a polygon closes back to its first point and is filled. You can also close a path into a polygon by clicking its first point.', this, () => app.setTool('draw')),
       select('Colour', DRAW_COLORS, app.drawSettings, 'color', 'Colour for new shapes. Click a shape\'s dot in the list below to cycle its colour.', this),
       toggle('Show labels', app.drawSettings, 'labels', 'Show each shape\'s name and measurements on the map.', this),
       toggle('Show polygon edges', app.drawSettings, 'edges', 'Draw polygons\' outlines and corner dots (parks included). Off: polygons show as their fill alone, with no edges. Lines (paths) keep theirs.', this, () => app.drawings.rebuildAll()),
@@ -340,11 +340,11 @@ export class Toolbox {
       button('Stop great storms now', async () => {
         const { stopGreatStorms } = await import('../sim/ocean.js');
         const n = stopGreatStorms(app.world);
-        this.setInfo(n ? '<b>Great storm stopped</b> — it has blown out, and its surge is draining off the land.' : '<b>Stop great storms</b> — there\'s no great storm raging just now.');
+        this.setInfo(n ? '<b>Great storm stopped</b> — it has blown out, and its surge is draining off the land.' : '<b>Stop great storms</b> — there is no great storm raging just now.');
         app.monthBar?.update?.();
       }, 'tb-add-animal', 'Stop any great storm raging now: it blows out at once and the surge it piled up drains back off the land (ordinary storms carry on). To have fewer or none, change Great storms every (years).', this),
       slider('Great storms every (years)', app.oceanParams, 'greatStorms', 0, 40, 1, 'About how many years apart great storms come (a hurricane or a once-in-a-generation gale; 0 = never). A great storm forms far out at sea and drives onto the coast: its surge floods far inland over the low coast, its giant waves cut back cliffs and bluffs, strip the beaches of their sand and flatten the dunes, and the salt water kills the coastal forest it floods. They come mostly from late summer to winter.', this),
-      button('🌀 Send a great storm now', () => { import('../sim/ocean.js').then((m) => { if (!m.startGreatStorm(app.world)) this.setInfo('<b>Great storm</b> — needs the sea (Sea on) with open water to form over.'); }); }, '', 'Start a great storm out at sea now; it drives onto the coast.', this),
+      button('Send a great storm now', () => { import('../sim/ocean.js').then((m) => { if (!m.startGreatStorm(app.world)) this.setInfo('<b>Great storm</b> — needs the sea (Sea on) with open water to form over.'); }); }, '', 'Start a great storm out at sea now; it drives onto the coast.', this),
       slider('Storm surge', app.oceanParams, 'surge', 0, 3, 0.1, 'How much storms over the sea raise it (storm surge, flooding low shores for a while) and how big their waves are (they pound and erode the coast and break as surf).', this),
       slider('Plankton blooms', app.oceanParams, 'blooms', 0, 3, 0.1, 'How readily plankton blooms on nutrients (pollutants, river water) in warm, sunny water. Big blooms turn the water green and, rotting in deep, sheltered water, use up its oxygen: dead zones that suffocate sea life.', this),
       slider('Pollutant spread', app.qualityParams, 'spread', 0, 0.6, 0.01, 'How fast pollutants spread out over the water from where they come in: a plume that slowly widens and thins, carried by the tides. 0 keeps them where they are.', this),
@@ -375,7 +375,7 @@ export class Toolbox {
     const terBtns3 = el('div', 'tb-row');
     terBtns3.append(
       button('Export heightmap', () => app.exportPNG(), '', 'Download the land as a greyscale PNG heightmap (brighter = higher; its height range is in the file name, so importing it again gives back the same shape).', this),
-      button('Import heightmap…', () => app.importPNG(), '', 'Load any greyscale (or colour) image as the shape of the land, brighter = higher: a real-world DEM, a drawing, or one you exported. It is resized to this map, its greys spread between Lowest and Highest below, and smoothed so it doesn\'t come out terraced. Water, geology, plants and the sea start afresh on it; Undo takes it back.', this),
+      button('Import heightmap…', () => app.importPNG(), '', 'Load any greyscale (or colour) image as the shape of the land, brighter = higher: a real-world DEM, a drawing, or one you exported. It is resized to this map, its greys spread between Lowest and Highest below, and smoothed so it does not come out terraced. Water, geology, plants and the sea start afresh on it; Undo takes it back.', this),
     );
     app.heightmapRange ||= { lo: 0, hi: 60 };
     ter.append(terBtns, terBtns2, terBtns3,
@@ -395,8 +395,8 @@ export class Toolbox {
       slider('Predation', app.ecoParams, 'predation', 0, 2, 0.05, 'How hard predators hit their prey. Low, and prey grows plentiful (and grazes harder); high, and predators can eat their prey out and then starve themselves.', this),
       slider('Roaming', app.ecoParams, 'roaming', 0.3, 3, 0.1, 'How far animals range for food, and so how fast they spread into new ground and refill places they were wiped out of.', this),
       slider('Hard winters', app.ecoParams, 'winters', 0, 2.5, 0.05, 'How hard cold, heat and deep snow are on the animals: at 0 the weather never kills them; high, and hard winters thin them out (and frost-killed pests die in milder freezes).', this),
-      toggle('Roadkill', app.ecoParams, 'roadkill', 'Traffic kills land animals crossing roads, and they shun the noisy band either side of a busy road, so busy roads split their ranges (unless the towns build wildlife crossings). Off: roads don\'t affect them.', this),
-      toggle('Wildlife disease', app.ecoParams, 'disease', 'Now and then an outbreak of disease sweeps through a crowded population, hitting hardest where they\'re packed in, then dies down. Predators that keep a population thinned keep it healthier.', this),
+      toggle('Roadkill', app.ecoParams, 'roadkill', 'Traffic kills land animals crossing roads, and they shun the noisy band either side of a busy road, so busy roads split their ranges (unless the towns build wildlife crossings). Off: roads do not affect them.', this),
+      toggle('Wildlife disease', app.ecoParams, 'disease', 'Now and then an outbreak of disease sweeps through a crowded population, hitting hardest where they are packed in, then dies down. Predators that keep a population thinned keep it healthier.', this),
       toggle('Root rot (honey mushroom)', app.ecoParams, 'rootRot', 'Honey mushroom (Armillaria), a root and butt rot: it spreads slowly underground from stand to stand and now and then by spores to a stand far away, takes best in old or stressed trees and plantations, and kills heavily infected stands over some years. Rich fungal life in the soil holds it back. Overlay: Fungi & root rot.', this),
       slider('Root rot strength', app.ecoParams, 'rootRotStrength', 0, 2, 0.05, 'How fast the honey mushroom spreads and how hard it hits.', this),
       toggle('Fire followers', app.ecoParams, 'fireFollowers', 'Plants that come up only on fresh burns, and only the smaller ones: fireweed (wind-blown seed from the edges) and fire poppies (seeds that wait in the soil for a fire). They feed pollinators, and animals living in the Recent small burns habitat. Overlay: Fire followers.', this),
@@ -408,7 +408,7 @@ export class Toolbox {
       button('+ Fire followers', async () => { const { addFireFollowers } = await import('../sim/ecology.js'); addFireFollowers(app.world); this.renderAnimals(); this.updateLegend(); }, 'tb-add-animal', 'Animals of recent small burns: fire beetles that home in on the smoke to lay their eggs in the scorched trees, black-backed woodpeckers that follow them, and moths that feed at the fireweed. Between fires they hang on thinly in the forest.', this),
       this.animalForm,
       el('div', 'tb-form-title', 'Tree diseases'),
-      el('div', 'tb-note', 'Pathogens that each attack certain native trees, worst on young ones (killing or stunting them). None is here until you introduce one with the Tree disease brush (🦠; Shift cures). Overlay: Tree disease.'),
+      el('div', 'tb-note', 'Pathogens that each attack certain native trees, worst on young ones (killing or stunting them). None is here until you introduce one with the Tree disease brush (Shift cures). Overlay: Tree disease.'),
       (this.diseaseList = el('div', 'tb-animals')),
     );
     this.renderAnimals();
@@ -424,13 +424,13 @@ export class Toolbox {
     civ.append(
       toggle('Civilization', app.civParams, 'enabled', 'Towns that grow on the land. Found them with the Settle tool (or the button below): each clears farmland, grows toward what its land can feed, paves its streets (flat, sealed, nothing grows) and pollutes, lightly into water beside it and heavily down every river below it. Roads (Road tool, or built between big neighbouring towns) are terraced through the hills and let towns spread along them. Drought years cut harvests; floods, fires, lava and storm surges cost people; big towns found daughter villages; dwindling towns are abandoned.', this),
       slider('Population increase', app.civParams, 'popRate', 0.2, 4, 0.1, 'How fast the towns\' populations increase toward what their food supports.', this),
-      slider('Farmland cap %', app.civParams, 'farmCap', 1, 100, 1, 'The most of the land that may be farmland, all the towns together (100 = no cap). Once the map\'s fields reach it, towns clear no more, and grow only on the food they have (and the sea\'s). Lower it below what\'s farmed now and the fields farthest from their towns are given up, a few at a time, and go back to the wild.', this),
+      slider('Farmland cap %', app.civParams, 'farmCap', 1, 100, 1, 'The most of the land that may be farmland, all the towns together (100 = no cap). Once the map\'s fields reach it, towns clear no more, and grow only on the food they have (and the sea\'s). Lower it below what is farmed now and the fields farthest from their towns are given up, a few at a time, and go back to the wild.', this),
       slider('Max farm slope °', app.civParams, 'farmSlope', 2, 40, 1, 'The steepest ground that can be farmed (degrees). Steeper land has to be cut into flat terraces first (the towns\' earthworks do that); a field that later turns too steep for this is given up.', this),
       slider('Destruction', app.civParams, 'destruction', 0, 10, 0.05, 'How hard the towns are on the land: how much forest they burn off to clear fields, how much pollution their streets, works, farms and sewers put into the rivers and sea, and how much they cut hills into terraces. 0: careful, 1: normal, 10: strip the land bare.', this),
       slider('Plantation plot size', app.civParams, 'plotSize', 20, 2000, 10, 'The largest plot (cells) a town lays out as one plantation, and how far a felling may spread into the forest beside it. Small plots are felled and regrown faster and rotate more often, leaving more wild forest between them; big ones take in whole forests. Plots you paint keep the size you paint them.', this),
       toggle('Invasive plantation pine', app.civParams, 'invasive', 'Plantations are planted with a fast-growing exotic pine that escapes into the wild forest around them (and spreads along the roads): it crowds out the native trees and supports no wildlife. Off: every plantation is replanted with native trees at once and kept weeded of pine; the pine already loose in the wild keeps spreading through the wild forest.', this),
       toggle('Fishing quotas', app.civParams, 'fishingQuotas', 'When a town\'s fishing grounds fall under half of what they could hold, it cuts its catch back hard so the fish can recover, and fishes freely again once they have. Without quotas towns fish on until a stock collapses. Marine reserves (draw an area with No fishing) restock the water round them.', this),
-      toggle('Restoration', app.civParams, 'restoration', 'Towns replant native trees on the worn-out, burnt and grazed-out land around them (more when they\'re bigger and wild land near them is scarce), and take down a dam that blocks a fish run.', this),
+      toggle('Restoration', app.civParams, 'restoration', 'Towns replant native trees on the worn-out, burnt and grazed-out land around them (more when they are bigger and wild land near them is scarce), and take down a dam that blocks a fish run.', this),
       toggle('Wildlife crossings', app.civParams, 'wildlifeCrossings', 'Roads kill the land animals crossing them (more on a busier road), splitting their range so a population cut off can dwindle. With this on, towns build crossings (over- or underpasses) where their busy roads cut through animals\' ranges, and the animals cross there safely.', this),
       toggle('Town centres', app.civParams, 'townCores', 'Every town grows a downtown out from its centre, entirely paved (solid streets, squares and buildings, no gaps of green), sprawling over the gentlest ground first to about one cell for every 80 people. Fields and open ground in its way are built over.', this),
       slider('Breakwaters', app.civParams, 'breakwaters', 0, 2, 0.1, 'How readily busy coastal towns (500+ people with a built-up waterfront) pile long mounds of boulders out at sea, parallel to the shore, to break the waves before they reach the harbour: more of them as the town grows. The water behind is calm: the shore there erodes less and sand settles, building the beach out. 0 = none.', this),
@@ -457,7 +457,7 @@ export class Toolbox {
       toggle('Extra plantations', app.civParams, 'extraPlantations', 'Towns keep starting new timber plantations even when they already have all they need (normally they stop at about twice their farmland). Every village plants, however small, and the plantations spread on over the forests around.', this),
       toggle('Quarrying', app.civParams, 'quarrying', 'Whether big towns quarry hills and mountains away (one pit per town, well out beyond it) for rock to build their breakwaters and new land. Off: no quarrying (terracing and other earthworks go on).', this),
       slider('Expansion speed', app.civParams, 'growth', 0.2, 10, 0.1, 'How fast civilization spreads: crowded towns founding new villages, and young towns hunting.', this),
-      button('🏘 Found a town at the best spot', () => {
+      button('Found a town at the best spot', () => {
         ensureCiv(app.world);
         const site = bestSite(app.world, app.world.N / 2, app.world.N / 2, app.world.N);
         if (site) { foundTown(app.world, site.i); this.renderTowns(); app.world.dirty = true; }
@@ -487,7 +487,7 @@ export class Toolbox {
     const head = el('button', 'graph-head');
     const setOpen = (o) => {
       open = o; graphBody.hidden = !o; win.classList.toggle('open', o);
-      head.textContent = o ? '📈 Graphs ▾' : '📈 Graphs ▸';
+      head.textContent = o ? 'Graphs ▾' : 'Graphs ▸';
       try { localStorage.setItem('geo.graphs', o ? '1' : '0'); } catch { /* storage blocked */ }
       if (o) this.drawStats();
     };
@@ -549,7 +549,7 @@ export class Toolbox {
     if (!L) return;
     L.innerHTML = '';
     const all = d.current ? [...d.shapes, d.current] : d.shapes;
-    if (!all.length) { L.append(el('div', 'draw-empty', 'No drawings yet. Pick ✎ Draw (D) and click on the map.')); return; }
+    if (!all.length) { L.append(el('div', 'draw-empty', 'No drawings yet. Choose the Draw tool (D) and click on the map.')); return; }
     const colors = Object.keys(DRAW_COLORS);
     for (const s of all) {
       const row = el('div', 'draw-item');
@@ -565,15 +565,15 @@ export class Toolbox {
       row.append(dot, txt);
       // A closed shape can be made a protected zone (kept wild: no towns, farms or industry)
       if (s !== d.current && s.closed && !s.vzone) {
-        const prot = el('button', 'draw-protect' + (s.protected ? ' on' : ''), '🛡');
-        prot.title = s.protected ? 'Protected zone: no towns, farms, industry or new roads inside. Click to unprotect.' : 'Make this a protected zone: towns, farms and industry can\'t expand into it, and roads between towns go round it.';
+        const prot = el('button', 'draw-protect' + (s.protected ? ' on' : ''), 'Protect');
+        prot.title = s.protected ? 'Protected zone: no towns, farms, industry or new roads inside. Click to unprotect.' : 'Make this a protected zone: towns, farms and industry cannot expand into it, and roads between towns go round it.';
         prot.addEventListener('click', () => { s.protected = !s.protected; d.onChange(); });
-        const lim = el('button', 'draw-protect' + (s.limited ? ' on' : ''), '🪓');
+        const lim = el('button', 'draw-protect' + (s.limited ? ' on' : ''), 'Limit');
         lim.title = s.limited ? 'Limited harvest: plantations inside are small and cut seldom. Click to lift the limit.' : 'Limit the harvest here: no new fields are cleared inside, and timber plantations inside are kept small (a quarter of the plot size) and are cut only when fully grown back, and then left a long while.';
         lim.addEventListener('click', () => { s.limited = !s.limited; d.onChange(); });
         // (and any of the separate restrictions, in a panel under the shape)
         const nOn = RESTRICTIONS.filter((r) => s.restrict && s.restrict[r.key]).length;
-        const gear = el('button', 'draw-protect' + (nOn ? ' on' : ''), nOn ? `⚙${nOn}` : '⚙');
+        const gear = el('button', 'draw-protect' + (nOn ? ' on' : ''), nOn ? `Rules (${nOn})` : 'Rules');
         gear.title = 'Restrictions on this area: choose what towns may and may not do inside it.';
         gear.addEventListener('click', () => { s.showRestrict = !s.showRestrict; this.updateDrawList(); });
         row.append(prot, lim, gear);
@@ -588,7 +588,7 @@ export class Toolbox {
             cb.checked = !!s.restrict[r.key] || (s.protected && ['towns', 'fields', 'timber', 'roads', 'earthworks'].includes(r.key));
             cb.disabled = s.protected && ['towns', 'fields', 'timber', 'roads', 'earthworks'].includes(r.key);
             cb.addEventListener('change', () => { s.restrict[r.key] = cb.checked; d.onChange(); });
-            lab.append(cb, el('span', '', `${r.icon} ${r.label}`));
+            lab.append(cb, el('span', '', r.label));
             this.helpOn(lab, `<b>${r.label}</b> — ${r.help}${cb.disabled ? ' (on: this is a protected zone)' : ''}`);
             after.append(lab);
           }
@@ -644,7 +644,7 @@ export class Toolbox {
       const row = el('div', 'tb-fire');
       const sw = el('span', 'tb-swatch');
       sw.style.background = rgb(fireColor(w, f.id, [0, 0, 0]));
-      row.append(sw, el('span', 'tb-animal-name', `${f.active ? '🔥 ' : ''}${f.name}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells`));
+      row.append(sw, el('span', 'tb-animal-name', `${f.name}${f.active ? ' (burning)' : ''}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells`));
       row.title = `Fire #${f.id}: started in year ${f.year}${f.active ? ', still burning' : f.endYear ? `, out in year ${f.endYear}` : ''}; ${f.cells} cells burnt.`;
       L.append(row);
     }
@@ -730,7 +730,7 @@ export class Toolbox {
     const w = this.app.world, L = this.pathList;
     L.innerHTML = '';
     const paths = w.footpaths || [];
-    if (!paths.length) { L.append(el('div', 'tb-note', 'No footpaths yet: drag with the Footpath tool (🥾) to lay one.')); return; }
+    if (!paths.length) { L.append(el('div', 'tb-note', 'No footpaths yet: drag with the Footpath tool to lay one.')); return; }
     L.append(button('Remove all footpaths', async () => {
       const { markFootpaths } = await import('../sim/civilization.js');
       w.footpaths = [];
@@ -749,7 +749,7 @@ export class Toolbox {
         markFootpaths(w);
         this.renderFootpaths();
       }, 'tb-small', `Remove ${fp.name}.`, this);
-      row.append(el('span', '', '🥾'), name, del);
+      row.append(name, del);
       spotOnHover(row, this.app, () => pathMask(w, fp.pts));
       L.append(row);
     }
@@ -769,7 +769,7 @@ export class Toolbox {
       const val = el('span', 'tb-stat-val', '');
       const spark = el('canvas', 'tb-spark');
       spark.width = 64; spark.height = 18;
-      row.append(el('span', 'tb-stat-name', `🏘 ${t.name}`), val, spark);
+      row.append(el('span', 'tb-stat-name', t.name), val, spark);
       const big = el('canvas', 'tb-popchart');
       big.width = 270; big.height = 120; big.hidden = !this.openTowns.has(t.id);
       row.addEventListener('click', () => { if (this.openTowns.has(t.id)) this.openTowns.delete(t.id); else this.openTowns.add(t.id); big.hidden = !this.openTowns.has(t.id); this.drawGraphs(); });
@@ -829,7 +829,7 @@ export class Toolbox {
       T.append(b);
     };
     tab('map', 'Whole map');
-    for (const p of probes) tab(p.id, `📍 ${p.num}`);
+    for (const p of probes) tab(p.id, `Probe ${p.num}`);
     this.mapPane.hidden = this.graphTab !== 'map';
     this.probePane.hidden = this.graphTab === 'map';
     this.probeRows = [];
@@ -894,7 +894,7 @@ export class Toolbox {
         button('−10% magma', () => { z.fill = Math.max(0, (z.fill || 0) - 0.1); this.updateZones(); }, '', 'Drain 10% of the magma from the chamber (the swelling, quakes and gas ease off; it erupts later).', this),
         button('+10% magma', () => { z.fill = Math.min(1, (z.fill || 0) + 0.1); this.updateZones(); }, '', 'Fill the magma chamber by another 10% (the ground swells, quakes and gas build as it fills; at 100% it erupts).', this),
         button('Erupt now', () => { z.fill = 1; }, '', 'Fill the chamber: it erupts at the next zone step, with its expected size and the type set above.', this),
-        button('Stop eruption', () => { const ev = z.activeEv; if (ev && this.app.world.events.includes(ev)) { stopEruption(this.app.world, ev); this.app.setSaveStatus(`${z.name}: eruption stopped`); } else this.app.setSaveStatus(`${z.name} isn't erupting`); }, '', 'End the zone\'s eruption now, if it is erupting: no more lava, ash or blasts come out (what is already out finishes its run, and the cloud drifts off).', this),
+        button('Stop eruption', () => { const ev = z.activeEv; if (ev && this.app.world.events.includes(ev)) { stopEruption(this.app.world, ev); this.app.setSaveStatus(`${z.name}: eruption stopped`); } else this.app.setSaveStatus(`${z.name}: no eruption in progress`); }, '', 'End the zone\'s eruption now, if it is erupting: no more lava, ash or blasts come out (what is already out finishes its run, and the cloud drifts off).', this),
         button('Focus', () => { if (z.ch) this.app.focusOn(Math.round(z.ch.x), Math.round(z.ch.z)); }, '', 'Look at the zone.', this),
         button('Remove', () => { const s = this.app.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.app.drawings.remove(s.id); else { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; } this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone and its outline (what it made stays).', this));
       card.append(row);
@@ -1114,13 +1114,13 @@ export class Toolbox {
     else if (['beetles', 'cropPests', 'soilSalt', 'ruins', 'wetlands', 'heat', 'beaches', 'seeds'].includes(mode)) {
       const D = this.app.dynParams;
       const K = {
-        beetles: ['Bark beetles', 'few', 'outbreak', [[0.86, 0.62, 0.30], [0.62, 0.18, 0.10]], 'Native bark beetles in the conifers (green: conifer forest they could reach). They erupt in drought years and after mild winters, and kill the stands they\'re in.', 'barkBeetles'],
+        beetles: ['Bark beetles', 'few', 'outbreak', [[0.86, 0.62, 0.30], [0.62, 0.18, 0.10]], 'Native bark beetles in the conifers (green: conifer forest they could reach). They erupt in drought years and after mild winters, and kill the stands they are in.', 'barkBeetles'],
         cropPests: ['Crop pests and blight in the fields', 'clean field', 'blighted', [[0.92, 0.80, 0.40], [0.52, 0.32, 0.12]], 'Every field, coloured by its pests: a blighted field yields up to 60% less. Hedgerows and Crop rotation hold them back.', 'cropPests'],
         soilSalt: ['Salt in the soil', 'a little', 'salted up', [[0.86, 0.82, 0.62], [0.98, 0.98, 0.96]], 'Salt left behind by irrigation in dry, hot country (blue: irrigated fields). The crop falls as it builds up, and a field too salty to farm is abandoned.', 'salinisation'],
         ruins: ['Ruins of abandoned towns', 'crumbled', 'standing', [[0.62, 0.58, 0.52], [0.30, 0.28, 0.26]], 'Streets and buildings of towns that were abandoned, and old roads, crumbling over the decades as the forest grows up through them.', 'ruins'],
         canopy: ['Canopy height', 'low', '70 m+', [[0.86, 0.92, 0.62], [0.05, 0.25, 0.12]], 'How tall the forest canopy stands: set by the tree species (sequoias and redwoods tallest, pines and spruces mid, aspen and scrub low), how old the stand is (young stands are short) and the wind (exposed ridges and coasts: wind-shorn, stunted trees). Grey: no forest.', 'canopy'],
         bogs: ['Peat bogs: depth of peat', 'thin', 'deep (4+)', [[0.78, 0.66, 0.40], [0.30, 0.20, 0.10]], 'Peat built up from bog moss over the ages on cool, flat, waterlogged ground: the deeper, the more carbon it holds (orange: drained bogs drying out and rotting away).', 'bogs'],
-        wetlands: ['Drained wetlands', 'drained', 'deep peat', [[0.82, 0.62, 0.34], [0.52, 0.30, 0.14]], 'Wetlands the towns have ditched and drained (teal: wetlands still wet). Darker where there\'s deep peat to rot away, sink and smoulder if it burns.', 'wetlandDrainage'],
+        wetlands: ['Drained wetlands', 'drained', 'deep peat', [[0.82, 0.62, 0.34], [0.52, 0.30, 0.14]], 'Wetlands the towns have ditched and drained (teal: wetlands still wet). Darker where there is deep peat to rot away, sink and smoulder if it burns.', 'wetlandDrainage'],
         heat: ['Urban heat (warmer than the country round)', '+0', '+2.5 °C', [[0.98, 0.86, 0.50], [0.86, 0.16, 0.10]], 'How much warmer the towns are than the land round them: paved streets and buildings soak up the sun. Smog builds up here on still days.', 'urbanHeat'],
         beaches: ['Starved beaches and levees', 'losing sand', 'starved', [[0.96, 0.66, 0.40], [0.80, 0.20, 0.14]], 'Beaches losing their sand because a dam or a sea wall cuts off their supply (pale sand: healthy sand beaches; blue: town levees along the rivers).', 'starvedBeaches'],
         soilSulfur: ['Sulfur left in the soil', 'none', 'thick', [[0.96, 0.94, 0.70], [0.86, 0.66, 0.04]], 'Sulfur that volcanic vents, rifts, sulfur crusts and acid hot springs leave in the soil. It weathers out only over decades, so it outlasts the springs; while it lasts the soil is acid, and only the trees that take sour ground (pines, spruce, birch) do well on it.', 'enabled'],
@@ -1143,7 +1143,7 @@ export class Toolbox {
       ]);
     }
     else if (mode === 'volcanic') {
-      items('Volcanic zones (🌋 tool)', [
+      items('Volcanic zones (Volcanic zone tool)', [
         { label: 'Zone (edge dark red)', color: [0.55, 0.08, 0.06], help: 'A volcanic zone you outlined. Set it up under Volcanism & tectonics.' },
         { label: 'Hot ground', color: [0.95, 0.55, 0.35], help: 'Heated from the magma chamber below: hottest over the chamber, more as it fills.' },
         { label: 'Hot spring', color: [0.20, 0.78, 0.80], help: 'Hot water rising where the groundwater is high; archaea live in the hottest, most acid ones.' },
@@ -1378,7 +1378,7 @@ export class Toolbox {
       slider('Flood frequency', D, 'floodRate', 0, 3, 0.1, 'How often floods come.', this),
       toggle('Town levees', D, 'levees', 'Towns of 600 or more wall their river banks with levees, which keep ordinary floods out; a big flood can overtop a levee and breach it, flooding the town behind.', this),
       toggle('Meandering rivers', D, 'meanders', 'Where a river crosses flat ground the current cuts into the outside of each bend and builds up the inside: the bends grow and walk across the valley floor, and in time loops are cut off as oxbow lakes.', this),
-      toggle('Debris flows', D, 'debrisFlows', 'Heavy rain on a fresh burn scar sends mud, ash and rock pouring down the slopes and gullies, burying what\'s below and damming streams.', this),
+      toggle('Debris flows', D, 'debrisFlows', 'Heavy rain on a fresh burn scar sends mud, ash and rock pouring down the slopes and gullies, burying what is below and damming streams.', this),
       toggle('Starved beaches', D, 'starvedBeaches', 'Dams trap the sand their rivers would bring to the coast, and sea walls and docks cut off the shore\'s sand: the beaches near them shrink and the coast behind erodes.', this),
     );
     const clim = this.section('Climate events');
@@ -1386,7 +1386,7 @@ export class Toolbox {
       toggle('Drought cycles', app.seasonParams, 'droughtCycles', 'Dry and wet runs of years come and go over a cycle of 6–12 years (like El Niño): droughts several years running, then a run of mild, wet years. (Needs Seasons.)', this),
       toggle('Earthquakes', D, 'earthquakes', 'Now and then a fault slips: landslides on the steep slopes near it, towns damaged, the ground along the rupture lifted. An undersea quake sends a tsunami flooding the coasts nearby.', this),
       slider('Earthquake frequency', D, 'quakeRate', 0, 5, 0.1, 'How often earthquakes come.', this),
-      toggle('Permafrost', D, 'permafrost', 'Ground frozen all year where it\'s cold enough. As the climate warms it thaws: the ground slumps, ponds form, and its rotting peat gives off greenhouse gas.', this),
+      toggle('Permafrost', D, 'permafrost', 'Ground frozen all year where it is cold enough. As the climate warms it thaws: the ground slumps, ponds form, and its rotting peat gives off greenhouse gas.', this),
       toggle('Bark beetle outbreaks', D, 'barkBeetles', 'Native bark beetles erupt in drought years and after mild winters, killing stands of stressed conifers, then crash after a few years or in a hard winter.', this),
     );
     const eco = this.section('Ecosystem changes');
@@ -1426,9 +1426,9 @@ export class Toolbox {
       const u = prompt('The address of the mod (.js file):');
       if (!u) return;
       try { const r = await fetch(u); if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); await addMod(decodeURIComponent(u.split('/').pop() || 'Mod'), await r.text()); this.renderMods(true); }
-      catch (err) { this.setInfo(`<b>Mods</b> — couldn't fetch that mod: ${escapeHtml(err.message)}`); }
+      catch (err) { this.setInfo(`<b>Mods</b> — could not fetch that mod: ${escapeHtml(err.message)}`); }
     }, 'tb-add-animal', 'Add a mod from a web address (it must allow loading from other sites).', this);
-    const guide = button('📖 Modding guide', () => window.open(`docs.html?doc=docs/MODDING.md`, '_blank'), 'tb-add-animal', 'How to write a mod: the mod API and an example.', this);
+    const guide = button('Modding guide', () => window.open(`docs.html?doc=docs/MODDING.md`, '_blank'), 'tb-add-animal', 'How to write a mod: the mod API and an example.', this);
     body.append(file, url, guide);
     if (MOD.settings.length) {
       body.append(el('div', 'tb-form-title', 'Mod settings'));

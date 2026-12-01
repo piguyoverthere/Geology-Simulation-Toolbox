@@ -41,7 +41,7 @@ export function saturation(world, i) {
 
 /** Steepest stable slope (rise/run) at cell i: rock, roots, forest age and water all count. */
 export function stableSlope(world, i) {
-  if (world.builtUp(i)) return 10; // (kept ground is walled and drained: it doesn't slide)
+  if (world.builtUp(i)) return 10; // (kept ground is walled and drained: it does not slide)
   if (world.seaCliff && world.seaCliff[i]) return 10; // (sea cliffs fall by undercutting instead: sim/coast.js)
   const h = world.height[i];
   const base = Math.tan((thermalParams.talusAngle * Math.PI) / 180);
@@ -67,7 +67,7 @@ export function landslideCheck(world, dt) {
   for (let k = 0; k < 300; k++) {
     const x = 3 + ((Math.random() * (N - 6)) | 0), z = 3 + ((Math.random() * (N - 6)) | 0);
     const i = z * N + x;
-    if (world.ice && world.ice[i] > 0.3) continue; // slopes held up by glacier ice don't fail
+    if (world.ice && world.ice[i] > 0.3) continue; // slopes held up by glacier ice do not fail
     const { gx, gz, tan } = slopeAt(world, x, z);
     if (tan < 0.3) continue;
     const sat = saturation(world, i);

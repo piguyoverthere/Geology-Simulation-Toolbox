@@ -13,7 +13,7 @@ import { ensureQuality } from '../sim/waterQuality.js';
 import { ensureOcean, advect } from '../sim/ocean.js';
 import { ensureEcology, animalField, canLive } from '../sim/ecology.js';
 import { addProbe, removeProbesNear } from '../sim/probes.js';
-import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear } from '../sim/civilization.js';
+import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear, eraseInterstateAt } from '../sim/civilization.js';
 import { createNoise2D } from '../core/noise.js';
 import { runDroplets } from '../sim/droplet.js';
 import { thermalStep } from '../sim/thermal.js';
@@ -275,7 +275,7 @@ export const TOOLS = {
   },
   lightning: {
     label: 'Lightning', group: 'Weather', icon: 'ϟ', editsTerrain: false, click: true,
-    help: 'Click to call down a lightning strike. In forest it usually starts a fire, most easily in dry woodland, in pine and during a dry summer; in grass or shrubland it starts a slow creeping fire; wet ground, standing water or bare rock won\'t burn.',
+    help: 'Click to call down a lightning strike. In forest it usually starts a fire, most easily in dry woodland, in pine and during a dry summer; in grass or shrubland it starts a slow creeping fire; wet ground, standing water or bare rock will not burn.',
     apply({ world, x, z }) {
       const N = world.N, i = Math.min(N - 1, Math.max(0, Math.round(z))) * N + Math.min(N - 1, Math.max(0, Math.round(x)));
       strike(world, i, true);
@@ -283,7 +283,7 @@ export const TOOLS = {
   },
   wildfire: {
     label: 'Wildfire', group: 'Weather', icon: '✹', editsTerrain: false,
-    help: 'Paint to set the vegetation alight. Forest burns fast and hot, especially dry pine; grass and shrubland only creep, unless it\'s a dry summer. Wet ground, water and bare rock won\'t burn. Hold Shift to put fires out instead.',
+    help: 'Paint to set the vegetation alight. Forest burns fast and hot, especially dry pine; grass and shrubland only creep, unless it is a dry summer. Wet ground, water and bare rock will not burn. Hold Shift to put fires out instead.',
     apply({ world, x, z, radius, strength, dt, invert }) {
       const N = world.N, r = Math.max(1.5, radius * 0.5), F = world.fire, V = world.vegetation;
       const x0 = Math.max(0, Math.floor(x - r)), x1 = Math.min(N - 1, Math.ceil(x + r));
@@ -455,7 +455,7 @@ export const TOOLS = {
   },
   freshen: {
     label: 'Fresh water', group: 'Ocean', icon: '⊚', editsTerrain: false,
-    help: 'Paint over the sea to pour in fresh water, as a river mouth does: the water turns brackish (an estuary forms where it stays fresh enough). Coral and kelp can\'t live in it. Hold Shift to make it saltier instead (back to full seawater, about 35 ‰). Rivers and the tides keep changing it afterwards.',
+    help: 'Paint over the sea to pour in fresh water, as a river mouth does: the water turns brackish (an estuary forms where it stays fresh enough). Coral and kelp cannot live in it. Hold Shift to make it saltier instead (back to full seawater, about 35 ‰). Rivers and the tides keep changing it afterwards.',
     apply({ world, x, z, radius, strength, dt, invert }) {
       if (!seaOn(world)) return;
       ensureOcean(world);
@@ -674,7 +674,7 @@ TOOLS.removeAnimal = {
 
 TOOLS.groundwater = {
   label: 'Groundwater', group: 'Water', icon: '💧', editsTerrain: false,
-  help: 'Paint to fill the ground with water (a wet spell, water spread to soak in, wells shut): the water table rises, feeding springs and streams. Hold Shift to draw it down instead, as heavy pumping would: streams it fed run dry, and the ground settles where it\'s pumped nearly dry. Left alone it drifts back towards its natural level. Overlays: Groundwater, Groundwater drawdown.',
+  help: 'Paint to fill the ground with water (a wet spell, water spread to soak in, wells shut): the water table rises, feeding springs and streams. Hold Shift to draw it down instead, as heavy pumping would: streams it fed run dry, and the ground settles where it is pumped nearly dry. Left alone it drifts back towards its natural level. Overlays: Groundwater, Groundwater drawdown.',
   apply({ world, x, z, radius, strength, dt, invert }) {
     ensureGroundwater(world);
     const G = world.groundwater, H = world.height, sea = seaOn(world) ? world.meanSea : -1e9, k = Math.min(1, strength * 1.5 * dt);
@@ -705,7 +705,7 @@ TOOLS.fish = {
 // --- Civilization tools -------------------------------------------------------------------
 TOOLS.crossing = {
   label: 'Wildlife crossing', group: 'Civilization', icon: '🌉', editsTerrain: false,
-  help: 'Paint over a road to build a wildlife crossing (a green bridge or an underpass): land animals cross there safely, and don\'t shun the road around it. Only road cells take it. Hold Shift to remove crossings. (Towns build their own with Wildlife crossings on, under Civilization.)',
+  help: 'Paint over a road to build a wildlife crossing (a green bridge or an underpass): land animals cross there safely, and do not shun the road around it. Only road cells take it. Hold Shift to remove crossings. (Towns build their own with Wildlife crossings on, under Civilization.)',
   apply({ world, x, z, radius, invert }) {
     if (!world.landUse) return;
     const n = world.N * world.N;
@@ -744,14 +744,14 @@ TOOLS.settle = {
 };
 TOOLS.clearFields = {
   label: 'Clear fields', group: 'Civilization', icon: '🚜', editsTerrain: false,
-  help: 'Paint over farmland to take it out of farming: the fields are abandoned, left as bare, worn-out ground with poor, thin soil (little humus, no crops, the irrigation gone). Plants come back only slowly, and the town can\'t farm it again until the soil has recovered. Hold Shift to wear the soil of any ground out the same way without clearing anything.',
+  help: 'Paint over farmland to take it out of farming: the fields are abandoned, left as bare, worn-out ground with poor, thin soil (little humus, no crops, the irrigation gone). Plants come back only slowly, and the town cannot farm it again until the soil has recovered. Hold Shift to wear the soil of any ground out the same way without clearing anything.',
   apply({ world, x, z, radius, invert }) {
     ensureCiv(world);
     const LU = world.landUse, FS = world.farmSoil;
     forEachCell(world, x, z, radius, (i) => {
       if (!invert && LU[i] !== 1) return;
       if (!invert) { LU[i] = 0; world.civOwner[i] = 0; world.irrigated[i] = 0; markOldField(world, i); }
-      FS[i] = Math.min(FS[i], 0.05); // (worn out: the town won't farm it until it recovers)
+      FS[i] = Math.min(FS[i], 0.05); // (worn out: the town will not farm it until it recovers)
       world.vegetation[i] = Math.min(world.vegetation[i], 0.08);
       if (world.humus) world.humus[i] = Math.min(world.humus[i], 0.05);
       if (world.soil) world.soil[i] = Math.min(world.soil[i], 0.2);
@@ -810,9 +810,15 @@ TOOLS.interstate = {
   },
 };
 
+TOOLS.interstateErase = {
+  label: 'Interstate eraser', group: 'Civilization', icon: '⌫', editsTerrain: true,
+  help: 'Paint over an interstate to remove that stretch of it, and only that stretch: the sections either side stay as they are. The road, its bridges and its record for rebuilding are removed; the graded ground is left as it is, open again for plants and for building. To remove a whole interstate, use the Interstate tool with Shift held.',
+  apply({ world, x, z, radius }) { eraseInterstateAt(world, x, z, Math.max(1, radius)); },
+};
+
 TOOLS.footpath = {
   label: 'Footpath', group: 'Civilization', icon: '🥾', editsTerrain: false, line: true,
-  help: 'Drag from one point to another to lay a footpath; start the next drag at the end of a footpath to carry it on (one continuous path, a stretch at a time): a track that follows the lie of the land (around the steepest ground, along valleys) between them. Unlike a road it isn\'t built, so it needs no upkeep and never wears out; it\'s drawn as a narrow trail with its name written along it. Name or remove footpaths in the Footpaths list (Life tab, Civilization). Hold Shift and drag across a footpath to cut out the stretch you drag over (the rest stays as separate footpaths); the ✕ in the Footpaths list removes a whole one, and Remove all footpaths clears them all.',
+  help: 'Drag from one point to another to lay a footpath; start the next drag at the end of a footpath to carry it on (one continuous path, a stretch at a time): a track that follows the lie of the land (around the steepest ground, along valleys) between them. Unlike a road it is not built, so it needs no upkeep and never wears out; it is drawn as a narrow trail with its name written along it. Name or remove footpaths in the Footpaths list (Life tab, Civilization). Hold Shift and drag across a footpath to cut out the stretch you drag over (the rest stays as separate footpaths); the ✕ in the Footpaths list removes a whole one, and Remove all footpaths clears them all.',
   place({ world, app, invert }, a, b) {
     if (invert) removeFootpathsNear(world, a, b);
     else { const fp = addFootpath(world, a, b); if (fp) fp.user = true; } // (yours: kept even with no towns to walk it)

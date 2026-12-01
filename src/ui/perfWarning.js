@@ -26,17 +26,17 @@ export class PerfWarning {
     const collapse = document.createElement('button');
     collapse.className = 'save-warning-close';
     collapse.textContent = '▾';
-    collapse.title = 'Collapse to a small tag (it stays collapsed)';
+    collapse.title = 'Collapse to a small indicator';
     collapse.addEventListener('click', () => this.setCollapsed(true));
     const never = document.createElement('button');
     never.className = 'perf-never';
-    never.textContent = 'Don\'t show again';
+    never.textContent = 'Do not show again';
     never.title = 'Never show this on this device';
     never.addEventListener('click', () => { try { localStorage.setItem('geo.perfWarning', 'off'); } catch { /* storage blocked */ } this.off = true; this.hideAll(); });
     const close = document.createElement('button');
     close.className = 'save-warning-close';
     close.textContent = '✕';
-    close.title = 'Hide this (it won\'t come back this session)';
+    close.title = 'Dismiss for this session';
     close.addEventListener('click', () => { this.dismissed = true; this.hideAll(); });
     el.append(this.text, this.clouds, this.res, this.both, never, collapse, close);
     parent.append(el);
@@ -44,7 +44,7 @@ export class PerfWarning {
     const tag = (this.tag = document.createElement('button'));
     tag.className = 'perf-tag';
     tag.hidden = true;
-    tag.title = 'The map is running slowly: click for ways to speed it up';
+    tag.title = 'The map is running slowly. Click for options to improve performance.';
     tag.addEventListener('click', () => this.setCollapsed(false));
     parent.append(tag);
     try { this.off = localStorage.getItem('geo.perfWarning') === 'off'; } catch { this.off = false; }
@@ -58,7 +58,7 @@ export class PerfWarning {
     if (c) { this.el.hidden = true; this.tag.hidden = false; this.refreshTag(); } else { this.tag.hidden = true; this.refresh(); this.el.hidden = false; }
   }
 
-  refreshTag() { this.tag.textContent = `⚠ Slow · ${Math.round(this.app.fps)} fps`; }
+  refreshTag() { this.tag.textContent = `Running slowly · ${Math.round(this.app.fps)} fps`; }
 
   cloudsOff() {
     const r = this.app.renderer;
@@ -80,7 +80,7 @@ export class PerfWarning {
     this.clouds.hidden = !clouds; this.res.hidden = !res; this.both.hidden = !(clouds && res);
     if (!clouds && !res) { this.el.hidden = true; return; }
     const fps = Math.round(this.app.fps);
-    this.text.textContent = `The map is running slowly (${fps} frames a second). Turning off the clouds and lowering the resolution (Map → Resolution %) make it smoother; the simulation is the same either way.`;
+    this.text.textContent = `The map is running slowly (${fps} frames per second). Disabling clouds and reducing the rendering resolution (Map → Resolution %) will improve performance; the simulation itself is unaffected.`;
   }
 
   /** Each frame: dt seconds, at the app's smoothed frame rate. */
