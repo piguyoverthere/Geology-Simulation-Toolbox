@@ -772,7 +772,8 @@ export class Effects {
           L.vel[o + 1] = Math.min(14 * c.k, L.vel[o + 1] + 3.2 * c.k * dt);
         } else {
           // ground-hugging burst and umbrella: slow down, drift downwind
-          L.vel[o] = L.vel[o] * (1 - 0.35 * dt) + wx * 3 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.35 * dt) + wz * 3 * dt;
+          // (the umbrella keeps spreading out from the column, slowing only a little, and on with the wind)
+          L.vel[o] = L.vel[o] * (1 - 0.08 * dt) + wx * 4 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.08 * dt) + wz * 4 * dt;
           L.vel[o + 1] *= 1 - 0.5 * dt;
         }
         pos.setXYZ(q, x + L.vel[o] * dt, y + L.vel[o + 1] * dt, z + L.vel[o + 2] * dt);
@@ -895,8 +896,11 @@ export class Effects {
         const y = Math.max(w.sampleHeight(g.x, g.z), w.meanSea > -999 ? w.meanSea : -1e9) + (4 + Math.random() * 10) * c.k;
         const k = Hz.next; Hz.next = (Hz.next + 1) % Hz.n;
         hpos.setXYZ(k, x, y, z);
-        Hz.vel[k * 3] = wx * 1.5 + (Math.random() - 0.5); Hz.vel[k * 3 + 1] = (Math.random() - 0.5) * 0.3; Hz.vel[k * 3 + 2] = wz * 1.5 + (Math.random() - 0.5);
-        Hz.life[k] = 14 + Math.random() * 12;
+        // (rolling on outward from the vent as well as downwind, and gone in a few seconds: it doesn't
+        // settle in one place)
+        const ox = x - base.x, oz = z - base.z, od = Math.hypot(ox, oz) || 1, out = (5 + 6 * Math.random()) * c.k;
+        Hz.vel[k * 3] = wx * 3 + (ox / od) * out; Hz.vel[k * 3 + 1] = 0.5 + Math.random() * 0.8; Hz.vel[k * 3 + 2] = wz * 3 + (oz / od) * out;
+        Hz.life[k] = 8 + Math.random() * 6;
         const gr = 0.2 + Math.random() * 0.08; hcol.setXYZ(k, gr * 1.05, gr, gr * 0.95);
       }
     }

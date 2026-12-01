@@ -3212,3 +3212,16 @@ middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
     7 seconds 400 left, risen to an average height of 72.
   - **Snow.** With the surge left out, a VEI 3's ash and heat alone took snow 2 deep down to nothing
     within 10 cells, 0.11 at 10–25, 0.59 at 25–45 and 1.78 at 45–70, against 2 far away.
+
+**Ash clouds keep spreading (1.7.8c).** The ash clouds kept settling in one place and hanging there:
+- **The umbrella** braked to a near stop (35% of its speed lost each second).
+- **The low-hanging clouds** were laid down almost still and lasted 14–26 seconds.
+
+Now:
+- **The umbrella** keeps spreading out from the column, losing only 8% of its speed each second, and
+  is carried on by the wind.
+- **The low clouds** roll on outward from the vent as well as downwind, rising a little, and last 8–14
+  seconds.
+- **Test.** In a VEI 5 the umbrella's billows were on average 133 out from the vent at 7.5 seconds,
+  189 at 10 and 246 at 12.5, spreading past the map's edge. The low clouds went from 58 to 86 out
+  over the same time.
