@@ -3230,3 +3230,15 @@ Now:
 their soft billows blend), and a lava fountain was drawn before them, so any ash cloud behind a
 fountain was painted over it and hid it. The fountain is now drawn after the ash clouds. Glowing lava
 shows through a thin cloud anyway.
+
+**No grid of dimples round hydrothermal areas (1.7.8d)** (`flattenField`, `src/sim/vzones.js`). The
+ground worn flat round a hydrothermal area was given its gentle undulation with value noise on a
+5-cell grid: a bump or a dip at every grid point. The flattening pulls the ground toward that floor a
+little every step, so over time it took on the grid, a regular pattern of dimples that filled with
+water. The floor's undulation, and the wandering of its edge, now come from smooth gradient noise:
+broad swells about 16 cells across, ±0.2 high, with no grid. Dimples already worn in even out as the
+flattening goes on.
+
+**Test.** On flat ground, five hydrothermal areas flattened for 200 steps left 59 tiny closed hollows
+over 15,373 cells, their median depth 0.015, none next to each other and in no pattern (a few along a
+rift's crack).

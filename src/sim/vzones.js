@@ -33,6 +33,7 @@ import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { thermalStep } from './thermal.js';
 import { collapseWalls } from './landslides.js';
+import { createNoise2D, fbm } from '../core/noise.js';
 
 export const vzParams = {
   enabled: true,
@@ -262,6 +263,14 @@ function relicStep(world, R, o) {
   void H; void SI;
 }
 
+const fieldNoises = new Map();
+/** Smooth gradient noise for a hydrothermal area (by its seed), made once. */
+function fieldNoise(sd) {
+  let nz = fieldNoises.get(sd);
+  if (!nz) { nz = createNoise2D(sd + 1); fieldNoises.set(sd, nz); }
+  return nz;
+}
+
 function flattenField(world, f, SI) {
   const N = world.N, H = world.height, R = f.r * 1.3 * 1.8;
   const x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(N - 2, Math.ceil(f.x + R)), z0 = Math.max(1, Math.floor(f.z - R)), z1 = Math.min(N - 2, Math.ceil(f.z + R));
@@ -274,15 +283,18 @@ function flattenField(world, f, SI) {
   // (not a neat terrace: its edge wanders in and out in lobes and bays, its floor undulates a little
   // and tilts gently the way the land falls)
   const sd = Math.round(f.seed * 1000);
+  const nz = fieldNoise(sd);
   const gx = (H[f.z * N + Math.min(N - 2, f.x + 3)] - H[f.z * N + Math.max(1, f.x - 3)]) / 6, gz = (H[Math.min(N - 2, f.z + 3) * N + f.x] - H[Math.max(1, f.z - 3) * N + f.x]) / 6;
   const tilt = Math.min(0.12, Math.hypot(gx, gz) * 0.35), tl = Math.hypot(gx, gz) || 1;
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const d = fieldDist(f, x, z) + 0.45 * (vnoise(x, z, 4, sd) - 0.5) + 0.2 * (vnoise(x, z, 2, sd + 7) - 0.5);
+    const d = fieldDist(f, x, z) + 0.4 * fbm(nz, x / 9, z / 9, 3); // (its edge wandering in lobes and bays: smooth noise, no grid)
     if (d >= 1.8) continue;
     const i = z * N + x;
     if (world.builtUp && world.builtUp(i)) continue;
-    const w = (d < 0.9 ? 1 : 1 - (d - 0.9) / 0.9) * (0.6 + 0.4 * vnoise(x, z, 3, sd + 3)); // (fading out unevenly round its edge)
-    const lie = 0.5 * (vnoise(x, z, 5, sd + 11) - 0.5) + tilt * (((x - f.x) * gx + (z - f.z) * gz) / tl);
+    const w = (d < 0.9 ? 1 : 1 - (d - 0.9) / 0.9) * (0.8 + 0.2 * fbm(nz, x / 7 + 40, z / 7 + 40, 2)); // (fading out unevenly round its edge)
+    // (its floor: broad, gentle swells, no grid of bumps (value noise on a 5-cell grid laid a
+    // regular pattern of dimples that filled with water), and a gentle tilt)
+    const lie = 0.2 * fbm(nz, x / 16 + 90, z / 16 + 90, 3) + tilt * (((x - f.x) * gx + (z - f.z) * gz) / tl);
     const target = level + lie + (f.kind === 'geyser' ? SI[i] : 0);
     const dh = (target - H[i]) * 0.02 * w;
     H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
