@@ -3162,3 +3162,36 @@ middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
     times as fast and freezes into raised banks that hold the stream in.
 - **Test.** On an even slope, halfway through a VEI 3 basaltic eruption, the lava had run 223 cells
   downhill, to the map's edge, in a stream 9–27 cells wide.
+
+## 1.7.8: the surge, and more explosive eruptions
+
+**Every explosive eruption sends out a surge** (`blastR`, `blastRing`, `src/sim/volcanism.js`):
+- **Reach.** A ground-hugging cloud of hot ash races out from the vent: 6 + 7 per VEI cells for an
+  ordinary one, half that from shallow water. A rhyolitic VEI 4+ or giant eruption's blast still
+  sweeps much of the map, all of it at VEI 6 and up. A sideways blast's goes out its side.
+- **What it destroys.** Everywhere it reaches:
+  - **Fire and plants.** Plants are set alight and flattened, left as charred dead wood, and the
+    ground is burnt.
+  - **Built land.** Fields, roads and buildings are destroyed, towns left as ruins and their people
+    killed in proportion.
+  - **Ash and water.** The ground is buried in ash. Standing water boils off, and snow and ice melt.
+  - **Heat.** The ground is scorched (world.surgeHeat), a heat fading over a minute or two of play.
+    Probes read up to about 450 °C there, and the Temperature overlay shows it.
+- **VEI 6 and up raise the ground.** The surge lays a thick ignimbrite blanket: up to 2.5 per VEI
+  over 5 (7.5 at VEI 8) near the vent, thinning out to nothing at half the map's width.
+- **Tests.**
+  - **VEI 3.** Almost all of the 1,861 cells within a VEI 3's 27-cell surge were burnt, buried in ash,
+    scorched and laid bare. A town of 800 beside the vent fell to 140, and a probe 60% of the way out
+    read 245 °C.
+  - **VEI 6.** A VEI 6 raised the ground by about 4.9 at 20 cells, 1.8 at 50, 0.8 at 90 and 0.3 at
+    120, together with its other ash and flows.
+
+**More explosive to watch** (`updateAshCloud`, `src/render/effects.js`):
+- **Thicker cloud.** The ash cloud is thicker: more, larger and more opaque billows in the column and
+  the umbrella.
+- **Surge wall.** A billowing wall of dark ash runs along the ground at the surge's front, exactly
+  where it is doing its damage.
+- **The opening.** A blinding flash at the vent, then a shockwave: a white ring racing out over the
+  land ahead of everything (two for a giant).
+- **Volcanic lightning** now comes from VEI 2 up and more often, each flash with a visible jagged
+  bolt down through the column.

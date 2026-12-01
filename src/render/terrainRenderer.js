@@ -401,6 +401,7 @@ export class TerrainRenderer {
           if (w.hotSpring && w.hotSpring[i] > 0) t = Math.max(t, w.hotSpring[i]);
           else if (w.thermoMat && w.thermoMat[i] > 0) t = Math.max(t, w.thermoMat[i]);
           if (w.fumarole && w.fumarole[i] > 0) t = Math.max(t, 70 + 25 * Math.min(1, w.fumarole[i]));
+          if (w.surgeHeat && w.surgeHeat[i] > 0) t = Math.max(t, 30 + 400 * w.surgeHeat[i]); // (scorched by an eruption's surge)
           col = shade(tempColor(t, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'trees') {
           // How closely the trees stand: pale open ground → dark, closed canopy

@@ -121,7 +121,9 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
   const ev = {
     kind: 'eruption', typeKey, type, vents, size: settings.size, t: 0, vei, giant, big, submarine,
     // (the blast front of a VEI 4+ rhyolitic eruption, or any giant one: how far it will reach, and how far it has)
-    blastR: !submarine && (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : 0, blastFront: 0,
+    // (every explosive eruption sends out a ground-hugging surge of hot ash; a rhyolitic VEI 4+ or a
+    // giant one a blast that sweeps much of the map, the whole of it at VEI 6 and up)
+    blastR: submarine === 'deep' || !(type.ash > 0) ? 0 : !submarine && (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : (6 + 7 * vei) * (submarine ? 0.5 : 1), blastFront: 0,
     // (the biggest explosive eruptions can empty the chamber so fast the whole mountain falls in)
     collapse: !submarine && type.ash > 0 && settings.collapse !== false && (giant || Math.random() < (vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0)),
     // (a sideways blast: one flank of the mountain gives way and the eruption bursts out through the
@@ -334,6 +336,13 @@ function launchFlows(world, vent, spec, size) {
  */
 export function flowStep(world, dt) {
   if (world.bombs && world.bombs.length) bombStep(world, dt);
+  // (the heat a surge left in the ground fades)
+  if (world.surgeHeat) {
+    const SH = world.surgeHeat, k = Math.exp(-dt * 0.15);
+    let any = false;
+    for (let i = 0; i < SH.length; i++) if (SH[i] > 0) { SH[i] = SH[i] < 0.01 ? 0 : SH[i] * k; any = true; }
+    if (!any) world.surgeHeat = null;
+  }
   const N = world.N, fl = world.flows;
   if (!fl.length) return false;
   const settled = [];
@@ -656,16 +665,35 @@ function blastRing(world, ev, r0, r1) {
       if (sf < 0.5 && d > R * 0.3) f = 0;
     }
     if (f <= 0.02) continue;
+    // Where the surge of hot ash reaches, everything is obliterated: set alight, flattened, buried in
+    // ash, scorched; standing water boils off, snow and ice are gone
     const V = world.vegetation[i];
     if (V > 0.05) {
-      // (the felled trees lie where they fell: dead wood)
-      if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * f);
-      world.vegetation[i] = V * (1 - Math.min(0.97, 0.4 + 0.8 * f));
+      // (the felled, charred trees lie where they fell: dead wood; and what's left burns)
+      if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * Math.min(1, f + 0.4));
+      if (fireParams.enabled && world.fire[i] <= 0) world.fire[i] = 0.95;
+      world.vegetation[i] = V * (f > 0.15 ? 0.03 : 1 - Math.min(0.97, 0.5 + 0.8 * f));
       if (world.forestAge) world.forestAge[i] = 0;
-      if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.3);
+      if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.5);
     }
-    if (f > 0.1) { depositRock(world, i, (ev.giant ? 0.45 : 0.15) * f, ROCK_INDEX.tuff); ashCover(world, i, (ev.giant ? 1 : 0.5) * f); }
-    world.water[i] *= 1 - 0.5 * f;
+    if (world.burnt) world.burnt[i] = Math.max(world.burnt[i], Math.min(1, 0.5 + f));
+    // (fields, buildings and roads in its path destroyed: towns left as ruins)
+    if (world.landUse && world.landUse[i] && f > 0.05) {
+      if (world.landUse[i] === 2 && world.ruins) world.ruins[i] = Math.max(world.ruins[i], 0.8);
+      wreckGround(world, i);
+    }
+    // (buried: a blanket of ash, thick enough at VEI 6 and up to raise the ground well up, an
+    // ignimbrite sheet thinning out from the vent)
+    const dd = Math.min(1, d / Math.max(1, Math.min(R, N * 0.45))); // (the thick blanket within half the map of the vent)
+    const raise = (ev.vei || 0) >= 6 ? ((ev.vei - 5) * 2.5) * Math.pow(1 - dd, 1.3) : 0;
+    depositRock(world, i, raise + (ev.giant ? 0.45 : 0.15) * f, ROCK_INDEX.tuff);
+    ashCover(world, i, Math.max(0.7, 0.5 + f));
+    // (scorched: the ground left hot, fading over a minute or two of play; probes feel it)
+    if (!world.surgeHeat || world.surgeHeat.length !== H.length) world.surgeHeat = new Float32Array(H.length);
+    world.surgeHeat[i] = Math.max(world.surgeHeat[i], Math.min(1, 0.45 + f));
+    world.water[i] *= 1 - Math.min(0.9, 0.5 + f);
+    if (world.snow) world.snow[i] = 0;
+    if (world.ice && world.ice[i] > 0) world.ice[i] *= 0.5;
   }
   for (const t of world.towns || []) {
     const d = Math.hypot(t.x - v.x, t.z - v.z);
@@ -1012,6 +1040,7 @@ export function volcanicHeatAt(world, x, z) {
     if (d < 4.5) heat = Math.max(heat, (300 + 500 * Math.min(1, f.mass / 4)) * (1 - d / 6));
   }
   if (world.fire && world.fire[i] > 0) heat = Math.max(heat, 600 * world.fire[i]);
+  if (world.surgeHeat && world.surgeHeat[i] > 0) heat = Math.max(heat, 450 * world.surgeHeat[i]); // (scorched by a surge)
   return heat;
 }
 

@@ -63,6 +63,28 @@ function mushLayer(scene, n, size) {
   return { points, n, th, ph, u, v, kind, jr, jy, lump: harm(), tilt: harm(), meander: Math.random() * 6.283, lean: [Math.cos(leanA), Math.sin(leanA)], grow: 0, fade: 1, roll: 0, spread: 0, dx: 0, dz: 0 };
 }
 
+/** Shockwave rings (white, thin, spreading over the ground), hidden until the eruption opens. */
+function shockRings(scene, n) {
+  const out = [];
+  for (let q = 0; q < n; q++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 120), new THREE.MeshBasicMaterial({ color: 0xf4f6ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 4;
+    scene.add(m); out.push(m);
+  }
+  return out;
+}
+
+/** A lightning bolt: a jagged line, shown for a flash. */
+function boltLine(scene) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xeef3ff, transparent: true, opacity: 0.95 }));
+  line.visible = false; line.renderOrder = 5;
+  scene.add(line);
+  return line;
+}
+
 /** Fine falling ash grains (sharp little dots, dark grey). */
 function fallLayer(scene, n, size) {
   const geo = new THREE.BufferGeometry();
@@ -642,7 +664,7 @@ export class Effects {
       if (!erupting && alive === 0 && cloudAlive === 0) {
         this.scene.remove(p.points, p.light);
         p.points.geometry.dispose();
-        if (p.cloud) { for (const L of [...p.cloud.layers, p.cloud.fall, p.cloud.haze, p.cloud.mush].filter(Boolean)) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); }
+        if (p.cloud) { for (const L of [...p.cloud.layers, p.cloud.fall, p.cloud.haze, p.cloud.mush].filter(Boolean)) { this.scene.remove(L.points); L.points.geometry.dispose(); } this.scene.remove(p.cloud.flash); for (const r of p.cloud.shock || []) this.scene.remove(r); if (p.cloud.bolt) this.scene.remove(p.cloud.bolt); }
         this.plumes.delete(ev);
       }
     }
@@ -674,7 +696,11 @@ export class Effects {
     return {
       vei, s, k, v, flash, flashT: 0, burst: false, giant,
       top: (30 + 28 * vei) * k * (giant ? 1.8 : 1), // where the column stops rising and spreads
-      layers: [layer(Math.round(1800 * Math.min(s, 2.2)), 38 * s * k, 0.55), layer(Math.round(1200 * Math.min(s, 2.2)), 80 * s * k, 0.42)],
+      // (thick: dense, heavy billows, the column and its umbrella near opaque; and a third layer, the
+      // surge: the ground-hugging cloud of hot ash racing out at the sim's surge front)
+      layers: [layer(Math.round(2600 * Math.min(s, 2.2)), 44 * s * k, 0.7), layer(Math.round(1700 * Math.min(s, 2.2)), 92 * s * k, 0.55), layer(Math.round(1800 * Math.min(s, 2.2)), 34 * s * k, 0.66)],
+      shock: shockRings(this.scene, giant ? 2 : 1),
+      bolt: boltLine(this.scene),
       // (the ash falling out of the cloud: fine dark grains drifting down to the ground)
       fall: fallLayer(this.scene, Math.round(3000 * Math.min(s, 2.2)), 1.6 * k),
       // (and after it, the ash that hangs low: a haze of big, soft, dark clouds lying over the land)
@@ -706,8 +732,8 @@ export class Effects {
           emit(base.x, base.y + 2, base.z, Math.cos(ang) * sp, 2 + Math.random() * 4, Math.sin(ang) * sp, 6 + Math.random() * 5, 0, 0);
         }
       }
-      if (active) {
-        L.spawn += dt * (li === 0 ? 300 : 160) * c.s;
+      if (active && li < 2) {
+        L.spawn += dt * (li === 0 ? 420 : 230) * c.s;
         while (L.spawn >= 1) {
           L.spawn--;
           emit(base.x + (Math.random() - 0.5) * 6 * c.k, base.y + 2, base.z + (Math.random() - 0.5) * 6 * c.k,
@@ -751,13 +777,57 @@ export class Effects {
     c.burst = true;
     alive += this.updateAshFall(c, ev, erupting, dt, base, wx, wz);
     if (c.mush) alive += this.updateMushroom(c, ev, erupting, dt, base, wx, wz);
-    // Volcanic lightning in the column
-    c.flashT -= dt;
-    if (active && c.vei >= 4 && Math.random() < dt * 2.5 * (c.vei - 3) * (c.giant ? 3 : 1)) {
-      c.flash.position.set(base.x + (Math.random() - 0.5) * 20 * c.k, base.y + c.top * (0.3 + 0.6 * Math.random()), base.z + (Math.random() - 0.5) * 20 * c.k);
-      c.flash.intensity = 60 + 60 * Math.random(); c.flashT = 0.08;
+    // The surge: a wall of hot ash billowing along the ground at the sim's front (sim/volcanism.js
+    // blastRing), so what the cloud reaches is what it has set alight, buried and flattened
+    if (dt > 0 && ev.blastR > 0 && ev.blastFront > 0 && ev.blastFront < ev.blastR + 2) {
+      const S = c.layers[2], spos = S.points.geometry.attributes.position, scol = S.points.geometry.attributes.color;
+      const n = Math.round(Math.min(160, dt * 700 * Math.min(c.s, 2.2) * (0.6 + Math.min(1.6, ev.blastFront / 40))));
+      const wob = ev.blastWob, v0 = c.v;
+      for (let q = 0; q < n; q++) {
+        let ang = Math.random() * 6.283;
+        if (ev.blastDir !== undefined && Math.random() < 0.85) ang = ev.blastDir + (Math.random() - 0.5) * 2 * ev.blastHalf;
+        const r = ev.blastFront * (wob ? wob(ang) : 1) - Math.random() * 4;
+        const gx = v0.x + Math.cos(ang) * r, gz = v0.z + Math.sin(ang) * r;
+        if (gx < 1 || gz < 1 || gx > w.N - 2 || gz > w.N - 2) continue;
+        const p = this.renderer.toWorld(gx, gz, w.sampleHeight(gx, gz) + 1.5 + Math.random() * 5 * c.k);
+        const kk = S.next; S.next = (S.next + 1) % S.n;
+        spos.setXYZ(kk, p.x, p.y, p.z);
+        S.vel[kk * 3] = Math.cos(ang) * (3 + 4 * Math.random()) * c.k; S.vel[kk * 3 + 1] = 1 + 3 * Math.random(); S.vel[kk * 3 + 2] = Math.sin(ang) * (3 + 4 * Math.random()) * c.k;
+        S.life[kk] = 5 + 4 * Math.random(); S.up[kk] = 0;
+        const g = 0.2 + Math.random() * 0.12; scol.setXYZ(kk, g * 1.1, g, g * 0.9); // (dark, hot ash)
+      }
+      spos.needsUpdate = true; scol.needsUpdate = true;
     }
-    if (c.flashT <= 0) c.flash.intensity = 0;
+    // The opening: a blinding flash, and a shockwave racing out across the ground ahead of it all
+    if (!c.opened && erupting) {
+      c.opened = true; c.shockT = 0;
+      c.flash.position.set(base.x, base.y + 12 * c.k, base.z); c.flash.intensity = 500 + 200 * c.vei; c.flashT = 0.25;
+    }
+    if (c.shockT !== undefined && dt > 0) {
+      c.shockT += dt;
+      c.shock.forEach((ring, q) => {
+        const t = c.shockT - q * 0.35;
+        if (t <= 0 || t > 1.8) { ring.visible = false; return; }
+        ring.visible = true;
+        const rad = t * 150 * c.k * (c.giant ? 1.8 : 0.6 + 0.15 * c.vei);
+        ring.position.set(base.x, base.y + 1.5, base.z); ring.scale.set(rad, rad, rad);
+        ring.material.opacity = 0.6 * (1 - t / 1.8);
+      });
+      if (c.shockT > 3) c.shockT = undefined;
+    }
+    // Volcanic lightning in the column and the cloud, a jagged bolt with each flash; more the
+    // bigger the eruption (from VEI 2 up)
+    c.flashT -= dt;
+    if (active && c.vei >= 2 && dt > 0 && Math.random() < dt * 3 * (c.vei - 1) * (c.giant ? 3 : 1)) {
+      const top = base.y + c.top * (0.45 + 0.45 * Math.random()), bx = base.x + (Math.random() - 0.5) * 24 * c.k, bz = base.z + (Math.random() - 0.5) * 24 * c.k;
+      c.flash.position.set(bx, top, bz);
+      c.flash.intensity = 80 + 80 * Math.random(); c.flashT = 0.1;
+      // (the bolt: from the cloud down through the column, zig-zagging)
+      const bp = c.bolt.geometry.attributes.position, low = base.y + c.top * (0.05 + 0.25 * Math.random());
+      for (let q = 0; q < 12; q++) { const t = q / 11; bp.setXYZ(q, bx + (Math.random() - 0.5) * 8 * c.k * (q && q < 11 ? 1 : 0), top + (low - top) * t, bz + (Math.random() - 0.5) * 8 * c.k * (q && q < 11 ? 1 : 0)); }
+      bp.needsUpdate = true; c.bolt.visible = true;
+    }
+    if (c.flashT <= 0) { c.flash.intensity = 0; c.bolt.visible = false; }
     return alive;
   }
 
