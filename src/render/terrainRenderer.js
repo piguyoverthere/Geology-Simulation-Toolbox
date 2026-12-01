@@ -777,6 +777,19 @@ export class TerrainRenderer {
       }
     }
 
+    // (and no water drawn standing far up above everything round it: a column of it, wherever it
+    // came from, is drawn no higher than just over the highest surface beside it)
+    {
+      const WP = this.wPos, WC = this.wCol, HH = w.height;
+      for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+        const i = z * N + x;
+        if (WC[i * 4 + 3] <= 0) continue;
+        let top = -Infinity;
+        for (const j of [i - 1, i + 1, i - N, i + N]) { const sj = WC[j * 4 + 3] > 0 ? WP[j * 3 + 1] : HH[j]; if (sj > top) top = sj; }
+        if (WP[i * 3 + 1] > top + 0.6) WP[i * 3 + 1] = top + 0.3;
+      }
+    }
+
     // Hidden water beside visible water: not just under its own ground, which on the bank of a steep
     // or narrow channel stands far above the water, so the edge triangles climbed the bank in a row of
     // spikes; it's put at the level of the water beside it instead (still under the bank), so the

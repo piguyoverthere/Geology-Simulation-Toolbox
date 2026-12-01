@@ -3096,3 +3096,14 @@ out as (1 − distance)². The amount grows with the VEI (and 1.6× for a giant)
 **Test.** Halfway through a VEI 5 andesitic eruption the air and soil were fouled out to 64 cells
 (about 4,900 cells each) and the rivers out to 49. 101 of the 288 water cells within 60 cells were
 clearly polluted (over 0.1), the rest less, out toward the edge.
+
+**No columns of water (1.7.6e).** A cell's water could stand as a spike far above everything round it,
+where something poured water into one spot faster than the flow spread it: a lahar's mud, a geyser,
+meltwater into a crater. Two guards now stop this:
+- **In the simulation** (`levelWaterSpikes`, `src/main.js`). Every 30 frames, a cell whose water
+  stands more than 1.2 above the highest surface beside it is brought down to 0.3 over it. The
+  excess is shared among its four neighbours, all of it kept.
+- **In the drawing** (`terrainRenderer.update`). The water surface is never drawn more than 0.6 above
+  the highest surface beside it (it's put 0.3 over it instead), whatever left it there.
+- **Test.** A column of 10 extra water in one cell was drawn just 0.3 above its neighbours, and 40
+  frames later it had levelled out.

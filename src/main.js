@@ -983,6 +983,7 @@ class App {
       seismoSample(this.world); // (the seismograph's trace)
       if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
       if (this.frame % 300 === 150) clearPillars(this.world); // (no columns of built ground left standing)
+      if (this.frame % 30 === 21) levelWaterSpikes(this.world); // (no columns of water standing up out of a lake or river)
       if (!(this.world.despiked >= 4)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
       if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
       // Landslides keep pace with the water: faster sim speed means more relaxation per frame
@@ -1124,6 +1125,32 @@ function inZone(z, p) {
  * worn down, it could otherwise stand as a column. Run once on opening an old world (several passes)
  * and every 300 frames as a check (one pass).
  */
+/**
+ * Columns of water: a cell whose water stands far above the water (or ground) all round it, which
+ * the flow can leave behind where something pours water into one spot faster than it spreads (a
+ * lahar's mud, a geyser, meltwater into a crater). The excess is shared out to its neighbours, all of
+ * it kept, so the surface lies level again.
+ */
+function levelWaterSpikes(w) {
+  const N = w.N, H = w.height, D = w.water;
+  let fixed = 0;
+  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+    const i = z * N + x, d = D[i];
+    if (d < 0.6) continue;
+    const s = H[i] + d;
+    let top = -Infinity;
+    for (const j of [i - 1, i + 1, i - N, i + N]) { const sj = H[j] + D[j]; if (sj > top) top = sj; }
+    if (s <= top + 1.2) continue;
+    // (down to just over the highest surface beside it, the rest shared four ways)
+    const excess = Math.min(d, s - (top + 0.3));
+    D[i] -= excess;
+    for (const j of [i - 1, i + 1, i - N, i + N]) D[j] += excess / 4;
+    fixed++;
+  }
+  if (fixed) w.dirty = true;
+  return fixed;
+}
+
 function clearPillars(w, passes = 1) {
   const N = w.N, H = w.height;
   let fixed = 0;
