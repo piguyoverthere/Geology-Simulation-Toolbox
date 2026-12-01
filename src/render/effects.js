@@ -765,6 +765,11 @@ export class Effects {
           // (paler as it climbs)
           const g = Math.min(0.5, 0.2 + 0.3 * Math.max(0, (y - base.y) / (L.top[q] - base.y + 1))) * (0.9 + 0.2 * ((q * 7919) % 13) / 13);
           col.setXYZ(q, g * 1.04, g, g * 0.96);
+        } else if (li === 2) {
+          // the surge's ash: still rolling outward, then lifting off as the hot ash rises (the
+          // cloud that climbs off a pyroclastic surge), and carried off by the wind; never a wall
+          L.vel[o] = L.vel[o] * (1 - 0.25 * dt) + wx * 6 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.25 * dt) + wz * 6 * dt;
+          L.vel[o + 1] = Math.min(14 * c.k, L.vel[o + 1] + 3.2 * c.k * dt);
         } else {
           // ground-hugging burst and umbrella: slow down, drift downwind
           L.vel[o] = L.vel[o] * (1 - 0.35 * dt) + wx * 3 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.35 * dt) + wz * 3 * dt;
@@ -779,7 +784,7 @@ export class Effects {
     if (c.mush) alive += this.updateMushroom(c, ev, erupting, dt, base, wx, wz);
     // The surge: a wall of hot ash billowing along the ground at the sim's front (sim/volcanism.js
     // blastRing), so what the cloud reaches is what it has set alight, buried and flattened
-    if (dt > 0 && ev.blastR > 0 && ev.blastFront > 0 && ev.blastFront < ev.blastR + 2) {
+    if (dt > 0 && ev.blastR > 0 && ev.blastFront > 0 && ev.blastFront < ev.blastR) { // (only while it's still racing out: then it lifts off and clears)
       const S = c.layers[2], spos = S.points.geometry.attributes.position, scol = S.points.geometry.attributes.color;
       const n = Math.round(Math.min(160, dt * 700 * Math.min(c.s, 2.2) * (0.6 + Math.min(1.6, ev.blastFront / 40))));
       const wob = ev.blastWob, v0 = c.v;
@@ -792,8 +797,8 @@ export class Effects {
         const p = this.renderer.toWorld(gx, gz, w.sampleHeight(gx, gz) + 1.5 + Math.random() * 5 * c.k);
         const kk = S.next; S.next = (S.next + 1) % S.n;
         spos.setXYZ(kk, p.x, p.y, p.z);
-        S.vel[kk * 3] = Math.cos(ang) * (3 + 4 * Math.random()) * c.k; S.vel[kk * 3 + 1] = 1 + 3 * Math.random(); S.vel[kk * 3 + 2] = Math.sin(ang) * (3 + 4 * Math.random()) * c.k;
-        S.life[kk] = 5 + 4 * Math.random(); S.up[kk] = 0;
+        S.vel[kk * 3] = Math.cos(ang) * (8 + 10 * Math.random()) * c.k; S.vel[kk * 3 + 1] = 1 + 3 * Math.random(); S.vel[kk * 3 + 2] = Math.sin(ang) * (8 + 10 * Math.random()) * c.k;
+        S.life[kk] = 3.2 + 2.6 * Math.random(); S.up[kk] = 0;
         const g = 0.2 + Math.random() * 0.12; scol.setXYZ(kk, g * 1.1, g, g * 0.9); // (dark, hot ash)
       }
       spos.needsUpdate = true; scol.needsUpdate = true;

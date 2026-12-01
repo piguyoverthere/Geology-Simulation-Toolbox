@@ -962,6 +962,7 @@ function ashfall(world, vx, vz, strength) {
     const f = f0 * f0 * (0.6 + 0.4 * vnoise(x + ph0 * 40, z + ph1 * 40, 9, 77 + Math.round(ph2 * 10))); // (patchy, in no pattern)
     const i = z * N + x;
     A[i] = Math.min(1, A[i] + f * Math.min(1, 0.4 * strength));
+    if (world.snow && world.snow[i] > 0) world.snow[i] *= 1 - Math.min(0.9, f * 0.8); // (ash on snow: it melts)
     ashIntoWater(world, i, f * 0.04 * Math.min(2, strength)); // (and fouls the water it falls on)
     if (A[i] > 0.3) world.vegetation[i] *= 1 - 0.3 * A[i];
   }

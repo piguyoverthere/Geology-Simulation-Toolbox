@@ -3195,3 +3195,20 @@ middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
   land ahead of everything (two for a giant).
 - **Volcanic lightning** now comes from VEI 2 up and more often, each flash with a visible jagged
   bolt down through the column.
+
+**The surge clears, spreads further; ash melts snow (1.7.8b):**
+- **No standing wall.** The surge's ash was still being added at its edge after the surge had reached
+  its full reach, so it stood there as a wall. Now it's only added while the surge is still racing
+  out. After that, its billows keep rolling outward, then lift off as the hot ash rises and drift
+  away on the wind, clearing within a few seconds.
+- **Further.** An ordinary explosive eruption's surge now reaches 10 + 12 per VEI cells (46 at VEI
+  3, 58 at VEI 4, 70 at VEI 5).
+- **Ash melts snow.** Ash falling on snow melts it, by 4% plus 30 times the ash's thickness at each
+  fall: the dark ash soaks up the sun and fresh ash is warm. The meltwater runs off, and a volcanic
+  zone's ash plume does the same. The eruption's heat melting the snow off the mountain now acts
+  from VEI 2 up, not just VEI 4 and up, over at least 8 cells.
+- **Tests.**
+  - **Surge.** A VEI 4's surge cloud had about 1,800 billows near the ground 2 seconds in, and by
+    7 seconds 400 left, risen to an average height of 72.
+  - **Snow.** With the surge left out, a VEI 3's ash and heat alone took snow 2 deep down to nothing
+    within 10 cells, 0.11 at 10–25, 0.59 at 25–45 and 1.78 at 45–70, against 2 far away.

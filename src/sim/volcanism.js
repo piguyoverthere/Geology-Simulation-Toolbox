@@ -123,7 +123,7 @@ export function startEruption(world, a, b, settings = volcanoSettings) {
     // (the blast front of a VEI 4+ rhyolitic eruption, or any giant one: how far it will reach, and how far it has)
     // (every explosive eruption sends out a ground-hugging surge of hot ash; a rhyolitic VEI 4+ or a
     // giant one a blast that sweeps much of the map, the whole of it at VEI 6 and up)
-    blastR: submarine === 'deep' || !(type.ash > 0) ? 0 : !submarine && (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : (6 + 7 * vei) * (submarine ? 0.5 : 1), blastFront: 0,
+    blastR: submarine === 'deep' || !(type.ash > 0) ? 0 : !submarine && (type.flattens || giant) && vei >= 4 ? world.N * (giant ? 2.2 : vei >= 6 ? 1.5 : vei === 5 ? 0.55 : 0.3) : (10 + 12 * vei) * (submarine ? 0.5 : 1), blastFront: 0,
     // (the biggest explosive eruptions can empty the chamber so fast the whole mountain falls in)
     collapse: !submarine && type.ash > 0 && settings.collapse !== false && (giant || Math.random() < (vei === 6 ? 0.5 : vei === 5 ? 0.16 : 0)),
     // (a sideways blast: one flank of the mountain gives way and the eruption bursts out through the
@@ -242,7 +242,7 @@ function eruptionUpdate(world, ev, dt) {
 
   // Lahars: once the ash is down, rain and snowmelt turn it to mud that pours off the mountain
   // Bigger eruptions melt the snow and ice off the mountain and far around it, fast
-  if ((ev.vei || 0) >= 4 && !ev.submarine && ev.t < ev.duration * 0.3) meltSnow(world, ev, dt);
+  if ((ev.vei || 0) >= 2 && !ev.submarine && ev.t < ev.duration * 0.3) meltSnow(world, ev, dt); // (the heat melts the snow off the mountain and round it, more the bigger)
   // (snowmelt lahars: the meltwater pours off early, mud and all)
   if (!ev.meltLahars && (ev.melt || 0) > 60 && ev.t >= ev.duration * 0.15) { ev.meltLahars = true; launchLahars(world, ev, Math.min(3, ev.melt / 250)); }
   if (!ev.laharsGone && !ev.submarine && ev.type.ash > 0 && (ev.vei || 0) >= 3 && ev.t >= ev.duration * 0.45) { ev.laharsGone = true; launchLahars(world, ev); }
@@ -290,6 +290,9 @@ function ashFall(world, vx, vz, radius, amount, ev = null) {
     if (!world.ashFall || world.ashFall.length !== world.height.length) world.ashFall = new Float32Array(world.height.length);
     const cap = Math.min(1, edge * 1.15 * sh.patch(x, z) * Math.min(1, 0.3 + Math.exp(-1.6 * d)));
     if (world.ashFall[i] < cap) world.ashFall[i] = Math.min(cap, world.ashFall[i] + Math.max(thick * 10, 0.01));
+    // (snow under the falling ash melts: the dark ash soaks up the sun, and fresh ash is warm; the
+    // meltwater runs off)
+    if (world.snow && world.snow[i] > 0) { const m = world.snow[i] * Math.min(1, 0.04 + thick * 30); world.snow[i] -= m; world.water[i] += m * 0.35; }
     if (thick < 0.002) return;
     ashIntoWater(world, i, thick);
     depositRock(world, i, thick, ROCK_INDEX.tuff);
@@ -417,7 +420,7 @@ function launchLahars(world, ev, melt = 0) {
 function meltSnow(world, ev, dt) {
   const N = world.N, S = world.snow, I = world.ice, W = world.water, v = ev.vents[0];
   if (!S && !I) return;
-  const R = Math.min(N * 0.7, (12 + 10 * (ev.vei - 3)) * (ev.giant ? 2 : 1));
+  const R = Math.min(N * 0.7, Math.max(8, 12 + 10 * (ev.vei - 3)) * (ev.giant ? 2 : 1));
   const k = Math.min(1, (dt / (ev.duration * 0.3)) * 2.5);
   let melted = 0;
   // (the heat doesn't reach out evenly: an uneven edge, the melt fading out towards it)
