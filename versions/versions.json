@@ -292,5 +292,10 @@
     "version": "1.7.7b",
     "date": "2026-11-30",
     "notes": "Basaltic eruptions fountain lava into the air, higher and wider the bigger the eruption, building spatter cones"
+  },
+  {
+    "version": "1.7.7c",
+    "date": "2026-11-30",
+    "notes": "Basaltic eruptions last longer and run as lava rivers with levees"
   }
 ]
