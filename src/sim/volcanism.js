@@ -208,11 +208,28 @@ function eruptionUpdate(world, ev, dt) {
   // Lava pours out of each vent, fastest early on and tapering off
   const pulse = 1 - 0.7 * (ev.t / ev.duration);
   const perVent = (type.rate * ev.size * pulse * dt * (ev.collapsed ? 0.15 : ev.cone ? 0.2 : 1)) / ev.vents.length; // (after a collapse, only a trickle on the caldera floor)
+  // (a basaltic eruption fountains part of its lava up into the air: it rains back down round the
+  // vent as spatter, out to farther the bigger the eruption, and piles up into a spatter cone)
+  const fountainShare = ev.typeKey === 'basaltic' && !ev.submarine ? Math.min(0.45, 0.12 + 0.07 * (ev.vei || 2)) : 0;
+  const reach = 2 + 1.3 * (ev.vei || 2) * Math.sqrt(Math.max(0.3, ev.size));
   for (const v of ev.vents) {
+    if (fountainShare > 0) {
+      const spat = perVent * fountainShare, drops = 6;
+      for (let q = 0; q < drops; q++) {
+        const a = Math.random() * 6.283, r = reach * Math.sqrt(0.15 + 0.85 * Math.random());
+        const x = Math.round(v.x + Math.cos(a) * r), z = Math.round(v.z + Math.sin(a) * r);
+        if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+        const i = z * N + x, add = spat / drops, L = world.lava[i];
+        world.lavaTemp[i] = (world.lavaTemp[i] * L + 0.85 * add) / (L + add); // (a little cooled in the air)
+        world.lava[i] = L + add;
+        world.lavaType[i] = TYPE_LIST.indexOf(ERUPTION_TYPES[ev.typeKey]);
+        if (!underWater(world, i)) world.water[i] = 0;
+      }
+    }
     let w = 0;
     forDisc(N, v.x, v.z, 2, (i, f) => { w += f; });
     forDisc(N, v.x, v.z, 2, (i, f) => {
-      const add = perVent * f / w;
+      const add = perVent * (1 - fountainShare) * f / w;
       const L = world.lava[i];
       world.lavaTemp[i] = (world.lavaTemp[i] * L + 1 * add) / (L + add);
       world.lava[i] = L + add;

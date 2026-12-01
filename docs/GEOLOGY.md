@@ -3131,3 +3131,20 @@ tool still removes a whole interstate.) In a test a brush of radius 5 took 29 ce
 middle of a 727-cell interstate, leaving sections of 325 and 354 cells.
 
 **No columns of water** (1.7.6e, released with this). See above.
+
+**Lava fountains (1.7.7b).** A basaltic (effusive) eruption throws part of its lava up into the air:
+- **The fountain** (`makePlume`, `spawn`, `src/render/effects.js`). Its strength is 0.6 + 0.5 per VEI
+  over 1, times the square root of the eruption's size.
+  - **Height and width.** Particles leave the vents at (9–18) × that strength and spread 3.6 ×
+    that strength across, each living until it is back down. More of them come the stronger it is,
+    and the more vents along the fissure, so a fissure becomes a curtain of fire.
+  - **Colour.** They are yellow-white as they leave the vent, orange at the top of their arc, and
+    deep red as they fall and cool. The glow at the vent grows with it.
+  - **Test.** A VEI 1 fountain stood about 4 above its vent with about 100 particles in the air. A
+    VEI 4 fissure's stood about 52 above it with about 800.
+- **Spatter** (`eruptionUpdate`, `src/sim/volcanism.js`). The lava really falls back around the vent:
+  - **How much.** 12% + 7% per VEI of each vent's lava (up to 45%).
+  - **Where.** It rains down at random out to 2 + 1.3 × VEI × √size cells, a little cooled from its
+    time in the air, and piles up into a spatter cone round the vent.
+  - **The rest** pours out at the vent as before.
+  - **Test.** A VEI 4's lava reached 15 cells from its vent within a few seconds.

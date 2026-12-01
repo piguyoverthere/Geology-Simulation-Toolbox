@@ -626,8 +626,17 @@ export class Effects {
         // Ash spreads out and drifts downwind as it rises
         p.vel[k * 3] += p.drift[0] * dt; p.vel[k * 3 + 2] += p.drift[1] * dt;
         pos.setXYZ(k, pos.getX(k) + p.vel[k * 3] * dt, pos.getY(k) + p.vel[k * 3 + 1] * dt, pos.getZ(k) + p.vel[k * 3 + 2] * dt);
+        if (p.fountain) {
+          // (white-hot as it leaves the vent, orange at the top of its arc, darkening to red as it
+          // falls back and cools)
+          const t = 1 - p.life[k] / (p.maxLife[k] || 1), col = p.points.geometry.attributes.color;
+          // (yellow-white → orange → deep red; squared, as the renderer's colours are linear)
+          const r = t < 0.7 ? 1 : 1 - 1.2 * (t - 0.7), g = t < 0.25 ? 0.86 - 0.9 * t : Math.max(0.1, 0.64 - 0.75 * (t - 0.25)), b = t < 0.2 ? 0.42 - 1.6 * t : 0.06;
+          col.setXYZ(k, r * r, g * g, b * b);
+        }
       }
       pos.needsUpdate = true;
+      if (p.fountain) p.points.geometry.attributes.color.needsUpdate = true;
       if (dt > 0) p.light.intensity = erupting ? p.glow * (0.85 + 0.3 * Math.random()) : Math.max(0, p.light.intensity - dt * p.glow); // (held still while paused)
       const cloudAlive = p.cloud ? this.updateAshCloud(p.cloud, ev, erupting, dt) : 0;
       if (!erupting && alive === 0 && cloudAlive === 0) {
@@ -889,12 +898,17 @@ export class Effects {
     const explosive = ev.type.ash > 0;
     const column = ev.type.column || 1;
     const steamy = ev.submarine === 'deep'; // (a deep submarine eruption: only white steam at the surface) // how tall and dense the eruption column is
+    // (a lava fountain, for an effusive eruption: the bigger, the higher and wider it throws, from
+    // a few metres at VEI 1 to a towering curtain of fire at VEI 4 and up)
+    const fountain = !explosive && !steamy;
+    const power = fountain ? 0.6 + 0.5 * Math.max(0, (ev.vei || 2) - 1) * Math.sqrt(Math.max(0.3, ev.size || 1)) : 1;
     const geo = new THREE.BufferGeometry();
     const arr = new Float32Array(MAX_PARTICLES * 3).fill(-9999);
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    if (fountain) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_PARTICLES * 3).fill(1), 3));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
-    const mat = new THREE.PointsMaterial({ map: softDot(), alphaTest: 0.01,
-      color: steamy ? 0xf2f4f6 : explosive ? (ev.submarine ? 0x55524f : 0x8a8580) : 0xffa040, size: steamy ? 3.5 : explosive ? 4 + 2 * column : 1.6, sizeAttenuation: true,
+    const mat = new THREE.PointsMaterial({ map: softDot(), alphaTest: 0.01, vertexColors: fountain,
+      color: steamy ? 0xf2f4f6 : explosive ? (ev.submarine ? 0x55524f : 0x8a8580) : 0xffffff, size: steamy ? 3.5 : explosive ? 4 + 2 * column : 1.3 + 0.55 * power, sizeAttenuation: true,
       transparent: true, opacity: steamy ? 0.5 : explosive ? 0.55 : 0.95, depthWrite: false,
     });
     const points = new THREE.Points(geo, mat);
@@ -904,8 +918,9 @@ export class Effects {
     this.scene.add(points, light);
     return {
       points, light, spawn: 0, life: new Float32Array(MAX_PARTICLES), vel: new Float32Array(MAX_PARTICLES * 3), next: 0,
-      rate: explosive ? 160 * column : 120, gravity: explosive || steamy ? 1.5 : 18,
-      drift: explosive || steamy ? [2.5, 0.9] : [0, 0], glow: steamy ? 0 : explosive ? 6 * column : 10, explosive, column,
+      rate: explosive ? 160 * column : fountain ? Math.min(1400, 110 * (0.6 + 0.7 * power) * Math.min(4, ev.vents.length)) : 120, gravity: explosive || steamy ? 1.5 : 18,
+      drift: explosive || steamy ? [2.5, 0.9] : [0, 0], glow: steamy ? 0 : explosive ? 6 * column : 8 + 6 * power, explosive, column, fountain, power,
+      maxLife: fountain ? new Float32Array(MAX_PARTICLES) : null,
     };
   }
 
@@ -916,6 +931,14 @@ export class Effects {
     const base = this.renderer.toWorld(v.x, v.z, Math.max(sea, this.world.sampleHeight(v.x, v.z) + this.world.lava[this.world.idx(Math.round(v.x), Math.round(v.z))]));
     const pos = p.points.geometry.attributes.position;
     pos.setXYZ(k, base.x + (Math.random() - 0.5) * 2, base.y + 0.5, base.z + (Math.random() - 0.5) * 2);
+    if (p.fountain) {
+      // (thrown up in a jet and arcing out, the bigger the eruption the higher and wider; back down
+      // about when it reaches the ground again)
+      const vy = (9 + Math.random() * 9) * p.power, spread = 3.6 * p.power;
+      p.vel[k * 3] = (Math.random() - 0.5) * spread; p.vel[k * 3 + 1] = vy; p.vel[k * 3 + 2] = (Math.random() - 0.5) * spread;
+      p.life[k] = p.maxLife[k] = (2 * vy) / p.gravity * (0.95 + 0.15 * Math.random());
+      return;
+    }
     const spread = p.explosive ? 5 * p.column : 3;
     p.vel[k * 3] = (Math.random() - 0.5) * spread;
     p.vel[k * 3 + 1] = p.explosive ? (18 + Math.random() * 22) * p.column : 9 + Math.random() * 9;
