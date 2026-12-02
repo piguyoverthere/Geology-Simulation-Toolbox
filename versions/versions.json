@@ -312,5 +312,10 @@
     "version": "1.7.8c",
     "date": "2026-11-30",
     "notes": "Ash clouds keep spreading outward instead of hanging in place; lava fountains no longer hidden by ash clouds behind them"
+  },
+  {
+    "version": "1.7.9",
+    "date": "2026-12-02",
+    "notes": "Basaltic eruptions keep the land's shape round them; taking rock off a filling magma chamber (erosion, landslides, digging) sets off an early eruption, sized by the magma it has. Also: no grid of dimples round hydrothermal areas."
   }
 ]
