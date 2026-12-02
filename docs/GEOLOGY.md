@@ -3291,3 +3291,23 @@ the weight over its chamber: the mean height of the ground, and any lava on it, 
 - Digging out about 0.75 on average over the chamber brought it to 22% of the trigger.
 - Digging about 3 more set it off at once: a VEI 3 at 51% full, where full it would have been VEI 4.
 
+
+**The surge's edge fades out instead of stopping at a line (1.7.9b)** (`blastRing`,
+`src/sim/volcanism.js`). Everywhere the surge of hot ash reached was obliterated in full (plants down
+to 3%, ash at least 0.7, burnt, scorched), and nothing past its reach was touched. Its reach wobbled
+only gently with direction, so it ended at a clean, curved line. Now:
+- **Farther.** The ground effects reach half as far again as the surge's nominal reach (1.5 × blastR).
+- **Fading.** Out to half of that, everything is caught in full. Beyond, how fully a cell is caught
+  falls to nothing at the edge. Plants are only partly killed, the ash lies thinner, fewer cells catch
+  fire, fewer buildings are wrecked, and less heat and new rock are left.
+- **Ragged.** The distance is pushed in and out by smooth noise at several scales (±28%), giving lobes
+  and fingers. The fade itself is patchy at a scale of a few cells, so patches are spared inside it and
+  caught outside it.
+
+**Test.** A VEI 5 rhyolitic eruption on the forest preset: plants were killed in full to about 0.75 of
+the surge's reach, then thinned out patchily to about 1.5 of it, with no clean line anywhere.
+
+**New terrain no longer keeps the old map's ash** (`generate`, `src/main.js`). Generate and Random
+in the Terrain panel (and Simulation → Generate new terrain) replaced the ground but left the old
+map's ash cover, the surge's heat and the soil sulfur. These are now cleared, along with any eruption,
+flows and lava still running.

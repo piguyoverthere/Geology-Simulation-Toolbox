@@ -799,6 +799,15 @@ class App {
   generate() {
     this.applyPresetSettings(this.gen.preset);
     this.toolbox?.refresh();
+    // (nothing of the old map's eruptions left on the new one: its ash cover, the surge's heat, the
+    // sulfur in the soil, and anything still erupting or flowing)
+    {
+      const w = this.world;
+      for (const k of ['ashFall', 'surgeHeat', 'soilSulfur']) if (w[k]) w[k] = null;
+      w.resetEvents?.();
+      for (const k of ['flows', 'bombs', 'debris']) if (Array.isArray(w[k])) w[k].length = 0;
+      if (w.lava) { w.lava.fill(0); w.lavaTemp?.fill(0); }
+    }
     generateTerrain(this.world, this.gen.preset, this.gen.seed);
     this.history.push(this.world);
     this.renderer.dispD = null; this.renderer.wVis = null; // (draw the new map's water as it is)

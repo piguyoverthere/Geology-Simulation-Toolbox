@@ -649,15 +649,29 @@ export function collapseMountain(world, ev) {
  */
 function blastRing(world, ev, r0, r1) {
   const N = world.N, v = ev.vents[0], H = world.height, R = ev.blastR;
-  const rb = r1 * 1.3; // (room for the ragged edge's bulges)
+  // (the surge reaches half as far again as the front's nominal reach, thinning out over its outer
+  // part, and its edge is ragged at every scale: lobes and fingers, patches left and patches caught,
+  // not a line)
+  const SPREAD = 1.5, rb = r1 * SPREAD * 1.45;
   const x0 = Math.max(1, Math.floor(v.x - rb)), x1 = Math.min(N - 2, Math.ceil(v.x + rb));
   const z0 = Math.max(1, Math.floor(v.z - rb)), z1 = Math.min(N - 2, Math.ceil(v.z + rb));
   const vh = H[Math.round(v.z) * N + Math.round(v.x)];
   const wob = ev.blastWob || (ev.blastWob = rimWobble()); // (the blast's reach ragged, not a ring)
+  const nz = ev.blastNz || (ev.blastNz = createNoise2D((Math.random() * 2 ** 31) | 0));
+  const scale = Math.max(8, R / 10);
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const d = Math.hypot(x - v.x, z - v.z) / wob(Math.atan2(z - v.z, x - v.x));
+    const raw = Math.hypot(x - v.x, z - v.z) / wob(Math.atan2(z - v.z, x - v.x));
+    // (how far out, counted in the front's own distance: pushed in and out by the lobes)
+    const dn = raw * (1 + 0.28 * fbm(nz, x / scale, z / scale, 4));
+    const d = dn / SPREAD;
     if (d < r0 || d >= r1) continue;
     const i = z * N + x;
+    // How fully it's caught: all of it out to half the full reach, then less and less, patchily,
+    // to nothing at the edge
+    const e = d / Math.max(1, R);
+    let g = e < 0.5 ? 1 : Math.max(0, 1 - (e - 0.5) / 0.5);
+    if (g < 1) g = Math.max(0, Math.min(1, g * (1 + 0.7 * fbm(nz, x / 4 + 71, z / 4 + 37, 2)) + 0.15 * fbm(nz, x / 2 + 13, z / 2 + 91, 1)));
+    g = g * g * (3 - 2 * g);
     // (strength fades with distance; high ground well above the vent breaks it a little)
     let f = Math.max(0, 1 - d / Math.max(R, N * 0.3)) * (H[i] > vh + 15 ? 0.6 : 1);
     // (a sideways blast: full force through the gap and far beyond, weak elsewhere)
@@ -666,22 +680,24 @@ function blastRing(world, ev, r0, r1) {
       const sf = da < ev.blastHalf ? 1.4 : da < ev.blastHalf * 1.6 ? 1.4 - 1.2 * (da - ev.blastHalf) / (ev.blastHalf * 0.6) : 0.2;
       f = Math.min(1, f * sf);
       if (sf < 0.5 && d > R * 0.3) f = 0;
+      if (f <= 0.02) g = 0;
     }
-    if (f <= 0.02) continue;
+    if (g <= 0.02) continue;
     // Where the surge of hot ash reaches, everything is obliterated: set alight, flattened, buried in
-    // ash, scorched; standing water boils off, snow and ice are gone
+    // ash, scorched; standing water boils off, snow and ice are gone (out at its thin edge, only some)
     const V = world.vegetation[i];
     if (V > 0.05) {
+      const kill = Math.min(0.97, g * 1.4);
       // (the felled, charred trees lie where they fell: dead wood; and what's left burns)
-      if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * Math.min(1, f + 0.4));
-      if (fireParams.enabled && world.fire[i] <= 0) world.fire[i] = 0.95;
-      world.vegetation[i] = V * (f > 0.15 ? 0.03 : 1 - Math.min(0.97, 0.5 + 0.8 * f));
-      if (world.forestAge) world.forestAge[i] = 0;
-      if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, f + 0.5);
+      if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + V * Math.min(1, f + 0.4) * kill);
+      if (fireParams.enabled && world.fire[i] <= 0 && Math.random() < g * 1.3) world.fire[i] = 0.95;
+      world.vegetation[i] = V * (1 - kill);
+      if (world.forestAge) world.forestAge[i] *= 1 - kill;
+      if (world.treeDensity) world.treeDensity[i] *= 1 - Math.min(1, (f + 0.5) * g);
     }
-    if (world.burnt) world.burnt[i] = Math.max(world.burnt[i], Math.min(1, 0.5 + f));
+    if (world.burnt) world.burnt[i] = Math.max(world.burnt[i], Math.min(1, 0.5 + f) * g);
     // (fields, buildings and roads in its path destroyed: towns left as ruins)
-    if (world.landUse && world.landUse[i] && f > 0.05) {
+    if (world.landUse && world.landUse[i] && f > 0.05 && Math.random() < g * 1.5) {
       if (world.landUse[i] === 2 && world.ruins) world.ruins[i] = Math.max(world.ruins[i], 0.8);
       wreckGround(world, i);
     }
@@ -689,14 +705,14 @@ function blastRing(world, ev, r0, r1) {
     // ignimbrite sheet thinning out from the vent)
     const dd = Math.min(1, d / Math.max(1, Math.min(R, N * 0.45))); // (the thick blanket within half the map of the vent)
     const raise = (ev.vei || 0) >= 6 ? ((ev.vei - 5) * 2.5) * Math.pow(1 - dd, 1.3) : 0;
-    depositRock(world, i, raise + (ev.giant ? 0.45 : 0.15) * f, ROCK_INDEX.tuff);
-    ashCover(world, i, Math.max(0.7, 0.5 + f));
+    depositRock(world, i, (raise + (ev.giant ? 0.45 : 0.15) * f) * g, ROCK_INDEX.tuff);
+    ashCover(world, i, Math.max(0.7, 0.5 + f) * g);
     // (scorched: the ground left hot, fading over a minute or two of play; probes feel it)
     if (!world.surgeHeat || world.surgeHeat.length !== H.length) world.surgeHeat = new Float32Array(H.length);
-    world.surgeHeat[i] = Math.max(world.surgeHeat[i], Math.min(1, 0.45 + f));
-    world.water[i] *= 1 - Math.min(0.9, 0.5 + f);
-    if (world.snow) world.snow[i] = 0;
-    if (world.ice && world.ice[i] > 0) world.ice[i] *= 0.5;
+    world.surgeHeat[i] = Math.max(world.surgeHeat[i], Math.min(1, 0.45 + f) * g);
+    world.water[i] *= 1 - Math.min(0.9, 0.5 + f) * g;
+    if (world.snow) world.snow[i] *= 1 - g;
+    if (world.ice && world.ice[i] > 0) world.ice[i] *= 1 - 0.5 * g;
   }
   for (const t of world.towns || []) {
     const d = Math.hypot(t.x - v.x, t.z - v.z);
