@@ -111,6 +111,14 @@ function softDot() {
   return dot;
 }
 
+// (marks the opening burst's particles in the column layer, apart from the umbrella's)
+const BURST = -1e9;
+/** Whether a point in the scene lies beyond the map's edge. */
+function offMap(r, w, x, z) {
+  const g = r.toGrid({ x, z });
+  return g.x < 0 || g.z < 0 || g.x > w.N - 1 || g.z > w.N - 1;
+}
+
 export class Effects {
   /** @param {THREE.Scene} scene  @param {import('../core/world.js').World} world  @param {object} renderer TerrainRenderer */
   constructor(scene, world, renderer) {
@@ -729,7 +737,7 @@ export class Effects {
       if (!c.burst && li === 0 && erupting) {
         for (let q = 0; q < Math.min(L.n * 0.3, 260 * c.s); q++) {
           const ang = Math.random() * 6.283, sp = (25 + Math.random() * 30) * c.s * c.k;
-          emit(base.x, base.y + 2, base.z, Math.cos(ang) * sp, 2 + Math.random() * 4, Math.sin(ang) * sp, 6 + Math.random() * 5, 0, 0);
+          emit(base.x, base.y + 2, base.z, Math.cos(ang) * sp, 2 + Math.random() * 4, Math.sin(ang) * sp, 6 + Math.random() * 5, BURST, 0);
         }
       }
       if (active && li < 2) {
@@ -770,8 +778,15 @@ export class Effects {
           // cloud that climbs off a pyroclastic surge), and carried off by the wind; never a wall
           L.vel[o] = L.vel[o] * (1 - 0.25 * dt) + wx * 6 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.25 * dt) + wz * 6 * dt;
           L.vel[o + 1] = Math.min(14 * c.k, L.vel[o + 1] + 3.2 * c.k * dt);
+          if (offMap(this.renderer, w, x, z)) L.life[q] -= 2 * dt;
+        } else if (L.top[q] === BURST) {
+          // the opening burst along the ground: slowing as it rolls out, then the hot ash lifting off
+          // the ground and climbing away on the wind (it doesn't lie in a bank round the map)
+          L.vel[o] = L.vel[o] * (1 - 0.5 * dt) + wx * 5 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.5 * dt) + wz * 5 * dt;
+          L.vel[o + 1] = Math.min(16 * c.k, L.vel[o + 1] + 4 * c.k * dt);
+          if (offMap(this.renderer, w, x, z)) L.life[q] -= 2 * dt; // (gone faster once past the map's edge)
         } else {
-          // ground-hugging burst and umbrella: slow down, drift downwind
+          // the umbrella: slow down, drift downwind
           // (the umbrella keeps spreading out from the column, slowing only a little, and on with the wind)
           L.vel[o] = L.vel[o] * (1 - 0.08 * dt) + wx * 4 * dt; L.vel[o + 2] = L.vel[o + 2] * (1 - 0.08 * dt) + wz * 4 * dt;
           L.vel[o + 1] *= 1 - 0.5 * dt;
@@ -857,7 +872,7 @@ export class Effects {
       let tries = 0;
       while (F.spawn >= 1 && tries++ < 4000) {
         const q = (Math.random() * U.n) | 0;
-        if (U.life[q] <= 0 || U.up[q]) continue; // (only from the spreading umbrella, not the column)
+        if (U.life[q] <= 0 || U.up[q] || U.top[q] === BURST) continue; // (only from the spreading umbrella, not the column or the burst)
         F.spawn--;
         const k = F.next; F.next = (F.next + 1) % F.n;
         fpos.setXYZ(k, up.getX(q) + (Math.random() - 0.5) * 6 * c.k, up.getY(q) - 2, up.getZ(q) + (Math.random() - 0.5) * 6 * c.k);
@@ -909,6 +924,9 @@ export class Effects {
       Hz.life[k] -= dt;
       if (Hz.life[k] <= 0) { hpos.setY(k, -9999); continue; }
       alive++;
+      // (warm ash: it rises slowly off the ground as it drifts, and thins out fast past the map's edge)
+      Hz.vel[k * 3 + 1] = Math.min(7 * c.k, Hz.vel[k * 3 + 1] + 1.4 * c.k * dt);
+      if (offMap(r, w, hpos.getX(k), hpos.getZ(k))) Hz.life[k] -= 2 * dt;
       hpos.setXYZ(k, hpos.getX(k) + Hz.vel[k * 3] * dt, hpos.getY(k) + Hz.vel[k * 3 + 1] * dt, hpos.getZ(k) + Hz.vel[k * 3 + 2] * dt);
     }
     hpos.needsUpdate = true; hcol.needsUpdate = true;

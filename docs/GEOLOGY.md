@@ -3311,3 +3311,22 @@ the surge's reach, then thinned out patchily to about 1.5 of it, with no clean l
 in the Terrain panel (and Simulation → Generate new terrain) replaced the ground but left the old
 map's ash cover, the surge's heat and the soil sulfur. These are now cleared, along with any eruption,
 flows and lava still running.
+
+**Low ash clouds lift off instead of lying in a bank (1.7.9c)** (`updateAshCloud`, `updateAshFall`,
+`src/render/effects.js`). Two parts of an explosive eruption's cloud stayed on the ground:
+- **The opening burst.** A ring of ash bursting out along the ground at the start. It raced out
+  fast, kept low, slowed only a little and lasted 6–11 seconds, so much of it rolled off the map and
+  lay there as a bank of cloud past the edge.
+- **The low haze.** It hardly rose (under 1.3 a second).
+
+Now:
+- **The burst** slows as it rolls out, and its hot ash lifts off the ground, climbing up to 16 a
+  second, and is carried on by the wind.
+- **The haze** rises slowly as it drifts, up to 7 a second.
+- **Past the map's edge.** Any of the burst, the surge's ash or the haze that drifts past the map's
+  edge thins away three times as fast.
+- **The ash fall** no longer comes from the burst's particles, only from the umbrella.
+
+**Test.** A VEI 5 rhyolitic eruption. The surge's ash, the burst and the haze within 15 of the ground
+went from about 2,100 particles at the height of the blast to 760 by 17 seconds and under 100 after
+the eruption ended; those were new haze, which then rose. Almost none lay past the map's edge.
