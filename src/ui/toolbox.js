@@ -159,6 +159,7 @@ export class Toolbox {
         ['ashfall', 'Ashfall', 'Ash drifts downwind: it smothers crops and thins plants for a season or so.'],
         ['volcanicSoils', 'Volcanic soils', 'Old ash weathers into rich soil: forests and farms do better on it for years.'],
         ['slideTrigger', 'Landslides trigger eruptions', 'Landslides off a volcano take weight off its magma chamber: the pressure drops, the gas comes out of the magma and, if the chamber is more than about a third full, a big slide over it (a giant one, or one 24+ cells across) sets off an eruption, as at Mount St Helens in 1980. Small slides do not.'],
+        ['unloadTrigger', 'Unloading triggers eruptions', 'Taking rock off the ground over a filling magma chamber (erosion, landslides, digging it away, a neighbour blasting it off) lowers the pressure holding the gas in the magma. Take off enough and it erupts early, with only the magma it has so far: a smaller eruption the less full it was. The fuller the chamber, the less it takes (about a quarter of the rock over it when it is a quarter full, a twentieth when nearly full). Slow wearing down over the decades does not count.'],
         ['steamBlasts', 'Steam explosions', 'Now and then hot groundwater flashes all at once and blows out a small crater, with no lava.'],
         ['calderas', 'Caldera collapse', 'After the biggest eruptions, the emptied chamber lets the ground over it collapse into a wide caldera.'],
         ['giants', 'Giant eruptions', 'Now and then an eruption is gigantic: its sulfur dioxide veils the sky for 0.1–2 years and cools the whole climate (below the Temperature setting), and its ash darkens the sky (shown with clouds on).'],
@@ -930,10 +931,11 @@ export class Toolbox {
       const geysers = Object.keys(w.geysers || {}).filter((i) => M && M[i] === k).length;
       ro.innerHTML = `Magma chamber ${Math.round(Math.max(0, (z.topH ?? 0) - ch.top))} deep, ${Math.round(ch.R * 2)} wide, <b>${Math.round(fill * 100)}% full</b>` +
         `<br>Ground swollen +${(z.infl || 0).toFixed(2)} · SO₂ ${z.so2 || 0} t/day` +
+        ((z.unloadShare || 0) > 0.05 ? `<br>Rock taken off the chamber: <b>${Math.round(Math.min(1, z.unloadShare) * 100)}%</b> of what would set it off early` : '') +
         `<br>Next: <b>${ERUPTION_TYPES[type]?.label.split(' (')[0] || type}</b>, VEI ${vei}${(z.nextVEI && z.nextVEI !== 'auto') ? ' (chosen)' : ''}${vei >= 7 ? ' — <b style="color:#ff6b5a">giant</b>' : ''}, in about ${yrs === Infinity ? '—' : yrs < 1 ? `${Math.round(yrs * 12)} months` : `${yrs.toFixed(1)} years`}` +
         `<br>${springs} hot spring cells · ${vents} vents · ${geysers} geysers` +
         (() => { const i = Math.round(ch.z) * w.N + Math.round(ch.x), d = w.meanSea > -999 ? w.meanSea - w.height[i] : 0; return d > 1.5 ? `<br>Under the sea (${d.toFixed(1)} deep): ${d > 6 ? 'a submarine volcano, building a seamount; steam, no ash' : 'shallow: steam-and-ash blasts as its cone nears the surface'}` : ''; })() +
-        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}${z.last.sideways ? ' — a sideways blast' : ''}${z.last.by ? ` (set off by ${z.last.by})` : ''}` : '');
+        (z.last ? `<br>Last: VEI ${z.last.vei} ${z.last.type} in year ${Math.floor(z.last.year)}${z.last.giant ? ' (giant)' : ''}${z.last.slides ? ' (set off by landslides)' : ''}${z.last.unloaded ? ' (set off early by unloading)' : ''}${z.last.early ? `, ${Math.round(z.last.early * 100)}% full` : ''}${z.last.sideways ? ' — a sideways blast' : ''}${z.last.by ? ` (set off by ${z.last.by})` : ''}` : '');
     }
   }
 

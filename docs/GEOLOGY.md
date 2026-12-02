@@ -2176,7 +2176,11 @@ any eruptions you start by hand. Every part below is a setting (vzParams), all o
 - **Wildlife** won't live in a pool or on a vent; steaming ground and fresh ash are poor habitat.
 - **Big landslides set off eruptions** (Landslides trigger eruptions): a big slide (a giant one, or
   one 24+ cells across, radius 12+) within 1.8 chamber widths of the chamber unloads it; with the
-  chamber over a third full, it erupts (marked "set off by landslides"). Small slides don't.
+  chamber over a third full, it erupts early (marked "set off by landslides"), with only the magma it
+  has (below). Small slides don't.
+- **Unloading sets off eruptions** (Unloading triggers eruptions, 1.7.9): rock taken off the ground
+  over a filling chamber by any means (erosion, landslides, digging, a neighbour's blast) lowers the
+  pressure holding the gas in the magma. See the 1.7.9 notes at the end.
 - **Eruption hazards**: **lahars** (snow melted and crater lakes emptied pour down as mudflows, as
   debris flows that bury plants, flood the ground and hurt towns), **ashfall** downwind (crops
   smothered by up to 85% for a season or so; plants thinned), weathering into **volcanic soil**
@@ -2198,10 +2202,11 @@ ash and ash over much of the map.
   above the sea unless the rim is lower), the walls sloping up over the six cells inside the outline
   (instead of the mountain's own collapse); a VEI 5 makes a crater 1.25× the chamber's width. The rain
   fills them. In a test (VEI 6), the floor fell to 18.1 on average (15.7 lowest) inside a rim of 21.
-- *Aftermath*: when a zone's eruption ends, the ground inside the zone is smoothed over (three gentle
-  passes toward each cell's neighbours: the rough debris goes, the crater, cones and fans stay); in the
-  test the ground inside ended 0.07 from its neighbours' average. A zone doesn't erupt again while its
-  last eruption is still running.
+- *Aftermath*: when a zone's eruption ends, only what stands out from all round it is trimmed: a cell
+  more than 0.6 above all eight neighbours, or below all of them, is brought back to that, then the
+  needles are cleared as after any eruption. Ridges, valleys, flows and cones stay (1.7.9; before, the
+  whole zone was blurred, which wore the land round a long basaltic eruption flat). A zone doesn't
+  erupt again while its last eruption is still running.
 - *Chain reactions*: a VEI 4+ eruption stirs up the zones round about (out to 60 + 25 × VEI cells):
   their chambers fill by (VEI − 3) × 0.25, less the farther away. One pushed full erupts early, its
   card saying which zone set it off. In the test a 60%-full zone next door erupted (VEI 3).
@@ -3242,3 +3247,47 @@ flattening goes on.
 **Test.** On flat ground, five hydrothermal areas flattened for 200 steps left 59 tiny closed hollows
 over 15,373 cells, their median depth 0.015, none next to each other and in no pattern (a few along a
 rift's crack).
+
+## Basaltic eruptions keep the land's shape; unloading sets off early eruptions (1.7.9)
+
+**The land round a basaltic eruption is no longer worn flat** (`zoneAftermath`, `src/sim/vzones.js`).
+When a zone's eruption ended, the whole zone and its surroundings were blurred, three passes toward
+each cell's neighbours, to clear the rough debris. Basaltic eruptions last long and cover a wide area,
+so this levelled the hills and valleys round them. Now only cells that stand out from all round them
+are trimmed: more than 0.6 above all eight neighbours, or below all of them. Then the needles are
+cleared as after any eruption (`despikeArea`). The lava itself drapes the slopes and fills the valley
+floors, as real flows do.
+
+**Test.** A VEI 4 basaltic zone eruption on mountains, the small-scale roughness (mean |Laplacian|)
+within 30 cells of the vent:
+
+| | Roughness | Share left |
+|---|---|---|
+| Before the eruption | 1.62 | |
+| Old aftermath | 0.44 | 27% |
+| New | 0.99 | 61% (what's lost is the valley floors the lava filled) |
+
+The lowered cells fell from 1,234 to 54.
+
+**Unloading sets off an early eruption** (Unloading triggers eruptions, on by default). Each zone tracks
+the weight over its chamber: the mean height of the ground, and any lava on it, over the chamber.
+- **What counts.** Only changes made from outside between zone steps: erosion, landslides, digging
+  with the tools, a neighbour's blast or collapse. The zone's own swelling, flank bulge and hydrothermal
+  flattening don't count.
+- **When it builds up.** Only while the chamber is a quarter full or more and not erupting. It fades
+  over about 8 years (the pressure settling), so slow wearing down over the decades never adds up.
+- **When it goes.** As a share of the rock over the chamber (from the surface down to its roof), the
+  chamber erupts once the removed share passes 0.05 + 0.25 × (1 − fill). That is about 24% when a
+  quarter full, 17.5% when half full and 5% when nearly full.
+- **How big.** The eruption is only as big as the magma so far: its size is the full size × the fill
+  (at least 0.3), with its VEI worked out from that (not the VEI chosen for the next eruption). It is
+  never giant unless the chamber is 90%+ full. The same goes for an eruption set off by a big
+  landslide.
+- **Shown.** The zone's card shows how close it is ("Rock taken off the chamber: N% of what would set
+  it off early"). The last eruption reads "set off early by unloading, N% full".
+
+**Test.** An andesitic zone, half full, chamber 17 wide and 19 under the surface:
+- 20 ordinary steps added nothing.
+- Digging out about 0.75 on average over the chamber brought it to 22% of the trigger.
+- Digging about 3 more set it off at once: a VEI 3 at 51% full, where full it would have been VEI 4.
+

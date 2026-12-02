@@ -32,7 +32,7 @@ import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { thermalStep } from './thermal.js';
-import { collapseWalls } from './landslides.js';
+import { collapseWalls, despikeArea } from './landslides.js';
 import { createNoise2D, fbm } from '../core/noise.js';
 
 export const vzParams = {
@@ -55,6 +55,7 @@ export const vzParams = {
   tourism: true,       // hot springs and geysers draw visitors to towns
   volcanicSoils: true, // old ash weathers into rich soil
   slideTrigger: true,  // landslides off a volcano unload its chamber and can set off an eruption
+  unloadTrigger: true, // rock taken off the chamber by any means sets it off early, with the magma it has
   hydroFreq: 1,        // how many hydrothermal areas (springs, geysers) and vents a zone has (× its own 1–3)
 };
 
@@ -415,6 +416,18 @@ export const veiOf = (size, giant, type, chosen) => {
 
 let lastPhase = null;
 
+/** The weight over a zone's chamber: the mean height of the ground (and any lava on it) over it. */
+function chamberLoad(world, ch) {
+  const N = world.N, H = world.height, L = world.lava, R = ch.R;
+  let s = 0, c = 0;
+  for (let z = Math.max(1, Math.floor(ch.z - R)); z <= Math.min(N - 2, Math.ceil(ch.z + R)); z++) for (let x = Math.max(1, Math.floor(ch.x - R)); x <= Math.min(N - 2, Math.ceil(ch.x + R)); x++) {
+    if ((x - ch.x) ** 2 + (z - ch.z) ** 2 > R * R) continue;
+    const i = z * N + x;
+    s += H[i] + (L ? L[i] : 0); c++;
+  }
+  return c ? s / c : 0;
+}
+
 /** Every 30 frames: the zones live. */
 export function vzoneStep(world) {
   const N = world.N, n = N * N, H = world.height;
@@ -451,6 +464,9 @@ export function vzoneStep(world) {
     if (!zone.ch || !zone.area) return;
     if (zone.nextSize === undefined) rollNext(zone);
     const ch = zone.ch, b = zone.box;
+    // (the weight of rock over the chamber now, before this step's own swelling and so on: what
+    // changed since the last step was done to it from outside, by erosion, slides, digging…)
+    const loadNow = chamberLoad(world, ch), chKey = `${ch.x},${ch.z},${ch.R}`;
     // --- The chamber fills ---
     const rate = (zone.freq / 10) * (1.25 - 0.6 * zone.stability);
     zone.fill = Math.min(1.2, (zone.fill || 0) + years * rate * (0.85 + 0.3 * rnd()));
@@ -618,14 +634,35 @@ export function vzoneStep(world) {
         if ((sl.mega || sl.r >= 12) && Math.hypot(sl.x - ch.x, sl.z - ch.z) < ch.R * 1.8) { big = true; zone.slideDir = Math.atan2(sl.z - ch.z, sl.x - ch.x); }
       }
       if (big && zone.fill > 0.35 && zone.fill < 1) {
+        zone.earlyFill = Math.min(1, zone.fill);
         zone.fill = 1; zone.slideTriggered = true;
-        world.vzNews = `${zone.name}: landslides off its flanks have unloaded the magma chamber, and it is erupting`;
+        world.vzNews = `${zone.name}: landslides off its flanks have unloaded the magma chamber, and it is erupting early, with the magma it has`;
       }
     }
+    // --- Unloading the chamber, by any means: rock taken off the ground over it (worn away, slid off,
+    // dug out, blown off by a neighbour) lowers the pressure that holds the gas in the magma. Take off
+    // enough while it's filling and the gas comes out of solution all at once: it erupts there and
+    // then, early, with only the magma it has so far (a smaller eruption the less full it was). The
+    // fuller the chamber, the less it takes. Slow wearing down over the decades is made up for as the
+    // pressure settles (zone.unload fades over several years) ---
+    if (zone.loadKey === chKey && zone.loadEnd !== undefined && !zone.activeEv && zone.fill >= 0.25 && zone.fill < 1) {
+      zone.unload = Math.max(0, (zone.unload || 0) * Math.exp(-years / 8) + (zone.loadEnd - loadNow));
+      // (as a share of the rock over the chamber: from the surface down to its roof)
+      const over = Math.max(4, zone.loadEnd - ch.top);
+      const share = zone.unload / over, needed = 0.05 + 0.25 * (1 - Math.min(1, zone.fill));
+      zone.unloadShare = +(share / needed).toFixed(3); // (how close it is to going: 1 = now)
+      if (vzParams.unloadTrigger !== false && share > needed) {
+        zone.earlyFill = Math.min(1, zone.fill);
+        zone.fill = 1; zone.unloaded = true;
+        world.vzNews = `${zone.name}: so much rock has been taken off the magma chamber that the pressure has dropped and it is erupting early, with the magma it has (${Math.round(zone.earlyFill * 100)}% full)`;
+      }
+    } else { zone.unload = 0; zone.unloadShare = 0; }
     // --- After an eruption: the ground smoothed over once it's done ---
     if (zone.activeEv && !(world.events || []).includes(zone.activeEv)) { zone.activeEv = null; zoneAftermath(world, zone, k); }
     // --- Eruption ---
     if (zone.fill >= 1 && !zone.activeEv) erupt(world, zone, k, vents);
+    // (the weight over it after this step's own doings, for the next step to compare with)
+    zone.loadEnd = chamberLoad(world, zone.ch); zone.loadKey = `${zone.ch.x},${zone.ch.z},${zone.ch.R}`;
   });
   // The relics of removed zones: their springs shrinking in to their hearts and cooling, the
   // geysers going off more and more rarely before they stop, the sulfur and the vents dying away
@@ -773,9 +810,14 @@ function erupt(world, zone, k, vents) {
   const type = zone.next && zone.next !== 'auto' ? zone.next : zone.type;
   // (gas-rich rhyolite erupts more explosively than the zone's average)
   // (the size you chose for it, Next eruption VEI, or the zone's own roll)
-  const chosen = chosenVEI(zone);
-  const size = chosen ? sizeForVEI(chosen, type) : Math.min(2.5, (zone.nextSize ?? zone.strength) * (type === 'rhyolitic' ? 1.35 : 1));
-  const giant = chosen ? chosen >= 7 : !!zone.nextGiant;
+  // (set off early, by unloading: only as big as the magma it had by then allows)
+  const early = zone.earlyFill !== undefined ? Math.max(0.25, Math.min(1, zone.earlyFill)) : 1;
+  zone.earlyFill = undefined;
+  const chosen0 = chosenVEI(zone);
+  const full = chosen0 ? sizeForVEI(chosen0, type) : Math.min(2.5, (zone.nextSize ?? zone.strength) * (type === 'rhyolitic' ? 1.35 : 1));
+  const size = Math.max(0.3, full * early);
+  const chosen = chosen0 && early < 1 ? 0 : chosen0; // (early: its size, not the VEI chosen for it full)
+  const giant = early < 0.9 ? false : chosen0 ? chosen0 >= 7 : !!zone.nextGiant;
   const a = { x: vx, z: vz };
   let b2 = a;
   if (type === 'basaltic') { const ang = rnd() * Math.PI; const L = 4 + 6 * size; b2 = { x: Math.max(2, Math.min(N - 3, vx + Math.cos(ang) * L)), z: Math.max(2, Math.min(N - 3, vz + Math.sin(ang) * L)) }; }
@@ -796,9 +838,10 @@ function erupt(world, zone, k, vents) {
   if (zone.bulgePlan && evx && evx.lateral) zone.bulge = 0;
   zone.bulgePlan = undefined;
   zone.history = (zone.history || []).slice(-19);
-  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined, by: zone.triggeredBy || undefined });
+  zone.history.push({ year: +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(2), type, size, vei, giant, early: early < 1 ? +early.toFixed(2) : undefined, unloaded: zone.unloaded || undefined, slides: zone.slideTriggered || undefined, sideways: (evx && evx.lateral) || undefined, by: zone.triggeredBy || undefined });
   zone.triggeredBy = undefined;
   zone.slideTriggered = false;
+  zone.unloaded = false; zone.unload = 0;
   zone.last = zone.history[zone.history.length - 1];
   recordShock(world, giant ? 'giant' : 'zone', giant ? 7.2 : 3.5 + 1.2 * size, vx, vz);
   // Lahars: snow melted and crater lakes emptied pour down the valleys as mudflows
@@ -887,23 +930,29 @@ function stirNeighbours(world, zone, vei) {
 
 /** After a zone's eruption ends, the rough ground inside the zone is smoothed over (the shape stays). */
 function zoneAftermath(world, zone, k) {
-  const N = world.N, n = N * N, H = world.height;
+  const N = world.N, H = world.height;
   // (over the zone's natural shape, not its drawn outline, and fading out past its edge, so no seam
   // is left along the lines you drew)
+  // Only what stands out from all round it is trimmed: a needle above every neighbour, a pit below
+  // every one. Ridges, valleys, flows and cones stay as they are (blurring the whole zone, as it once
+  // did, wore the land round a long basaltic eruption flat)
   const shape = zoneShape(world, zone, k);
   const { x0, x1, z0, z1 } = shape.box;
   for (let pass = 0; pass < 3; pass++) {
-    const out = new Float32Array(n);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const i = z * N + x;
       const e = shape.e(x, z);
       if (e >= 1.4 || world.builtUp(i)) continue;
-      const wgt = 0.45 * (e < 1 ? 1 : 1 - (e - 1) / 0.4);
-      const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N] + H[i - N - 1] + H[i - N + 1] + H[i + N - 1] + H[i + N + 1]) / 8;
-      out[i] = H[i] + (avg - H[i]) * wgt; // (the noise smoothed; the larger shape kept)
+      const wgt = e < 1 ? 1 : 1 - (e - 1) / 0.4;
+      let hi = -Infinity, lo = Infinity;
+      for (const j of [i - 1, i + 1, i - N, i + N, i - N - 1, i - N + 1, i + N - 1, i + N + 1]) { if (H[j] > hi) hi = H[j]; if (H[j] < lo) lo = H[j]; }
+      let t = H[i];
+      if (H[i] > hi + 0.6) t = hi + 0.6;
+      else if (H[i] < lo - 0.6) t = lo - 0.6;
+      if (t !== H[i]) { H[i] += (t - H[i]) * wgt; if (world.prevHeight) world.prevHeight[i] = H[i]; }
     }
-    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; if (out[i]) { H[i] = out[i]; if (world.prevHeight) world.prevHeight[i] = H[i]; } }
   }
+  despikeArea(world, zone.ch.x, zone.ch.z, shape.R * 1.4);
   world.dirty = true;
 }
 

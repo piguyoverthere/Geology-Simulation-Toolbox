@@ -86,12 +86,12 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   eruption will be big), quake swarms grow, gas surges and springs heat up. Eruptions bring lahars,
   ashfall (crops smothered, then rich volcanic soil), calderas and crater lakes; now and then a
   giant one veils the sky with sulfur (the climate cools for 0.1–2 years) and darkens it with ash.
-  A zone's VEI 6+ eruption turns the whole zone into a crater; after an eruption the zone's ground
-  is smoothed over; big eruptions can set off the zones near them early.
+  A zone's VEI 6+ eruption turns the whole zone into a crater; after an eruption the needles and pits
+  it left are trimmed (the land keeps its shape); big eruptions can set off the zones near them early.
   Towns near springs and geysers get tourists. Springs and vents gather in a few hydrothermal
   fields; springs build sinter terraces that step down as level pools; only pines and a few hardy
-  trees grow by the vents, and animals keep off them; big landslides off a volcano can unload its
-  chamber and set off an eruption. Every part is a setting (Volcanism & tectonics).
+  trees grow by the vents, and animals keep off them; rock taken off the chamber (big landslides,
+  erosion, digging) unloads it and sets off an early eruption, sized by the magma it has so far. Every part is a setting (Volcanism & tectonics).
 - **Explosive rhyolite**: rhyolitic eruptions are more explosive, open with a large earthquake, and
   send pyroclastic flows like hot avalanches racing down the valleys and spreading far; at VEI 4+ a
   blast front flattens the forest and towns, across the whole map at VEI 6+. Explosive eruptions raise
