@@ -322,5 +322,10 @@
     "version": "1.7.9c",
     "date": "2026-12-02",
     "notes": "The hot-ash surge's edge fades out patchily over a wide band; low ash clouds lift off and clear instead of lying in a bank past the map's edge; new terrain no longer keeps the old map's ash."
+  },
+  {
+    "version": "1.8.0",
+    "date": "2026-12-02",
+    "notes": "Park trails grow from the dead ends of other trails, forking and wandering in curves through the park; dirt logging roads reach timber plantations and sprawl into networks that are never widened."
   }
 ]
