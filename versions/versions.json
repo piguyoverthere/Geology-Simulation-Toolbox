@@ -327,5 +327,10 @@
     "version": "1.8.0",
     "date": "2026-12-02",
     "notes": "Park trails grow from the dead ends of other trails, forking and wandering in curves through the park; dirt logging roads reach timber plantations and sprawl into networks that are never widened."
+  },
+  {
+    "version": "1.8.1",
+    "date": "2026-12-02",
+    "notes": "National Forests are larger (about 80-150 cells across) with irregular lobes and bays; new Add National Forest button."
   }
 ]
