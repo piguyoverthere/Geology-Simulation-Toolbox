@@ -3377,3 +3377,24 @@ into each of the park's three lobes, in curves, ending in dead ends.
 then spurs spread through them and the forest between to 321 cells of track.
 
 **New terrain** (Generate) clears the old map's logging roads too.
+
+## Larger, irregular National Forests; Add National Forest (1.8.1, `nationalForestStep`)
+
+**Size.** A National Forest's reach is now about 0.28 of the map (75 cells at most) where it was
+0.17 (45 at most), so they are about 80–150 cells across rather than 60–90. The outline goes out to
+the forest's edge as before, now allowing gaps of up to 8 cells of open ground (5 before).
+
+**Shape.** The outline was a slightly jittered circle cut back where the forest ended. Now:
+- **Lobes and bays.** The reach in each direction swells and shrinks round the compass, from 0.35 to
+  1.6 of the usual. The swells are five waves of 2, 3, 5, 7 and 11 to the circle, each with its own
+  phase and strength, so each forest is its own shape.
+- **More detail.** The outline is traced along 96 rays where there were 40, with ±10% raggedness on
+  each.
+
+**Add National Forest** (Settings → Life, under National Forests). Makes one at once, over the most
+heavily forested stretch not already in one. It needs no towns and ignores the one-or-two limit.
+Where no stretch has 45% forest cover, it settles for 30%, then 15%. It also keeps a new forest's
+middle away from the others'.
+
+**Test.** On the forest preset, the button made two forests reaching 113 and 115 cells from their
+middles (where the map's edge cut them off), with deep bays and lobes.

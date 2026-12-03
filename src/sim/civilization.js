@@ -4012,49 +4012,58 @@ export function wildernessStep(world, t) {
 /**
  * National Forests: every map gets one or two (decided once, world.nationalTarget) large forest
  * parks, set aside for the whole map rather than by a town: the most heavily forested stretch of the
- * map, 60–90 cells across, its outline following the forest's edge (it stops at the sea and where
- * the forest gives out). No timber is cut inside (no plantations planted or felled); towns, farms and
- * roads can still go there, and town parks can be made inside it. A trail runs through it. Named
- * after the nearest town, or with a name of its own if none is near. They wait until the map has
- * enough forest (a young map may take a while), and until there is a civilization: no town, no
- * National Forest.
+ * map, about 80–150 cells across, its outline following the forest's edge (it stops at the sea and
+ * where the forest gives out) and wandering in and out in great lobes and bays, no two alike. No
+ * timber is cut inside (no plantations planted or felled); towns, farms and roads can still go there,
+ * and town parks can be made inside it. A trail runs through it. Named after the nearest town, or
+ * with a name of its own if none is near. They wait until the map has enough forest (a young map may
+ * take a while), and until there is a civilization: no town, no National Forest. Add National Forest
+ * (Settings → Life) makes one at once, anywhere there's forest enough (force).
  */
 const NF_NAMES = ['Silverpine', 'Blackwater', 'Ironwood', 'Stillwater', 'Bear Creek', 'Eagle Ridge', 'Greenhollow', 'Misty Hills', 'Elk Valley', 'Thornbury', 'Coldspring', 'Ravenwood'];
-export function nationalForestStep(world) {
+export function nationalForestStep(world, force = false) {
   if (world.nationalTarget === undefined) world.nationalTarget = Math.random() < 0.5 ? 1 : 2;
   const sites = (world.parkSites ||= []);
   const have = sites.filter((p) => p.kind === 'national');
-  if (have.length >= world.nationalTarget || Math.random() > 0.03) return;
+  if (!force && (have.length >= world.nationalTarget || Math.random() > 0.03)) return null;
+  ensureCiv(world);
   const N = world.N, V = world.vegetation, H = world.height, LU = world.landUse, sea = seaOf(world);
   const forest = (j) => V[j] > 0.55 && H[j] >= sea && LU[j] !== 10;
-  const R = Math.round(Math.min(45, N * 0.17));
+  const R = Math.round(Math.min(75, N * 0.28));
   let best = null;
-  for (let k = 0; k < 120; k++) {
-    const x = Math.round(R * 0.5 + Math.random() * (N - R)), z = Math.round(R * 0.5 + Math.random() * (N - R));
-    if (have.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + R * 0.8)) continue;
-    let f = 0, c = 0;
-    for (let dz = -R; dz <= R; dz += 4) for (let dx = -R; dx <= R; dx += 4) {
-      if (dx * dx + dz * dz > R * R) continue;
-      const xx = x + dx, zz = z + dz;
-      if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
-      c++;
-      if (forest(zz * N + xx)) f++;
+  for (const need of force ? [0.45, 0.3, 0.15] : [0.45]) {
+    for (let k = 0; k < 160; k++) {
+      const x = Math.round(R * 0.3 + Math.random() * (N - R * 0.6)), z = Math.round(R * 0.3 + Math.random() * (N - R * 0.6));
+      if (have.some((p) => Math.hypot(p.x - x, p.z - z) < p.r * 0.7 + R * 0.6)) continue;
+      let f = 0, c = 0;
+      for (let dz = -R; dz <= R; dz += 4) for (let dx = -R; dx <= R; dx += 4) {
+        if (dx * dx + dz * dz > R * R) continue;
+        const xx = x + dx, zz = z + dz;
+        if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
+        c++;
+        if (forest(zz * N + xx)) f++;
+      }
+      const cover = f / Math.max(1, c);
+      if (cover > need && forest(z * N + x) && (!best || cover > best.cover)) best = { x, z, cover };
     }
-    const cover = f / Math.max(1, c);
-    if (cover > 0.45 && forest(z * N + x) && (!best || cover > best.cover)) best = { x, z, cover };
+    if (best) break;
   }
-  if (!best) return;
-  // Outline: out along each ray to where the forest gives out (the sea, or several cells of open ground)
-  const K = 40, pts = [];
+  if (!best) return null;
+  // Outline: out along each ray to where the forest gives out (the sea, or several cells of open
+  // ground), as far as its own reach that way: great lobes and bays (a few broad swells of different
+  // sizes round the compass, each forest its own), and a ragged edge on top
+  const K = 96, pts = [];
+  const waves = [2, 3, 5, 7, 11].map((m) => ({ m, ph: Math.random() * Math.PI * 2, amp: (0.5 + Math.random()) / Math.sqrt(m) }));
+  const lobe = (a) => { let v = 0; for (const w of waves) v += w.amp * Math.sin(w.m * a + w.ph); return v; };
   for (let k = 0; k < K; k++) {
-    const a = (k / K) * Math.PI * 2, rr = R * (0.75 + Math.random() * 0.3);
-    let reach = R * 0.3, gap = 0;
+    const a = (k / K) * Math.PI * 2, rr = R * Math.max(0.35, Math.min(1.6, 1 + 0.42 * lobe(a))) * (0.9 + Math.random() * 0.2);
+    let reach = R * 0.25, gap = 0;
     for (let t = 1; t <= rr; t += 1) {
       const x = Math.round(best.x + Math.cos(a) * t), z = Math.round(best.z + Math.sin(a) * t);
       if (x < 0 || z < 0 || x >= N || z >= N) break;
       const j = z * N + x;
       if (H[j] < sea) break;
-      if (forest(j)) { gap = 0; reach = Math.max(reach, t); } else if (++gap > 5) break;
+      if (forest(j)) { gap = 0; reach = Math.max(reach, t); } else if (++gap > 8) break;
     }
     pts.push({ x: +(best.x + Math.cos(a) * reach).toFixed(2), z: +(best.z + Math.sin(a) * reach).toFixed(2) });
   }
@@ -4084,6 +4093,8 @@ export function nationalForestStep(world) {
   const lerp = (p, f) => ({ x: Math.round(best.x + (p.x - best.x) * f), z: Math.round(best.z + (p.z - best.z) * f) });
   const fp = addFootpath(world, lerp(p1, 0.85), lerp(p2, 0.85), false);
   if (fp) { fp.park = site.id; fp.name = `${name} Trail`; site.trails = [fp.id]; }
+  world.dirty = true;
+  return site;
 }
 
 /**
