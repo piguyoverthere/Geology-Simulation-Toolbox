@@ -1398,6 +1398,122 @@ function pave(world, i, owner, use) {
 }
 
 /**
+ * Logging roads: dirt tracks the towns push out to their timber plantations, so the timber can be
+ * hauled out. Each plantation gets a track from the nearest road or track (or the town); then, now
+ * and then, spurs branch off the tracks into the plantations and the forest round them, short and
+ * winding, ending at landings in the trees, and branches branch again, so over the years they spread
+ * into a sprawling network, as logging roads do. They're never widened or paved, and towns don't
+ * grow along them (they aren't roads: world.dirtRoad, 0…1, its upkeep, over whatever the land is).
+ * Kept clear while there's a plantation within reach; abandoned, they grow over in a few years.
+ */
+function ensureDirt(world) {
+  const n = world.N * world.N;
+  if (!world.dirtRoad || world.dirtRoad.length !== n) world.dirtRoad = new Float32Array(n);
+  return world.dirtRoad;
+}
+
+function layDirt(world, path) {
+  const N = world.N, DR = ensureDirt(world), V = world.vegetation, TD = world.treeDensity, LU = world.landUse;
+  let laid = 0;
+  for (const p of path) {
+    const i = Math.round(p.z) * N + Math.round(p.x);
+    if (LU[i] === 3) continue; // (on a real road already)
+    if (!(DR[i] > 0.3)) laid++;
+    DR[i] = 1;
+    V[i] = Math.min(V[i], 0.1); if (TD) TD[i] *= 0.15; world.forestAge[i] = 0;
+  }
+  world.dirty = true;
+  return laid;
+}
+
+/** The nearest cell within r of (x, z) that passes ok(j), or null. */
+function nearestCell(world, x, z, r, ok) {
+  const N = world.N;
+  let best = null, bd = Infinity;
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const d = dx * dx + dz * dz;
+    if (d >= bd || d > r * r) continue;
+    const xx = Math.round(x + dx), zz = Math.round(z + dz);
+    if (xx < 1 || zz < 1 || xx > N - 2 || zz > N - 2) continue;
+    if (ok(zz * N + xx)) { bd = d; best = { x: xx, z: zz }; }
+  }
+  return best;
+}
+
+export function loggingRoads(world, t) {
+  if (!t.plantations || !t.plantations.length) return;
+  const N = world.N, LU = world.landUse, H = world.height, DR = ensureDirt(world), sea = seaOf(world);
+  const onRoad = (j) => LU[j] === 3 || DR[j] > 0.3;
+  // Every plantation reached by a track (one new track a step)
+  for (const pl of t.plantations) {
+    if (pl.access && Math.random() > 0.01) continue; // (checked again now and then: a track buried or grown over)
+    const r = Math.round(Math.sqrt((pl.cells ? pl.cells.length : 20) / Math.PI)) + 2;
+    if (nearestCell(world, pl.x, pl.z, r, onRoad)) { pl.access = true; continue; }
+    pl.access = false;
+    const src = nearestCell(world, pl.x, pl.z, 50, onRoad) || { x: Math.round(t.x), z: Math.round(t.z) };
+    const path = routeRoad(world, src, { x: pl.x, z: pl.z }, false, { dirt: true });
+    if (path && path.length > 1) { t.dirtCells = (t.dirtCells || 0) + layDirt(world, path); pl.access = true; }
+    return;
+  }
+  // Spurs off the tracks, into the plantations and the forest round them
+  const cap = 80 + 80 * t.plantations.length;
+  if ((t.dirtCells || 0) >= cap || Math.random() > 0.12 * Math.max(0.3, civParams.growth)) return;
+  const pl = t.plantations[(Math.random() * t.plantations.length) | 0];
+  const reach = Math.round(Math.sqrt((pl.cells ? pl.cells.length : 20) / Math.PI)) + 12;
+  let from = null;
+  for (let k = 0; k < 60 && !from; k++) {
+    const x = Math.round(pl.x + (Math.random() - 0.5) * 2 * reach), z = Math.round(pl.z + (Math.random() - 0.5) * 2 * reach);
+    if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
+    if (DR[z * N + x] > 0.3) from = { x, z };
+  }
+  if (!from) return;
+  for (let k = 0; k < 12; k++) {
+    const a = Math.random() * Math.PI * 2, L = 5 + Math.random() * 10;
+    const x = Math.round(from.x + Math.cos(a) * L), z = Math.round(from.z + Math.sin(a) * L);
+    if (x < 3 || z < 3 || x > N - 4 || z > N - 4) continue;
+    const i = z * N + x;
+    if (H[i] < sea + 0.5 || world.water[i] > 0.1 || (LU[i] && LU[i] !== 10) || zoneHas(world, i, Z.roads)) continue;
+    // (into the trees: plantation or forest; not where the tracks are thick already)
+    if (LU[i] !== 10 && world.vegetation[i] < 0.45) continue;
+    let near = 0;
+    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (DR[i + dz * N + dx] > 0.3) near++;
+    if (near > 4) continue;
+    const path = routeRoad(world, from, { x, z }, false, { dirt: true });
+    if (!path || path.length < 3 || path.length > L * 2.4) continue;
+    t.dirtCells = (t.dirtCells || 0) + layDirt(world, path);
+    return;
+  }
+}
+
+/** Each civilization step: the logging roads kept clear while they're used; abandoned ones grow over. */
+function dirtRoadStep(world) {
+  const DR = world.dirtRoad;
+  if (!DR || DR.length !== world.N * world.N) return;
+  const N = world.N, n = N * N, V = world.vegetation, TD = world.treeDensity, L = world.lava, F = world.freshRock, ASH = world.ashFall, LU = world.landUse;
+  // (the plantations: a track within 45 cells of one is in use)
+  const pls = [];
+  for (const t of world.towns || []) for (const pl of t.plantations || []) pls.push(pl);
+  const used = (x, z) => pls.some((pl) => Math.abs(pl.x - x) < 45 && Math.abs(pl.z - z) < 45);
+  const tick = (world._dirtTick = ((world._dirtTick || 0) + 1) % 16);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const d = DR[i];
+    if (!(d > 0)) continue;
+    any = true;
+    // (buried: under lava, fresh rock or thick ash, or built over by a real road)
+    if ((L && L[i] > 0.05) || (F && F[i] > 0.6) || (ASH && ASH[i] > 0.6) || LU[i] === 3) { DR[i] = 0; continue; }
+    // (in use or not: checked a sixteenth of the map a step)
+    if ((i & 15) === tick) {
+      const x = i % N, z = (i / N) | 0;
+      DR[i] = used(x, z) ? 1 : d - 0.02; // (abandoned: gone in a few years)
+      if (DR[i] <= 0.02) { DR[i] = 0; continue; }
+    }
+    if (DR[i] > 0.3) { if (V[i] > 0.12) V[i] = 0.12; if (TD) TD[i] *= 0.9; }
+  }
+  if (!any) world.dirtRoad = null;
+}
+
+/**
  * Build a road along points [{x, z}…]: terrace the hills along the route to an even grade (cut and
  * fill), pave it, bridge any rivers. Roads let towns grow out along them.
  */
@@ -1457,6 +1573,8 @@ export function civStep(world) {
   }
   if (world.footpaths && world.footpaths.length > 3 && Math.random() < 0.1) thinFootpaths(world);
   buryRoads(world); // (roads under lava, thick ash or fresh ground are gone, civilization or not)
+  dirtRoadStep(world);
+  if (civParams.enabled && civParams.townParks) parkTrailGrowth(world);
   interstateRepair(world);
   if (!civParams.enabled) return;
   ensureCiv(world);
@@ -1894,6 +2012,8 @@ export function civStep(world) {
     // Timber: plantations on land where forest grows, about twice as much land as its fields; each
     // grows trees, is clear-felled when they're grown, and grows them again
     timberStep(world, t, farmCells, R);
+    // …reached by dirt logging roads, spreading through the plantations and the forest round them
+    loggingRoads(world, t);
     // Mines into the hard rock nearby
     mineStep(world, t, R);
     // Clearing the invasive pine out of the forest around it
@@ -2451,8 +2571,14 @@ function desertStep(world) {
  * slopes, crossing rivers only where it must (and never the open sea), reusing roads already there.
  * The route wanders a little with the lie of the land. Returns grid points, or null.
  */
-export function routeRoad(world, a, b, foot = false) {
+export function routeRoad(world, a, b, foot = false, opt = {}) {
   const FPm = foot ? world.footpath : null; // (a footpath keeps to the paths already trodden where it can)
+  // (a logging road: a dirt track that keeps to the dirt roads and roads already there, keeps off
+  // fields and towns, and minds the grade more, winding round the hills)
+  const DRm = opt.dirt ? world.dirtRoad : null, dirt = !!opt.dirt;
+  // (a trail or track wanders: its own gentle meanders, different every time, not the same lie of
+  // the land for all of them)
+  const so = foot || dirt ? Math.random() * 100 : 0;
   const N = world.N, n = N * N, H = world.height, D = world.water, sea = seaOf(world), LU = world.landUse;
   const pad = 30;
   const x0 = Math.max(1, Math.min(a.x, b.x) - pad), x1 = Math.min(N - 2, Math.max(a.x, b.x) + pad);
@@ -2476,9 +2602,15 @@ export function routeRoad(world, a, b, foot = false) {
       const len = k < 4 ? 1 : 1.414;
       const grade = Math.abs(H[j] - H[c]) / len;
       // The lie of the land: gentle undulations in where a road finds it easiest to go
-      const lie = 0.35 * (1 + Math.sin(x * 0.19 + z * 0.07) * Math.cos(z * 0.15 - x * 0.06));
+      const lie = foot || dirt
+        ? (foot ? 1.6 : 0.8) * (0.6 * (1 + Math.sin(x * 0.41 + z * 0.17 + so) * Math.cos(z * 0.33 - x * 0.13 + so * 1.7)) + 0.4 * (1 + Math.sin(x * 0.12 - z * 0.1 + so * 0.6)))
+        : 0.35 * (1 + Math.sin(x * 0.19 + z * 0.07) * Math.cos(z * 0.15 - x * 0.06));
       // (protected zones are kept wild: roads go round them unless there's truly no other way)
-      const cost = len * (1 + 14 * grade * grade + (D[j] > 0.1 ? 6 : 0) + lie - (LU[j] === 3 ? 0.6 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0)) * (FPm && FPm[j] ? 0.2 : 1);
+      let cost;
+      if (dirt) {
+        const lu = LU[j], built = lu === 1 || lu === 2 || lu === 4 || lu === 5 || lu === 6 || lu === 7 || lu === 11;
+        cost = len * (1 + 18 * grade * grade + (D[j] > 0.1 ? 10 : 0) + lie + (built ? 8 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0)) * (DRm && DRm[j] > 0.3 ? 0.3 : lu === 3 ? 0.5 : 1);
+      } else cost = len * (1 + 14 * grade * grade + (D[j] > 0.1 ? 6 : 0) + lie - (LU[j] === 3 ? 0.6 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0)) * (FPm && FPm[j] ? 0.2 : 1);
       const ng = g[c] + cost;
       if (ng < g[j]) { g[j] = ng; from[j] = c; heap.push(j, ng + hcost(j)); }
     }
@@ -2804,11 +2936,13 @@ export function paintPlantation(world, x, z, radius, remove) {
  * Feet keep the ground a little worn along them. world.footpaths = [{ id, name, pts }]; the cells
  * they cross are marked in world.footpath (for drawing).
  */
-export function addFootpath(world, a, b, join = true) {
+export function addFootpath(world, a, b, join = true, smooth = false) {
   ensureCiv(world);
   const N = world.N;
   if (!world.footpaths) world.footpaths = [];
   let pts = routeRoad(world, a, b, true);
+  // (a trail the towns lay: its stair-steps and square corners rounded off into easy curves)
+  if (smooth && pts && pts.length > 4) pts = smoothPath(pts, world);
   if (!pts || pts.length < 2) {
     const len = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
     pts = [];
@@ -2838,6 +2972,30 @@ export function addFootpath(world, a, b, join = true) {
   world.footpaths.push(fp);
   markFootpaths(world);
   return fp;
+}
+
+/** A routed path's cells, rounded off: each point moved to the average of those around it, then the cells along it again. */
+function smoothPath(pts, world, win = 3) {
+  const N = world.N, H = world.height, sea = seaOf(world), avg = [];
+  for (let k = 0; k < pts.length; k++) {
+    if (k === 0 || k === pts.length - 1) { avg.push({ x: pts[k].x, z: pts[k].z }); continue; }
+    let sx = 0, sz = 0, c = 0;
+    for (let d = -win; d <= win; d++) { const q = pts[Math.max(0, Math.min(pts.length - 1, k + d))]; sx += q.x; sz += q.z; c++; }
+    avg.push({ x: sx / c, z: sz / c });
+  }
+  const out = [];
+  for (let k = 0; k < avg.length - 1; k++) {
+    const a = avg[k], b = avg[k + 1], L = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2));
+    for (let j = 0; j <= L; j++) {
+      const x = Math.round(a.x + ((b.x - a.x) * j) / L), z = Math.round(a.z + ((b.z - a.z) * j) / L);
+      const last = out[out.length - 1];
+      if (last && last.x === x && last.z === z) continue;
+      // (rounding a corner mustn't put it in the water: there it keeps to the routed way)
+      if (H[z * N + x] < sea || world.water[z * N + x] > 0.3) return pts;
+      out.push({ x, z });
+    }
+  }
+  return out;
 }
 
 /**
@@ -3400,6 +3558,162 @@ function edgeDist(p, x, z) {
   }
   return d;
 }
+/**
+ * The dead ends of the trails: the ends of footpaths that stop in the open, not where they run into
+ * another path (or back into themselves). filter(end) picks which.
+ */
+function trailEnds(world, filter = null) {
+  const ends = [], FPs = world.footpaths || [];
+  for (const fp of FPs) {
+    const P = fp.pts;
+    if (!P || P.length < 4) continue;
+    for (const atEnd of [false, true]) {
+      const e = atEnd ? P[P.length - 1] : P[0], back = atEnd ? P[Math.max(0, P.length - 6)] : P[Math.min(P.length - 1, 5)];
+      if (filter && !filter(e, fp)) continue;
+      let joined = false;
+      for (const g of FPs) {
+        const Q = g.pts;
+        if (!Q) continue;
+        for (let k = 0; k < Q.length; k++) {
+          if (g === fp && (atEnd ? k > Q.length - 9 : k < 8)) continue;
+          if (Math.abs(Q[k].x - e.x) <= 2 && Math.abs(Q[k].z - e.z) <= 2) { joined = true; break; }
+        }
+        if (joined) break;
+      }
+      if (!joined) ends.push({ x: e.x, z: e.z, dir: Math.atan2(e.z - back.z, e.x - back.x), fp });
+    }
+  }
+  return ends;
+}
+
+/** What a park's trails make for: high points with a view, the water's edge, the oldest trees. */
+function parkSights(world, site) {
+  const N = world.N, H = world.height, A = world.forestAge, W = world.water, sea = seaOf(world);
+  const out = [];
+  for (let k = 0; k < 90; k++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * site.r;
+    const x = Math.round(site.x + Math.cos(a) * d), z = Math.round(site.z + Math.sin(a) * d);
+    if (x < 6 || z < 6 || x > N - 7 || z > N - 7 || !inPark(site, x, z)) continue;
+    const i = z * N + x;
+    if (H[i] < sea + 0.3 || W[i] > 0.2) continue;
+    let ring = 0, wet = 0;
+    for (let q = 0; q < 8; q++) {
+      const j = Math.round(z + Math.sin(q * 0.785) * 5) * N + Math.round(x + Math.cos(q * 0.785) * 5);
+      ring += H[j]; if (W[j] > 0.3 || H[j] < sea) wet = 1;
+    }
+    // (and the parts of the park no trail goes yet)
+    const score = Math.max(0, H[i] - ring / 8) * 0.35 + wet + (A && A[i] > 0.8 ? 0.6 : 0) + 0.8 - pathDensity(world, x, z, 6) * 12;
+    if (score > 0.4) out.push({ x, z, score });
+  }
+  return out.sort((p, q) => q.score - p.score).slice(0, 5);
+}
+
+/**
+ * A trail through a park, laid a stretch at a time like a path walked out: starting from a dead end
+ * of a trail in or at the edge of the park (carrying that trail on), or, with none, walked in from
+ * the nearest trail or the town to the park's edge. From there it wanders: each stretch 6–13 cells,
+ * turning a little either way, keeping inside the park, off the water and away from the other
+ * trails, drawn toward the park's sights (a view, the water, old trees). Mostly it ends there, a dead
+ * end for the next trail to carry on from; sometimes it comes back round to the trails (a loop).
+ */
+export function parkTrail(world, site, from, legs = 0) {
+  const N = world.N, H = world.height, sea = seaOf(world);
+  const ends = trailEnds(world, (e, fp) => (!fp.park || fp.park === site.id) && (inPark(site, e.x, e.z) || edgeDist(site, e.x, e.z) < 4));
+  let start, dir, fp = null;
+  if (ends.length) {
+    // (the dead end nearest the middle of the park, mostly)
+    ends.sort((p, q) => Math.hypot(p.x - site.x, p.z - site.z) - Math.hypot(q.x - site.x, q.z - site.z));
+    const e = ends[Math.random() < 0.7 ? 0 : (Math.random() * ends.length) | 0];
+    start = { x: e.x, z: e.z }; dir = e.dir;
+  } else {
+    const ang = Math.atan2(from.z - site.z, from.x - site.x);
+    let entry = null;
+    for (const f of [0.75, 0.55, 0.35, 0]) {
+      const p = { x: Math.round(site.x + Math.cos(ang) * site.r * f), z: Math.round(site.z + Math.sin(ang) * site.r * f) };
+      if (inPark(site, p.x, p.z) && H[p.z * N + p.x] > sea + 0.3) { entry = p; break; }
+    }
+    if (!entry) return null;
+    fp = addFootpath(world, trailStart(world, entry, from), entry, false);
+    start = entry; dir = ang + Math.PI;
+  }
+  const sights = parkSights(world, site);
+  const n = legs || 2 + Math.round(Math.min(4, site.r / 7) * (0.6 + 0.6 * Math.random()));
+  const pts = wander(world, site, start, dir, n, sights);
+  for (let k = 0; k < pts.length - 1; k++) fp = addFootpath(world, pts[k], pts[k + 1], true, true) || fp;
+  // (from a dead end it often forks: a second trail off the same point, the other way, a dead end of
+  // its own for the next to carry on from; so the trails spread into a network, not one long path)
+  if (ends.length && Math.random() < 0.55) {
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const fork = wander(world, site, start, dir + side * (0.9 + 0.6 * Math.random()), Math.max(1, n - 1), sights);
+    if (fork.length > 1) {
+      let ffp = addFootpath(world, fork[0], fork[1], false, true);
+      for (let k = 1; k < fork.length - 1; k++) ffp = addFootpath(world, fork[k], fork[k + 1], true, true) || ffp;
+      if (ffp) ffp.park = site.id;
+    }
+  }
+  // (now and then it comes back round to join the trails: a loop)
+  if (pts.length > 2 && Math.random() < 0.3) {
+    const last = pts[pts.length - 1];
+    let tgt = null, td = Math.min(18, site.r);
+    for (const f of world.footpaths || []) {
+      if (f === fp) continue;
+      for (const p of f.pts || []) { const d = Math.hypot(p.x - last.x, p.z - last.z); if (d > 6 && d < td && inPark(site, p.x, p.z)) { td = d; tgt = p; } }
+    }
+    if (tgt) fp = addFootpath(world, last, { x: tgt.x, z: tgt.z }, true, true) || fp;
+  }
+  return fp;
+}
+
+/** The turning points of a trail wandering through a park from (start), heading (dir) to begin with. */
+function wander(world, site, start, dir, n, sights) {
+  const N = world.N, H = world.height, sea = seaOf(world);
+  let goal = sights.length ? sights[(Math.random() * Math.min(3, sights.length)) | 0] : null;
+  const pts = [start];
+  let x = start.x, z = start.z, a = dir;
+  for (let k = 0; k < n; k++) {
+    let best = null, bs = -Infinity;
+    for (let q = 0; q < 28; q++) {
+      // (a gentle turn either way; if that finds nowhere, at the park's edge say, any way at all)
+      const da = (Math.random() - 0.5) * (q < 16 ? 1.8 : 6.28), L = 6 + Math.random() * 7, aa = a + da;
+      const nx = Math.round(x + Math.cos(aa) * L), nz = Math.round(z + Math.sin(aa) * L);
+      if (nx < 3 || nz < 3 || nx > N - 4 || nz > N - 4 || !inPark(site, nx, nz)) continue;
+      const j = nz * N + nx;
+      if (H[j] < sea + 0.3 || world.water[j] > 0.2) continue;
+      let sc = -Math.abs(da) * 0.6 + Math.random() * 0.8 - pathDensity(world, nx, nz, 6) * 30;
+      if (goal) sc += (Math.hypot(goal.x - x, goal.z - z) - Math.hypot(goal.x - nx, goal.z - nz)) * 0.12;
+      if (sc > bs) { bs = sc; best = { x: nx, z: nz, a: aa }; }
+    }
+    if (!best || pathDensity(world, best.x, best.z, 4) > 0.2) break; // (nowhere left that isn't trail already)
+    // (a bend on the way: the midpoint pushed off to one side, so the stretch curves)
+    const off = (Math.random() - 0.5) * 0.5 * Math.hypot(best.x - x, best.z - z);
+    const mx = Math.round((x + best.x) / 2 - Math.sin(best.a) * off), mz = Math.round((z + best.z) / 2 + Math.cos(best.a) * off);
+    if (mx > 2 && mz > 2 && mx < N - 3 && mz < N - 3 && inPark(site, mx, mz) && world.water[mz * N + mx] < 0.2 && H[mz * N + mx] > sea + 0.3) pts.push({ x: mx, z: mz });
+    pts.push({ x: best.x, z: best.z }); x = best.x; z = best.z; a = best.a;
+    if (goal && Math.hypot(goal.x - x, goal.z - z) < 5) goal = sights.find((s) => Math.hypot(s.x - x, s.z - z) > 12) || null;
+  }
+  return pts;
+}
+
+/**
+ * Now and then a park's trails grow: a new stretch carried on from one of the dead ends inside it,
+ * wandering on through the park, while its ground isn't laced with trails already.
+ */
+export function parkTrailGrowth(world) {
+  const rate = civParams.parkRate ?? 1;
+  const sites = (world.parkSites || []).filter((p) => p.kind !== 'beach' && (p.trails || []).length);
+  if (!sites.length || rate <= 0 || Math.random() > 0.006 * rate) return;
+  const site = sites[(Math.random() * sites.length) | 0];
+  if (pathDensity(world, site.x, site.z, Math.max(8, Math.round(site.r))) >= CROWDED * 1.6) return; // (a park's trails can be a little thicker than elsewhere; each new stretch keeps away from the others)
+  if (!trailEnds(world, (e, fp) => fp.park === site.id && inPark(site, e.x, e.z)).length) return;
+  const fp = parkTrail(world, site, { x: site.x, z: site.z });
+  if (!fp) return;
+  if (!fp.park) fp.park = site.id;
+  // (its trails, a fork included, named after it, numbered if there are several)
+  const trails = (world.footpaths || []).filter((f) => f.park === site.id);
+  site.trails = trails.map((f) => f.id);
+  trails.forEach((f, k) => { f.name = `${site.name} Trail${trails.length > 1 ? ` ${k + 1}` : ''}`; });
+}
+
 export function parkStep(world, t, pick = null) {
   if (t.pop < 400) return;
   // (every piece of park counts, merged or not; Old Growth Reserves have an allowance of their own)
@@ -3587,18 +3901,16 @@ export function parkStep(world, t, pick = null) {
     fp = addFootpath(world, from, along[0], false);
     if (fp) { fp.pts.push(...along.slice(1)); markFootpaths(world); }
   } else if (pathDensity(world, best.x, best.z, Math.max(8, r)) < CROWDED) {
-    // (no new loop where the ground is already laced with trails)
-    const ta = Math.atan2(from.z - best.z, from.x - best.x), rl = r * 0.7;
-    const at = (a) => ({ x: Math.round(best.x + Math.cos(a) * rl), z: Math.round(best.z + Math.sin(a) * rl) });
-    const loop = [at(ta), at(ta + 2.1), at(ta + 4.2), at(ta)];
-    fp = addFootpath(world, trailStart(world, loop[0], from), loop[0], false);
-    for (let k = 0; k < 3; k++) fp = addFootpath(world, loop[k], loop[k + 1]) || fp;
+    // (no new trail where the ground is already laced with them: otherwise one carried on from a
+    // dead end of the trails there, or walked in from the town, wandering through the park)
+    fp = parkTrail(world, site, from);
   }
-  if (fp && !before.has(fp.id)) { fp.park = site.id; (site.trails ||= []).push(fp.id); }
+  if (fp && (!before.has(fp.id) || !fp.park)) { fp.park = site.id; if (!(site.trails ||= []).includes(fp.id)) site.trails.push(fp.id); }
   // (an old-growth trail out to a stand inside the park becomes one of its trails)
   for (const f of world.footpaths || []) if (f.spot && !f.park && (inPark(site, f.spot.x, f.spot.z) || edgeDist(site, f.spot.x, f.spot.z) < 3)) { f.park = site.id; (site.trails ||= []).push(f.id); }
   // (the park's trails are named after it, numbered if there are several)
   const trails = (world.footpaths || []).filter((f) => f.park === site.id);
+  site.trails = trails.map((f) => f.id);
   trails.forEach((f, k) => { f.name = `${site.name} Trail${trails.length > 1 ? ` ${k + 1}` : ''}`; });
   t.lastPark = year;
 }
@@ -3692,12 +4004,8 @@ export function wildernessStep(world, t) {
     features: ['wilderness'], x: best.x, z: best.z, r, year: seasonParams.year || 1, parts: 0, points: points.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })), restrict, noMerge: true };
   sites.push(site);
   (world.newParks ||= []).push({ id: site.id, name, points: site.points, restrict: { ...restrict } });
-  // (a long trail out to it from the town, ending in a loop through its heart)
-  const rl = Math.min(10, r * 0.4), ta = Math.atan2(t.z - best.z, t.x - best.x);
-  const at = (a) => ({ x: Math.round(best.x + Math.cos(a) * rl), z: Math.round(best.z + Math.sin(a) * rl) });
-  const loop = [at(ta), at(ta + 2.1), at(ta + 4.2), at(ta)];
-  let fp = addFootpath(world, trailStart(world, loop[0], { x: t.x, z: t.z }), loop[0], false);
-  for (let k = 0; k < 3; k++) fp = addFootpath(world, loop[k], loop[k + 1]) || fp;
+  // (a long trail out to it, from the trails already there or the town, wandering on through its heart)
+  const fp = parkTrail(world, site, { x: t.x, z: t.z }, 6);
   if (fp) { fp.park = site.id; fp.name = `${name} Trail`; site.trails = [fp.id]; }
 }
 

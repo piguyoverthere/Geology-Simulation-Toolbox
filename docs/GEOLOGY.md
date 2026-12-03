@@ -3330,3 +3330,50 @@ Now:
 **Test.** A VEI 5 rhyolitic eruption. The surge's ash, the burst and the haze within 15 of the ground
 went from about 2,100 particles at the height of the blast to 760 by 17 seconds and under 100 after
 the eruption ended; those were new haze, which then rose. Almost none lay past the map's edge.
+
+## Park trails that branch from dead ends; logging roads (1.8.0, `src/sim/civilization.js`)
+
+**Park trails grow from the dead ends of other trails.** A park's trail used to be a triangle: three
+points round the park, joined up and walked out to from the town. Now (`parkTrail`):
+- **Where it starts.** From a dead end of the trails in the park or at its edge, carrying that trail
+  on (`trailEnds`: a path end with no other path within 2 cells, and not where the path runs back into
+  itself). The end nearest the park's middle is taken 70% of the time. With no dead end, a trail is
+  walked in from the nearest trail or the town to the park's edge, then on inside.
+- **How it goes** (`wander`). Two to six stretches of 6–13 cells, each turning a little either way.
+  If that finds nowhere (at the park's edge, say), it can turn any way. It stays inside the park and
+  off the water, and keeps away from the other trails. It is drawn toward the park's sights
+  (`parkSights`): high points with a view, the water's edge, old trees, and the parts no trail reaches
+  yet. Each stretch bends at a midpoint pushed off to one side.
+- **Its shape.** Trails meander more on the land than roads do, and differently each time. The routed
+  cells are rounded off (`smoothPath`: each point averaged with three either side) into easy curves,
+  without square corners or stair-steps. Where rounding a corner would put it in the water, it keeps
+  to the routed way.
+- **Forks.** From a dead end, 55% of the time a second trail forks off the same point the other way,
+  a dead end of its own. 30% of the time a trail comes back round to join the trails (a loop).
+  Otherwise it ends at its sight, a dead end for the next.
+- **Growth.** Every so often (scaled by Park frequency) a park's trails grow by a new trail from one of
+  their dead ends inside it, while trails cover less than about 11% of the park (`parkTrailGrowth`).
+  Each new trail is named after the park, numbered.
+
+**Test.** A park 52 cells across, trails grown for 30,000 steps: two trails branching from the way in
+into each of the park's three lobes, in curves, ending in dead ends.
+
+**Logging roads** (`loggingRoads`, `dirtRoadStep`; world.dirtRoad, 0…1).
+- **Access.** Every timber plantation gets a dirt track, one a step, from the nearest road or track
+  within 50 cells, or from the town.
+- **Sprawl.** Then, now and then, a spur branches off a track near one of the town's plantations:
+  5–15 cells into the trees (plantation, or forest with cover over 0.45), not where tracks are already
+  thick (no more than 4 track cells within 4). Spurs branch from spurs, so the tracks spread into a
+  sprawling network, up to 80 + 80 cells per plantation.
+- **Routing.** Tracks keep to the tracks and roads already there (×0.3 and ×0.5 the cost), keep off
+  fields and towns, mind the grade more than roads do (18 × grade² against 14), and wind a little.
+- **Not roads.** They are a layer of their own, over whatever the land is. They are never widened or
+  paved, and towns don't grow along them. The ground along them is kept clear (cover at most 0.12).
+- **Abandoned.** A track with no plantation within 45 cells loses upkeep and grows over within a few
+  years. Lava, fresh rock and thick ash bury them; a real road built over one replaces it.
+- **Drawn** as a rutted brown dirt track.
+
+**Test.** A town with three plantations 30–40 cells out: tracks from the town reached all three,
+then spurs spread through them and the forest between to 321 cells of track.
+
+**New terrain** (Generate) clears the old map's logging roads too.
