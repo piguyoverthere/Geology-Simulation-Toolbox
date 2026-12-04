@@ -332,5 +332,10 @@
     "version": "1.8.1",
     "date": "2026-12-02",
     "notes": "National Forests are larger (about 80-150 cells across) with irregular lobes and bays; new Add National Forest button."
+  },
+  {
+    "version": "1.9.0",
+    "date": "2026-12-03",
+    "notes": "Fires running hard crown forests of any age and leave deep burn scars (the soil, seed and fungi gone); the rain shadow forms itself from the terrain and is far more drastic; paths and polygons can be named."
   }
 ]
