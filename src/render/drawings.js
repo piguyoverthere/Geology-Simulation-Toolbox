@@ -109,8 +109,10 @@ export class Drawings {
     const closed = close ?? s.wantPolygon;
     if (s.points.length < 2 || (closed && s.points.length < 3) || (s.vzoneDraft && s.points.length < 3)) { this.dispose(s); this.onChange(); return; }
     s.closed = closed || !!s.vzoneDraft;
-    if (closed && s.name.startsWith('Path')) s.name = s.name.replace('Path', 'Polygon');
-    if (!closed && s.name.startsWith('Polygon')) s.name = s.name.replace('Polygon', 'Path');
+    if (!s.named) { // (a name you gave it stays whatever it becomes)
+      if (closed && s.name.startsWith('Path')) s.name = s.name.replace('Path', 'Polygon');
+      if (!closed && s.name.startsWith('Polygon')) s.name = s.name.replace('Polygon', 'Path');
+    }
     this.shapes.push(s);
     // (a volcanic zone: the zone itself is made by the app, sim/vzones.js)
     if (s.vzoneDraft) { delete s.vzoneDraft; if (this.onZone) this.onZone(s); }
@@ -150,6 +152,17 @@ export class Drawings {
     this.shapes.length = 0;
     this.cancel();
     this.onChange();
+  }
+
+  /** Rename a shape: the name shown on its label and in the Drawings list (empty: back to its own). */
+  rename(id, name) {
+    const s = this.shapes.find((t) => t.id === id);
+    if (!s) return;
+    const trimmed = String(name).trim().slice(0, 48);
+    s.name = trimmed || `${s.closed ? 'Polygon' : 'Path'} ${s.id}`;
+    s.named = !!trimmed;
+    this.build(s);
+    this.onChange?.();
   }
 
   setColor(id, color) {

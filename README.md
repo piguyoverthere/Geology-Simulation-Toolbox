@@ -150,8 +150,11 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
   latest shocks and their magnitudes: earthquakes, fault slips, eruptions, landslides and big cliff
   falls; volcanic tremor and storm microseism between them. Click a shock to look there.
 - **Fire fuel and megafires**: fuel builds where nothing burns; light fuel means surface fires the
-  trees survive, heavy fuel crown fires that kill them. **Fire suppression** and **prescribed
-  burns** (Civilization). Overlay *Fire fuel*.
+  trees survive, heavy fuel crown fires that kill them. A fire running hard (a dry season, or a big
+  fire's own heat) crowns whatever it meets, old growth and thick-barked stands included, and only a
+  few stands come through as unburnt islands. A hot fire burns the soil away too and leaves a **deep
+  burn scar**: blackened ground with no humus, seed or fungi left, which holds the forest back for
+  years. **Fire suppression** and **prescribed burns** (Civilization). Overlay *Fire fuel*.
 - **Trophic cascades**: grazers fear their predators; towns' livestock is taken by predators, which
   towns cull (**Predator control**, **Herding & fencing**). **+ Deer & wolves** starter food web.
 - **Pollinators** that farm yields depend on, and **Pesticides** that kill them. Overlay *Pollinators*.

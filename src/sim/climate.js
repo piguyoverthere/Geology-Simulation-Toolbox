@@ -309,6 +309,7 @@ export function updateEvaporation(world) {
  *
  * Computed with an upwind sweep: each cell takes its air from the neighbours it is downwind of.
  */
+let precipHist = null;
 export function updatePrecip(world) {
   const N = world.N, H = world.height, n = N * N, p = climateParams;
   if (!world.precip) {
@@ -335,12 +336,17 @@ export function updatePrecip(world) {
       const hx = inX ? H[i - sx] : H[i], hz = inZ ? H[i - sz * N] : H[i];
       const qIn = (ax * qx + az * qz) / aw;
       const hUp = (ax * hx + az * hz) / aw;
-      // Rising over terrain squeezes water out of the air
-      const lift = Math.max(0, H[i] - hUp);
-      const fall = qIn * (0.003 + 0.06 * lift);
-      // Lakes, the sea and plants put moisture back into the air
-      const regain = (world.water[i] > 0.3 ? 0.012 : 0) + 0.0015 * world.vegetation[i];
-      Q[i] = Math.min(p.humidity, qIn - fall + regain);
+      // Rising over terrain squeezes water out of the air; sinking beyond the crest warms it and
+      // dries it instead, so almost nothing falls on the lee side (the rain shadow)
+      const rise = H[i] - hUp;
+      const lift = Math.max(0, rise), drop = Math.max(0, -rise);
+      const sink = 1 / (1 + 1.6 * drop);               // (descending air: the drizzle stops dead)
+      // (and no more can fall than the air is carrying: over a high wall of rock it is wrung dry)
+      const fall = Math.max(0, Math.min(qIn, qIn * (0.0024 + 0.055 * lift) * sink));
+      // Lakes, the sea and plants put moisture back into the air. Over land it comes back slowly:
+      // spent air stays spent for a long way downwind, so the dry belt reaches far beyond the range
+      const regain = (world.water[i] > 0.3 ? 0.012 : 0) + 0.0004 * world.vegetation[i];
+      Q[i] = Math.max(0, Math.min(p.humidity, qIn - fall + regain));
       P[i] = fall;
       C[i] = Math.min(1, fall * 22);
       // Cloud base: moist air condenses after only a little lifting (low cloud hugging the slopes);
@@ -350,9 +356,31 @@ export function updatePrecip(world) {
       total += fall;
     }
   }
-  // Normalise so the map average is 0.5
-  const mean = total / n || 1;
-  for (let i = 0; i < n; i++) P[i] = Math.min(1, (P[i] / mean) * 0.5);
+  // Normalise. How much falls on a windward slope is many times what falls in a rain shadow, so the
+  // two are spread over the scale by how they rank, not by their ratio: the driest tenth of the map
+  // reads as parched (near 0), the wettest tenth as soaked (near 1), and the rest between. That
+  // keeps the contrast between the two sides of a range sharp on any map, however high its ranges.
+  {
+    // (both marks read off one pass: a histogram of the log of what fell, 512 bins)
+    const e = 1e-5, BINS = 512;
+    let top = 0;
+    for (let i = 0; i < n; i++) if (P[i] > top) top = P[i];
+    const g0 = Math.log(e), g1 = Math.log(top + e);
+    const hist = precipHist && precipHist.length === BINS ? precipHist.fill(0) : (precipHist = new Int32Array(BINS));
+    const span = g1 - g0 || 1;
+    for (let i = 0; i < n; i++) hist[Math.min(BINS - 1, ((Math.log(P[i] + e) - g0) / span * BINS) | 0)]++;
+    const mark = (f) => {
+      let want = n * f, k = 0;
+      for (; k < BINS - 1 && want > hist[k]; k++) want -= hist[k];
+      return g0 + ((k + 0.5) / BINS) * span;
+    };
+    const l0 = mark(0.08), l1 = Math.max(l0 + 1e-6, mark(0.92));
+    for (let i = 0; i < n; i++) {
+      const t = Math.max(0, Math.min(1, (Math.log(P[i] + e) - l0) / (l1 - l0)));
+      // (and the middle ground pushed to one side or the other: wet country wetter, dry drier)
+      P[i] = Math.max(0, Math.min(1, t + 0.6 * (t - 0.5) * (1 - Math.abs(t - 0.5) * 2)));
+    }
+  }
   // Valley fog: cool, damp air pools in valley bottoms
   const T = world.temperature, Vy = world.valley, S = world.soil, SC = world.seasonScale;
   const summer = seasonParams.enabled ? smooth(-2, 6, world.seasonT || 0) : 0.5;

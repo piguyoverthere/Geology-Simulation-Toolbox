@@ -83,6 +83,7 @@ export function initVegetation(world, seed = 1) {
   const N = world.N;
   const noise = createNoise2D(seed * 31 + 5);
   if (!world.moisture) world.moisture = new Float32Array(N * N);
+  world.moistureBase = null; // (a new map: its wet and dry country starts afresh, and drifts from there)
   if (!world.soil) world.soil = new Float32Array(N * N);
   world.humus.fill(0.3);
   for (let z = 0; z < N; z++) {
@@ -119,6 +120,27 @@ export function initVegetation(world, seed = 1) {
   world.dirty = true;
 }
 
+/**
+ * The climate's own wet and dry country (world.moisture), drifting with the land. A map starts with
+ * broad wet and dry regions; from there the moisture of each place moves, over years, toward what
+ * the wind and the terrain actually bring it (world.precip): the slopes the wind climbs become wet
+ * country, and the land behind a range dries out into a deep rain shadow. So a rain shadow isn't
+ * painted on: it forms wherever a range stands across the wind, and if the land changes — a range
+ * pushed up, a mountain blown away — the climate behind it follows within a few decades.
+ * (world.moistureBase: the map's own underlying wetness, which it drifts around.)
+ */
+function driftMoisture(world) {
+  const n = world.N * world.N, M = world.moisture, P = world.precip;
+  if (!M || !P || M.length !== n || P.length !== n) return;
+  let B = world.moistureBase;
+  if (!B || B.length !== n) B = world.moistureBase = Float32Array.from(M);
+  for (let i = 0; i < n; i++) {
+    // (what the weather here would make of it: the rain shadow bites deep, the windward side soaks)
+    const t = Math.max(0, Math.min(1, B[i] + 1.25 * (P[i] - 0.5)));
+    M[i] += (t - M[i]) * 0.02;
+  }
+}
+
 /** Soil moisture a cell would settle at: climate + rain + nearby water − what its plants use. */
 function soilSupply(world, i) {
   const p = vegetationParams;
@@ -127,7 +149,7 @@ function soilSupply(world, i) {
     + 0.6 * world.nearWater[i]
     - p.uptake * world.vegetation[i]
     - 0.012 * Math.max(0, world.temperature[i] - 18) // heat dries the soil out faster
-    + (world.precip ? 0.3 * (world.precip[i] - 0.5) : 0) // windward slopes wetter, rain shadows drier
+    + (world.precip ? 0.55 * (world.precip[i] - 0.5) : 0) // windward slopes wetter, rain shadows drier
     + (world.valley ? 0.28 * world.valley[i] : 0)     // valley bottoms collect water; ridges drain dry
     - (world.evapSoil ? 0.08 * (world.evapSoil[i] - 1) : 0); // sunny, bare ground dries out; shade keeps it damp
     + 0.15 * world.humus[i]; // deep, organic soil holds water like a sponge
@@ -256,6 +278,7 @@ export function vegetationStep(world) {
   updateNearWater(world);
   updateTemperature(world);
   updatePrecip(world);
+  driftMoisture(world);
   updateSnow(world, 1, true);
   adaptTemperature(world);
   const VT = world.vegTemp;
@@ -358,7 +381,15 @@ export function vegetationStep(world) {
     if (target > v && world.seedBank) rate *= seedFactor(world, i);
     if (burnt > 0) {
       if (target > v) rate *= 1 - 0.8 * burnt;
-      world.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]));
+      // (a deep burn scar, where the soil itself went: the ash and char stay bare far longer)
+      const bd = world.burnDepth ? world.burnDepth[i] : 0;
+      world.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]) * (1 - 0.8 * bd));
+    }
+    // Deep burn scars hold the forest back for years: no soil, no seed and no fungi left
+    if (world.burnDepth && world.burnDepth[i] > 0.02) {
+      const bd = world.burnDepth[i];
+      target = Math.min(target, 1 - 0.75 * bd);
+      if (target > v) rate *= 1 - 0.7 * bd;
     }
     const fresh = F[i];
     if (fresh > 0) {

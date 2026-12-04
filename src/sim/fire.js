@@ -79,6 +79,12 @@ export function fireStep(world, dt) {
   // or how much is alight at once
   const fireSize = cells.length, megafire = Math.max(400, n * 0.012), megaBurnt = Math.max(600, n * 0.02);
   const FPR = world.fireproof, SCAR = world.fireScar;
+  // How hard the fire is running overall: a dry season, a big fire's own heat and wind. The harder
+  // it runs, the less of the forest is spared — a surface fire through light fuel climbs into the
+  // crowns anyway, and thick bark is no help (a crown fire kills the stand whatever its age)
+  const hard = Math.min(1, drought * 1.2 + Math.min(1, fireSize / Math.max(250, n * 0.008)) * 0.55);
+  if (!world.burnDepth || world.burnDepth.length !== n) world.burnDepth = new Float32Array(n);
+  const BD = world.burnDepth, DWf = world.deadWood;
   const burntSoFar = new Map();
   for (const f of world.fireLog || []) if (f.active) burntSoFar.set(f.id, f.cells || 0);
   cells.length = 0;
@@ -103,14 +109,21 @@ export function fireStep(world, dt) {
         if (GD && GD[i] > 0) F[i] -= dt * 5 * GD[i] * (cells.length > 300 ? 0.2 : 1);
         // A surface fire (light fuel): the undergrowth burns, the trees live and the stand keeps its
         // age; it dies down once the fuel is gone
-        if (FU && FU[i] < 0.35 && V[i] > 0.5) {
+        // (light fuel only saves a stand while the fire is not running hard, and heavy dead wood or
+        // a fierce flame front carries it into the crowns anyway)
+        const crowning = hard > 0.4 + 0.45 * survivor(i) || (DWf && DWf[i] > 0.25);
+        if (!crowning && FU && FU[i] < 0.35 && V[i] > 0.5) {
           FU[i] = Math.max(0, FU[i] - dt * 0.8 * F[i]);
           V[i] = Math.max(Math.min(V[i], 0.68), V[i] - p.burnRate * dt * F[i] * 0.1); // (the canopy stays: still forest)
           F[i] = Math.min(F[i], 0.35);
           if (FU[i] <= 0.02) F[i] = 0; // (the undergrowth is burnt up: the fire is out here)
           if (F[i] < 0.05) { F[i] = 0; continue; }
           cells.push(i);
-        } else if (FPR && FPR[i] > 0.15 && V[i] > 0.5 && (fireSize < megafire && !(SCAR && (burntSoFar.get(SCAR[i]) || 0) >= megaBurnt) || survivor(i) < 0.35 * FPR[i])) {
+        } else if (FPR && FPR[i] > 0.15 && V[i] > 0.5 && (crowning
+          // (a crown fire takes nearly everything: only the odd thick-barked stand in a damp hollow
+          // comes through it, leaving the unburnt islands a big burn is left dotted with)
+          ? survivor(i) < 0.16 * FPR[i] * (1 - 0.5 * Math.min(1, hard))
+          : fireSize < megafire && !(SCAR && (burntSoFar.get(SCAR[i]) || 0) >= megaBurnt) || survivor(i) < 0.2 * FPR[i])) {
           // (in a megafire only about a third of even the thickest-barked stands live through it)
           // Fire-resistant trees (thick bark, crowns high above the flames): in a smaller fire the
           // flames stay down in the undergrowth and most of the stand lives, keeping its age
@@ -124,9 +137,26 @@ export function fireStep(world, dt) {
         } else {
         if (FU) FU[i] = Math.max(0, FU[i] - dt * 0.5 * F[i]);
         V[i] -= p.burnRate * dt * F[i];
+        // How deeply the ground itself is burning: a hot crown fire through heavy fuel doesn't just
+        // take the trees, it burns the litter and the organic soil under them away (world.burnDepth)
+        const deep = Math.min(1, F[i] * (0.35 + 0.65 * hard) * (0.5 + (FU ? FU[i] : 0.3) + 1.2 * (DWf ? DWf[i] : 0)));
+        if (deep > BD[i]) BD[i] = deep;
         if (V[i] <= 0.03 || F[i] < 0.05) {
           V[i] = Math.max(0, V[i]);
-          if (V[i] <= 0.03) { B[i] = 1; V[i] = 0; world.humus[i] *= 0.6; world.forestAge[i] = 0; } // litter and topsoil burn
+          // (a fire that went out before it took the stand leaves only a scorch, not a scar)
+          if (V[i] > 0.03) BD[i] *= 0.25;
+          if (V[i] <= 0.03) {
+            // litter and topsoil burn: the deeper it burnt, the less soil, seed and fungus is left
+            B[i] = 1; V[i] = 0; world.forestAge[i] = 0;
+            const d = BD[i];
+            world.humus[i] *= 0.62 - 0.52 * d;
+            if (world.soil) world.soil[i] *= 1 - 0.3 * d;
+            if (world.seedBank) world.seedBank[i] *= 1 - 0.85 * d;      // (the seed in the soil cooked)
+            if (world.seedDiv) world.seedDiv[i] *= 1 - 0.7 * d;
+            if (world.fungi) world.fungi[i] *= 1 - 0.8 * d;             // (and the fungi with it)
+            if (world.treeDensity) world.treeDensity[i] = 0;
+            if (world.speciesHere && d > 0.55) world.speciesHere[i] = 0; // (a deep burn leaves nothing of the stand)
+          }
           F[i] = 0;
           continue;
         }
@@ -145,7 +175,9 @@ export function fireStep(world, dt) {
         // Forest type matters: resinous conifers and dry woodland burn readily, rainforest and swamp barely
         // Old-growth forest (thick bark, damp shaded floor) is harder to ignite than young stands
         const kind = V[j] > 0.62
-          ? (world.forestFlam ? world.forestFlam[j] : FOREST_TYPES[forestTypeAt(world, j)].flammability) * (1 - 0.35 * world.forestAge[j])
+          // (an old stand's damp, shaded floor holds a fire back only while the land is not parched:
+          // in a dry year old growth burns as readily as anything else)
+          ? (world.forestFlam ? world.forestFlam[j] : FOREST_TYPES[forestTypeAt(world, j)].flammability) * (1 - 0.3 * world.forestAge[j] * (1 - Math.min(1, drought * 1.6)))
           : 1;
         // Grass and shrubs only burn well when they've dried out (cured grass in a dry summer)
         const grassy = V[j] <= 0.62 ? 0.3 + 0.8 * (1 - (SO ? SO[j] : 0.5)) + 4 * drought : 1;
@@ -199,7 +231,10 @@ export function fuelStep(world, towns, opts) {
     world.fuel = new Float32Array(n);
     for (let i = 0; i < n; i++) world.fuel[i] = V[i] > 0.5 ? 0.2 + 0.35 * A[i] : 0.05;
   }
-  const FU = world.fuel, B = world.burnt, DW = world.deadWood;
+  const FU = world.fuel, B = world.burnt, DW = world.deadWood, BD = world.burnDepth;
+  // A deep burn scar heals slowly: the soil has to be rebuilt before the ground is ordinary again
+  // (it holds plants back in sim/vegetation.js and shows as bare, charred ground)
+  if (BD && BD.length === n) { let any = false; for (let i = 0; i < n; i++) if (BD[i] > 0) { BD[i] = BD[i] > 0.002 ? BD[i] - 0.0006 * (0.4 + V[i]) : 0; any = true; } if (!any) world.burnDepth = null; }
   for (let i = 0; i < n; i++) {
     if (B && B[i] > 0.5) { FU[i] = 0; continue; }
     const grow = V[i] > 0.5 ? 0.0005 * (0.6 + 0.6 * A[i]) + (DW ? 0.002 * DW[i] : 0) : V[i] > 0.2 ? 0.0002 : -0.002;

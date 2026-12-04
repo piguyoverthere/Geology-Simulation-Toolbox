@@ -227,7 +227,7 @@ export class Toolbox {
       slider('Climate wetness', app.vegetationParams, 'climate', 0, 1.5, 0.05,
         'Long-term rainfall of the region. Dry it out and forests retreat to grassland, then to bare ground, holding on longest along rivers and lakes.', this),
       slider('Wind direction °', app.climateParams, 'windAngle', 0, 360, 5,
-        'Direction the moist prevailing wind blows toward. Slopes facing into it get the most rain and snow; the far side of a range sits in a dry rain shadow. See the Precipitation overlay.', this, () => app.climateChanged()),
+        'Direction the moist prevailing wind blows toward. Slopes facing into it get the most rain and snow; air sinking beyond the crest stops raining and stays dry far downwind, so the far side of a range sits in a deep rain shadow. The climate itself follows: over the years each place drifts toward the weather the land actually brings it, so a rain shadow forms wherever a range stands across the wind, and moves if the land changes. See the Precipitation overlay.', this, () => app.climateChanged()),
       slider('Wind strength', app.windParams, 'strength', 0, 3, 0.1,
         'How hard the prevailing wind blows. It is strongest over open sea (building up over the water it crosses) and on exposed ridges and coasts; land blocks it, leaving calm water and ground in its lee. Drives the sea\'s surface currents and waves, chills exposed water and wears down bare soft rock very slowly.', this),
       slider('Wind variability', app.windParams, 'variability', 0, 2, 0.1,
@@ -562,7 +562,19 @@ export class Toolbox {
       dot.title = 'Change colour';
       dot.addEventListener('click', () => { d.setColor(s.id, colors[(colors.indexOf(s.color) + 1) % colors.length]); this.updateDrawList(); });
       const txt = el('div', 'txt');
-      txt.append(el('span', '', s === d.current ? `${s.name} (drawing…)` : s.name), el('small', '', d.describe(s)));
+      if (s === d.current) txt.append(el('span', '', `${s.name} (drawing…)`));
+      else {
+        // (the name: click it to give the shape one of your own)
+        const nm = el('input', 'draw-name');
+        nm.value = s.name;
+        nm.title = 'Name this drawing (it is shown on the map)';
+        nm.spellcheck = false;
+        nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') nm.blur(); if (e.key === 'Escape') { nm.value = s.name; nm.blur(); } e.stopPropagation(); });
+        nm.addEventListener('change', () => { d.rename(s.id, nm.value); });
+        nm.addEventListener('blur', () => { if (nm.value !== s.name) d.rename(s.id, nm.value); nm.value = s.name; });
+        txt.append(nm);
+      }
+      txt.append(el('small', '', d.describe(s)));
       txt.title = d.describe(s);
       row.append(dot, txt);
       // A closed shape can be made a protected zone (kept wild: no towns, farms or industry)

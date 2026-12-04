@@ -3398,3 +3398,63 @@ middle away from the others'.
 
 **Test.** On the forest preset, the button made two forests reaching 113 and 115 cells from their
 middles (where the map's edge cut them off), with deep bays and lobes.
+
+## Fiercer wildfires and deep burn scars; the rain shadow forms itself (1.9.0)
+
+**More fires take the whole stand** (`fireStep`, `src/sim/fire.js`). A fire through light fuel used
+to stay on the ground, and thick-barked stands lived through anything short of a megafire, so old
+forest came through most fires untouched. Now a fire that is *running hard* crowns whatever it meets:
+- **Running hard** (`hard`, 0…1) is how dry the season is (× 1.2) plus how much is alight at once
+  (up to 0.55 for a fire covering more than about 1% of the map).
+- **A crown fire** takes a stand when `hard` passes 0.4 + 0.45 × the cell's own number (a fixed
+  0…1 per cell), or where standing dead wood is over 0.25. Light fuel no longer saves it, nor does
+  thick bark: only about 16% of the thickest-barked stands come through (less the harder the fire
+  runs), leaving the unburnt islands a big burn is dotted with.
+- **Old growth** is still slower to catch, but only in a normal year: its damp, shaded floor counts
+  for less and less as the season dries out, and in a drought it catches like anything else.
+
+**Deep burn scars** (`world.burnDepth`, 0…1). A hot fire burns the litter and the organic soil away,
+not just the trees. Its depth is the fire's intensity × how hard it is running × the fuel and dead
+wood under it. Where the stand burns to the ground, that depth decides what is left:
+- humus × (0.62 − 0.52 × depth), soil × (1 − 0.3 × depth);
+- the seed bank × (1 − 0.85 × depth) and its diversity × (1 − 0.7 × depth): the seed in the ground is
+  cooked, so what grows back comes from outside;
+- the mycorrhizal fungi × (1 − 0.8 × depth), and above 0.55 the stand's species memory is gone;
+- plant cover is capped at 1 − 0.75 × depth and grows back up to 70% more slowly, the ash and char
+  stay bare up to five times as long, and the scar shows as blackened ground.
+A scar heals over years (0.0006 a step, faster where plants return). A fire that went out before it
+took the stand leaves a quarter of the scar: a scorch, not a scar.
+
+**Test.** A forest map at a mild drought (0.4) with the ground dried out, lit at one cell: the fire
+took 63,100 cells, killed 100% of both the oldest stands (age > 0.8) and the youngest, and left scars
+averaging 0.77 deep. The same map, before this change, left the canopy standing over most of what it
+burnt (mean cover 0.72 inside the burn).
+
+**A rain shadow that forms itself** (`updatePrecip`, `src/sim/climate.js`, and `driftMoisture`,
+`src/sim/vegetation.js`).
+- **Sinking air stays dry.** Air climbing a slope still wrings out (0.0024 + 0.055 × the climb of its
+  moisture); air sinking beyond the crest now divides what falls by 1 + 1.6 × the drop, so the drizzle
+  stops dead on the lee side. No more can fall than the air carries, so a high wall of rock wrings it
+  out completely.
+- **Spent air stays spent.** Moisture coming back off the land is down from 0.0015 to 0.0004 × cover
+  (over water it is unchanged), so the dry belt reaches far downwind of the range.
+- **Spread by rank, not ratio.** What falls on a windward slope is many times what falls in a rain
+  shadow, so the map is scaled by where each place ranks (the 8th and 92nd percentiles of the log of
+  what fell, read off a 512-bin histogram in one pass) and the middle ground pushed to one side or
+  the other. The contrast between the two sides of a range is then sharp on any map, however high.
+- **It weighs more.** Precipitation moves soil moisture by ±0.28 where it moved it by ±0.15.
+- **The climate follows the land.** Each place's own wetness (`world.moisture`) now drifts, 2% a
+  step, toward its underlying wetness (`world.moistureBase`) plus 1.25 × how much the weather brings
+  it. So a rain shadow is no longer painted on by a preset: it forms wherever a range stands across
+  the wind, and if the land changes the climate behind it follows within a few decades.
+
+**Test.** On the Cascades preset the mean precipitation runs 0.80, 0.87, 0.86, 0.93 across the
+windward side, then 0.29, 0.30, 0.18, 0.14 beyond the crest. On ridged mountains, the driest tenth of
+the map reads 0.008 and the wettest tenth 0.99. On a map with no painted bias, 300 steps brought the
+climate's own moisture map to a 0.87 correlation with what the weather actually brings (0.16 before).
+
+**Naming a drawing (1.9.0).** Every path and polygon's name in the Drawings list is now a box you can
+type in; the name shows on the map. Clearing it puts the automatic name back. A name you give is kept
+if the shape is later closed or opened (`rename`, `src/render/drawings.js`), and is saved with the level.
+
+**New terrain** (Generate) clears the burn scars and re-bases the climate's wet and dry country.

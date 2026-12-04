@@ -803,7 +803,7 @@ class App {
     // sulfur in the soil, and anything still erupting or flowing)
     {
       const w = this.world;
-      for (const k of ['ashFall', 'surgeHeat', 'soilSulfur', 'dirtRoad']) if (w[k]) w[k] = null;
+      for (const k of ['ashFall', 'surgeHeat', 'soilSulfur', 'dirtRoad', 'burnDepth']) if (w[k]) w[k] = null;
       w.resetEvents?.();
       for (const k of ['flows', 'bombs', 'debris']) if (Array.isArray(w[k])) w[k].length = 0;
       if (w.lava) { w.lava.fill(0); w.lavaTemp?.fill(0); }
