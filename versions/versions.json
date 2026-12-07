@@ -337,5 +337,10 @@
     "version": "1.9.0",
     "date": "2026-12-03",
     "notes": "Fires running hard crown forests of any age and leave deep burn scars (the soil, seed and fungi gone); the rain shadow forms itself from the terrain and is far more drastic; paths and polygons can be named."
+  },
+  {
+    "version": "1.9.1",
+    "date": "2026-12-06",
+    "notes": "Every tree species has its own cold hardiness, and deciduous trees thin out up a mountain where the growing season is too short to pay for a new canopy each spring."
   }
 ]
