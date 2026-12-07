@@ -149,6 +149,10 @@ Version 1.2.0-beta.1 adds (see *How the simulation works* for the details and te
 - **Seismograph** (bottom right of the map): a drum-style trace of the ground shaking, with the
   latest shocks and their magnitudes: earthquakes, fault slips, eruptions, landslides and big cliff
   falls; volcanic tremor and storm microseism between them. Click a shock to look there.
+- **Cold hardiness and the growing season**: every tree species has its own cold limit (larch and
+  spruce take the bitterest cold, palms and mangroves none), and deciduous trees need a long enough
+  warm season to pay for a new canopy each spring, so they thin out up every mountain and give way to
+  evergreens. Overlay *Deciduous trees*.
 - **Fire fuel and megafires**: fuel builds where nothing burns; light fuel means surface fires the
   trees survive, heavy fuel crown fires that kill them. A fire running hard (a dry season, or a big
   fire's own heat) crowns whatever it meets, old growth and thick-barked stands included, and only a

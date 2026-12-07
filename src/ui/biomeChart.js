@@ -7,7 +7,7 @@
 // graph to pick out its line.
 
 import { BIOMES, classifyBiome } from '../render/biomes.js';
-import { SPECIES, treeShares, steadyCover } from '../sim/species.js';
+import { SPECIES, treeShares, steadyCover, hardinessText } from '../sim/species.js';
 import { seasonParams, snowAt, seasonName } from '../sim/climate.js';
 
 // (colours too dark to see on the dark panel are lifted towards white, keeping their hue)
@@ -199,7 +199,7 @@ export class BiomeChart {
       const info = tab.info(id);
       const row = document.createElement('div');
       row.className = 'biome-row';
-      row.title = info?.help || '';
+      row.title = info ? `${info.help || ''}${info.cold !== undefined ? ` ${hardinessText(info)}` : ''}` : '';
       row.innerHTML = `<span class="biome-sw" style="background:${rgb(tab.color(id))}"></span><span class="biome-name"></span><span class="biome-pct">${v * 100 < 0.1 ? '<0.1' : (v * 100).toFixed(1)}%</span>`;
       row.querySelector('.biome-name').textContent = info?.label || id;
       row.addEventListener('mouseenter', () => {

@@ -3458,3 +3458,41 @@ type in; the name shows on the map. Clearing it puts the automatic name back. A 
 if the shape is later closed or opened (`rename`, `src/render/drawings.js`), and is saved with the level.
 
 **New terrain** (Generate) clears the burn scars and re-bases the climate's wet and dry country.
+
+## Cold hardiness by species, and deciduous trees thinning out with height (1.9.1, `src/sim/species.js`)
+
+**Every species has its own cold hardiness** (`cold`: the mean annual temperature it holds at, fading
+out over the 5 °C below that). Before, one blanket rule pushed all broadleaf trees back above about
+1.5 °C (−2.5 °C for birch and aspen) and the conifers had no cold limit of their own beyond their
+comfortable range. Now, from hardiest to tenderest: larch −16, spruce −12, fir −9, aspen −9, birch
+−8, pine −5, shorepine and cedar −4, alder −3, juniper −1, sitka 0, maple 1, beech and sequoia 2,
+oak and redwood 5, cork oak 9, acacia and mangrove 15, tropical hardwoods 16, palm 18. The limit is
+shifted by the same patchy ±1.5 °C as the rest of the forest, so no species ends at a line on the
+slope. (A species added by a mod with no `cold` of its own keeps the old broadleaf rule.)
+
+**Deciduous trees need a long enough summer.** A new canopy costs a deciduous tree a whole summer's
+growth, and it has to pay it back before the leaves fall; an evergreen keeps the same needles for
+years and grows on any mild day. So each deciduous species now needs a minimum **growing season**
+(`season`): the share of the year the place stands above 5 °C, worked out from its mean temperature
+and how far the seasons swing there (`growingSeason`, from `seasonParams.swing` × `world.seasonScale`,
+so maritime climates count as longer than continental ones at the same mean). Larch manages on 26%
+of the year, aspen and birch 34%, alder 38%, maple 45%, beech 47%, oak 50%. Below that the species
+fades out over a ±7% band and evergreens take the ground. Since the mean temperature falls with
+height, the growing season shortens up every mountain, and the deciduous trees thin out with it.
+
+**Test.** On the Cascades preset, the deciduous share of the ground by temperature band:
+
+| Mean temperature | ≈ height | Deciduous share |
+|---|---|---|
+| 12 °C | 3 | 0.23 |
+| 9 °C | 8 | 0.19 |
+| 3 °C | 19 | 0.18 |
+| 0 °C | 28 | 0.15 |
+| −3 °C | 35 | 0.09 |
+| −6 °C | 39 | 0.03 |
+
+The mix at −5 °C is fir 0.50, spruce 0.34, larch 0.16 — evergreens with the one deciduous conifer
+hardy enough for it. Before the change the same band held aspen at 0.20 and larch at 0.31.
+
+**Shown.** Hovering a species in the Tree species legend, or a row in the Trees chart, now says how
+much cold it takes and (for a deciduous species) how long a season it needs.

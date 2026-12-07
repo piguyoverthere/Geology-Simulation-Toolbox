@@ -12,7 +12,7 @@ import { ROCKS } from '../core/rocks.js';
 import { ERUPTION_TYPES, INTRUSION_TYPES, stopEruption } from '../sim/volcanism.js';
 import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones } from '../sim/vzones.js';
 import { FAULT_TYPES } from '../sim/tectonics.js';
-import { SPECIES, OPEN } from '../sim/species.js';
+import { SPECIES, OPEN, hardinessText } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
 import { NAME_AT, fireColor } from '../sim/fireHistory.js';
 import { BIOMES } from '../render/biomes.js';
@@ -1097,7 +1097,7 @@ export class Toolbox {
         const sw = el('span', 'tb-swatch');
         sw.style.background = rgb(it.color);
         item.append(sw, el('span', '', it.label));
-        if (it.help) this.helpOn(item, `<b>${it.label}</b> — ${it.help}`);
+        if (it.help) this.helpOn(item, `<b>${it.label}</b> — ${it.help}${it.speciesId ? ` ${hardinessText(it)}` : ''}`);
         // (hover: the map shows just this)
         const w = this.app.world;
         if (it.lu) spotOnHover(item, this.app, () => landUseMask(w, it.lu));
