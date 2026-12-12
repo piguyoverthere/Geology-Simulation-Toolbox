@@ -342,5 +342,10 @@
     "version": "1.9.1",
     "date": "2026-12-06",
     "notes": "Every tree species has its own cold hardiness, and deciduous trees thin out up a mountain where the growing season is too short to pay for a new canopy each spring."
+  },
+  {
+    "version": "1.9.1b",
+    "date": "2026-12-11",
+    "notes": "Swamp forest only where the ground is waterlogged the year round; water no longer pools over the land (the per-step caps on evaporation and soaking were far too tight); forests take a little more drought."
   }
 ]
