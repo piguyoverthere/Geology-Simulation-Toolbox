@@ -357,5 +357,10 @@
     "version": "1.9.1e",
     "date": "2026-12-12",
     "notes": "The topographic map's contour numbers are written on the ground along their own line, like the trail names, instead of in boxes hovering over the map"
+  },
+  {
+    "version": "1.9.1f",
+    "date": "2026-12-12",
+    "notes": "The topographic map's contour numbers are spread over the whole map instead of gathering along one edge"
   }
 ]
