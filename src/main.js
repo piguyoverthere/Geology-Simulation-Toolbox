@@ -804,6 +804,10 @@ class App {
     {
       const w = this.world;
       for (const k of ['ashFall', 'surgeHeat', 'soilSulfur', 'dirtRoad', 'burnDepth']) if (w[k]) w[k] = null;
+      // (and the slow averages of the site the forests answer to, sim/species.js: they describe the
+      // old map, and a new one must not be classified by the last one's wetness)
+      for (const k of ['soilAvg', 'nearAvg', 'vegAvg']) if (w[k]) w[k] = null;
+      w.siteAvgCount = 0;
       w.resetEvents?.();
       for (const k of ['flows', 'bombs', 'debris']) if (Array.isArray(w[k])) w[k].length = 0;
       if (w.lava) { w.lava.fill(0); w.lavaTemp?.fill(0); }

@@ -539,9 +539,16 @@ function treeLinePatch(world, i) {
 
 /** world.nearWater: 1 at open water, fading to 0 a few cells away from it. */
 function updateNearWater(world) {
-  const D = world.water;
+  const D = world.water, RI = world.riverInflow, GH = world.height, sea = world.meanSea;
   const wet = new Float32Array(D.length);
-  for (let i = 0; i < D.length; i++) wet[i] = D[i] > 0.05 ? 1 : 0;
+  // What counts as water to the plants beside it: a real body of it, not the sheet of rain and
+  // runoff that lies over flat ground for a few minutes after a storm. So: water deep enough to
+  // stand (0.3), or any depth on the drainage network, where a shallow stream is still a stream,
+  // or the sea.
+  const seaOn = sea !== undefined && sea > -999;
+  for (let i = 0; i < D.length; i++) {
+    wet[i] = D[i] > 0.3 || (D[i] > 0.04 && RI && RI[i] > 0) || (seaOn && GH[i] < sea) ? 1 : 0;
+  }
   const r = vegetationParams.riparianReach;
   const spread = boxBlur(boxBlur(wet, world.N, r), world.N, r);
   for (let i = 0; i < spread.length; i++) spread[i] = Math.min(1, spread[i] * 3);

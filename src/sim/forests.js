@@ -36,11 +36,16 @@ const COLD = 9, HOT = 19; // °C: below COLD conifers take over; above HOT fores
 
 /** Which forest type suits cell i (whether or not there are trees there now). */
 export function forestTypeAt(world, i) {
-  const soil = world.soil ? world.soil[i] : 0.5;
-  const near = world.nearWater ? world.nearWater[i] : 0;
+  // Which forest grows somewhere answers to the climate of the place, not to this week's weather,
+  // so the wetness here is the year's average (world.soilAvg, world.nearAvg: sim/species.js), as
+  // the species mix is. A wet spring no longer turns a hillside to swamp forest and back.
+  const soil = (world.soilAvg || world.soil) ? (world.soilAvg || world.soil)[i] : 0.5;
+  const near = (world.nearAvg || world.nearWater) ? (world.nearAvg || world.nearWater)[i] : 0;
   const slope = world.standSlope ? world.standSlope[i] : 0.5;
   const T = (world.vegTemp || world.temperature) ? (world.vegTemp || world.temperature)[i] : 12;
-  if (near > 0.6 && soil > 0.72 && slope < world.gentleSlope * 0.7) return FOREST.swamp;
+  // Swamp forest: ground that is waterlogged the year round, flat enough to hold the water, right
+  // beside standing water. It is the wettest forest there is, so it asks for all three at once.
+  if (near > 0.75 && soil > 0.82 && slope < world.gentleSlope * 0.5) return FOREST.swamp;
   if (T < COLD) return FOREST.conifer;
   if (T > HOT) return soil > 0.85 ? FOREST.jungle : FOREST.tropicalDry;
   // In mild climates the trees themselves decide: mostly conifers (as in the Pacific Northwest)
@@ -54,8 +59,8 @@ export function forestTypeAt(world, i) {
 
 /** Smoothly blended forest colour for cell i (no hard seams between types). Writes into `out`. */
 export function forestColor(world, i, out) {
-  const soil = world.soil ? world.soil[i] : 0.5;
-  const near = world.nearWater ? world.nearWater[i] : 0;
+  const soil = (world.soilAvg || world.soil) ? (world.soilAvg || world.soil)[i] : 0.5;
+  const near = (world.nearAvg || world.nearWater) ? (world.nearAvg || world.nearWater)[i] : 0;
   const slope = world.standSlope ? world.standSlope[i] : 0.5;
   const T = (world.vegTemp || world.temperature) ? (world.vegTemp || world.temperature)[i] : 12;
   const C = (id) => FOREST_TYPES[FOREST[id]].color;
@@ -69,7 +74,7 @@ export function forestColor(world, i, out) {
   blend(C('tropicalDry'), hot * (1 - smooth(0.8, 0.9, soil)));
   blend(C('jungle'), hot * smooth(0.8, 0.9, soil));
   blend(C('conifer'), 1 - smooth(COLD - 1.5, COLD + 1.5, T));
-  blend(C('swamp'), smooth(0.45, 0.75, near) * smooth(0.68, 0.8, soil) * (1 - smooth(world.gentleSlope * 0.5, world.gentleSlope * 0.8, slope)));
+  blend(C('swamp'), smooth(0.6, 0.85, near) * smooth(0.78, 0.9, soil) * (1 - smooth(world.gentleSlope * 0.35, world.gentleSlope * 0.6, slope)));
   return out;
 }
 

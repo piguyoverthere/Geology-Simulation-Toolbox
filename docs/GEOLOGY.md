@@ -3496,3 +3496,35 @@ hardy enough for it. Before the change the same band held aspen at 0.20 and larc
 
 **Shown.** Hovering a species in the Tree species legend, or a row in the Trees chart, now says how
 much cold it takes and (for a deciduous species) how long a season it needs.
+
+## Swamp forest only where the ground is waterlogged the year round (1.9.1b)
+
+Swamp forest was spreading far beyond the rivers and lakes it belongs to. Three causes, all fixed.
+
+**A film of rain counted as open water** (`updateNearWater`, `src/sim/vegetation.js`). `world.nearWater`
+— how close a cell is to water, which the swamp test and the riparian trees read — was built from
+`water > 0.05`, a five-centimetre sheet. After rain, or anywhere runoff lay on flat ground, the whole
+map read as waterside. A cell now counts as water only if it is deep enough to stand in (over 0.3),
+or carries any depth on the drainage network (`world.riverInflow`, so a shallow stream still counts),
+or is sea floor.
+
+**The forest type followed the weather, not the climate** (`forestTypeAt`, `forestColor`,
+`src/sim/forests.js`). Which forest grows somewhere was decided from the wetness *at that instant*,
+so a wet spring turned hillsides to swamp forest and a dry month turned them back. Both now read the
+year's averages, `world.soilAvg` and `world.nearAvg`, exactly as the species mix has (`sim/species.js`).
+
+**The thresholds were loose.** Swamp forest asks for all three of its conditions at once, and each is
+tighter: nearness to water 0.6 → 0.75, soil moisture 0.72 → 0.82, and slope under half the map's
+typical stand slope rather than 0.7 of it. The colour blend was raised to match, so the dark swamp
+green no longer tints ground the classifier does not call swamp.
+
+**Test.** A flat map under a 0.25-deep sheet of standing water, the case that prompted this: swamp
+forest went from **40.7% of the forest to 0%**. Beside a real lake on flat, wet ground it still forms,
+as a fringe: 30% of the first four cells from the shore and nothing past them. The four presets
+classify at generation exactly as they did before (forest: 73.6% rainforest, 12.3% broadleaf, 10.5%
+conifer, 3.7% woodland, no swamp).
+
+**A leak found while testing.** `world.soilAvg`, `nearAvg` and `vegAvg` survived Generate, so a new
+map was classified partly by the wetness of the map before it — which showed up as 3.2% swamp on a
+freshly generated forest preset. Generate now clears them and resets `siteAvgCount`, as it already
+cleared the ash and burn scars. Grid travel was never affected: `freshen` drops them already.
