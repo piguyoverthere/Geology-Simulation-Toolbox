@@ -3690,3 +3690,26 @@ between, and among equals the cell nearest the middle of the block wins. Numbers
 over the whole map by construction, and the screen-space overlap test still thins them where the
 view crowds them together. Counted on a 256 × 256 Cascades map: 53 spots, 26 on the near half and 27
 on the far, where before they were all on the far one.
+
+## Contours thin out on steep ground instead of closing into hatch (1.9.1g)
+
+Reported as the contours not rendering above about 50. They were being drawn; there were simply too
+many of them to see. The contour interval is picked from the relief of the map as a whole
+(`niceStep((hi − lo) / 20)`), and a line is drawn on any cell whose lowest neighbour is in a lower
+interval. On gentle ground that marks one cell in twenty or thirty and the lines read cleanly. On
+steep ground — the high ground, as a rule — the lines come within a cell or two of each other, every
+other cell is marked, and what you see is hatching, or on the steepest faces a solid wash of ink.
+
+Measured on a 256 × 256 ridged-mountains map, the share of cells carrying a line: **33% below 20,
+53% from 20 to 40, and 86% above 40**. Nearly every cell up there was a contour line, which is the
+same as having none.
+
+Where the lines crowd, the ones between are now dropped and only the bold (every fifth) contours
+kept — what a paper map does on a steep face. The test is the rise per cell against the interval:
+`tan / interval` is lines per cell, and past 0.34 of a line per cell (lines closer than about three
+cells) the intermediate contours go. On the same map that takes those shares to **14%, 18% and 8%**.
+Every bold contour is always drawn, at every altitude, however steep the ground.
+
+The altitude labels follow the same rule, so a number is never written on a line that isn't drawn;
+and each block of the map now labels whichever contour runs nearest its middle, a bold one given a
+head start, rather than always the bold one, so the numbers vary across the map.

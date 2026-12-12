@@ -8,6 +8,7 @@
 // erodes, but slowly, and a label that jumped about the map each frame would be unreadable.
 
 import * as THREE from 'three';
+import { CROWDED } from './terrainRenderer.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const BLOCKS = 9;          // the map is divided into about this many blocks each way, one label each
@@ -57,16 +58,21 @@ export class TopoLabels {
         const below = Math.min(Math.floor(H[i - 1] / int), Math.floor(H[i + 1] / int),
           Math.floor(H[i - N] / int), Math.floor(H[i + N] / int));
         if (below >= k) continue;
-        const bx = (x / B) | 0, bz = (z / B) | 0, b = bz * nb + bx;
         const major = k % 5 === 0;
-        // A bold contour first, then whichever cell sits nearest the middle of the block
+        // On steep ground the renderer draws only the bold contours (they would otherwise merge):
+        // don't label a line that isn't there
+        const gx = H[i + 1] - H[i - 1], gz = H[i + N] - H[i - N];
+        const len = Math.hypot(gx, gz) || 1;
+        if (!major && len * 0.5 >= int * CROWDED) continue;
+        const bx = (x / B) | 0, bz = (z / B) | 0, b = bz * nb + bx;
+        // Whichever cell sits nearest the middle of the block, a bold contour given a good head
+        // start: that way a block centred on a line between still names that one, so the numbers
+        // vary from block to block instead of repeating the same bold level all over the map
         const d = Math.hypot(x - (bx + 0.5) * B, z - (bz + 0.5) * B);
-        const score = (major ? 0 : 1e6) + d;
+        const score = d - (major ? B * 0.4 : 0);
         const cur = best[b];
         if (cur && cur.score <= score) continue;
         // The contour runs across the slope: at right angles to the way the ground falls
-        const gx = H[i + 1] - H[i - 1], gz = H[i + N] - H[i - N];
-        const len = Math.hypot(gx, gz) || 1;
         best[b] = { x, z, i, level: k * int, major, tx: -gz / len, tz: gx / len, score };
       }
     }

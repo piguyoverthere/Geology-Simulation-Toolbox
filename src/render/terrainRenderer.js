@@ -384,10 +384,18 @@ export class TerrainRenderer {
             const kl = Math.floor(hl / topoInt), kr = Math.floor(hr / topoInt), ku = Math.floor(hu / topoInt), kd = Math.floor(hd / topoInt);
             const below = Math.min(kl, kr, ku, kd);
             if (below < k) {
-              // Dark ink on pale ground, pale ink on dark ground, so the line shows over bare rock,
-              // snow, sand and deep forest alike
-              const lum = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2];
-              mix(col, lum > 0.4 ? CONTOUR_DARK : CONTOUR_PALE, k % 5 === 0 ? 0.82 : 0.55, col);
+              // Where the ground is steep the lines crowd together until they are a cell or two
+              // apart and read as hatching rather than contours (high ground, where the interval
+              // chosen for the map as a whole is far too fine). There the ones between are dropped
+              // and only the bold ones kept, as a paper map thins its contours on a steep face.
+              // `tan` is the rise per cell, so tan / interval is lines per cell.
+              const major = k % 5 === 0;
+              if (major || tan < topoInt * CROWDED) {
+                // Dark ink on pale ground, pale ink on dark ground, so the line shows over bare
+                // rock, snow, sand and deep forest alike
+                const lum = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2];
+                mix(col, lum > 0.4 ? CONTOUR_DARK : CONTOUR_PALE, major ? 0.82 : 0.55, col);
+              }
             }
           }
           shade(col, 0.82 + 0.18 * ny, col);
@@ -1055,6 +1063,8 @@ const PRECIP_DRY = [0.86, 0.74, 0.52], PRECIP_WET = [0.12, 0.35, 0.75];
 const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [0.55, 0.72, 0.95], SNOW_DEEP = [0.18, 0.30, 0.75];
 /** The contour lines' ink: dark over pale ground, pale over dark ground. */
 const CONTOUR_DARK = [0.20, 0.13, 0.06], CONTOUR_PALE = [0.97, 0.93, 0.80];
+/** Lines per cell past which only the bold contours are drawn (they would otherwise merge). */
+export const CROWDED = 0.34;
 /** A round contour interval (1, 2, 2.5, 5 × a power of ten) near x. */
 function niceStep(x) {
   const p = Math.pow(10, Math.floor(Math.log10(Math.max(x, 0.01))));
