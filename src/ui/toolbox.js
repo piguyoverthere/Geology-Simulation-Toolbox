@@ -182,6 +182,13 @@ export class Toolbox {
       el('div', 'tb-group-label', 'Fire history'),
       slider('Merge fires within', app.fireParams, 'mergeGap', 0, 15, 1, 'Two fires burning at the same time whose burnt ground comes within this many cells of each other count as one fire (a front that split around a lake and joined up again, two outbreaks side by side). Fires at different times are never merged. 0 = never merge. Merges already made stay merged.', this),
       (this.fireList = el('div', 'tb-fire-list')),
+      button('Clear fire history', async () => {
+        const { clearFireHistory } = await import('../sim/fireHistory.js');
+        clearFireHistory(app.world);
+        this.fireKey = null;
+        this.renderFires();
+        this.updateLegend();
+      }, '', 'Forget every fire on record: the numbered and named fires in the list, and the scars the Historic wildfires overlay draws them on. A fire still burning keeps its number and scar; the next new fire after that starts at #1. The burnt ground, the ash and the fuel stay as they are.', this),
     );
     const vtBtns = el('div', 'tb-row');
     vtBtns.append(button('Stop all events', () => { app.world.events.length = 0; app.world.flows.length = 0; }, '', 'End all running eruptions, intrusions, faults and pyroclastic flows. Lava already out keeps flowing until it cools.', this));

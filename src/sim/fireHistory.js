@@ -120,6 +120,25 @@ export function trackFires(world) {
   }
 }
 
+/**
+ * Forget the record of past wildfires: the numbered and named fires and the scars the *Historic
+ * wildfires* overlay draws them on. A fire still burning is left alone, number, name and scar
+ * (so the fire in front of you doesn't come apart mid-burn); once nothing is burning, the next
+ * fire is #1 again. The burnt ground itself, the ash, the fuel and the trees are not touched.
+ */
+export function clearFireHistory(world) {
+  ensure(world);
+  const keep = new Set(world.fireLog.filter((f) => f.active).map((f) => f.id));
+  const SC = world.fireScar;
+  for (let i = 0; i < SC.length; i++) if (!keep.has(SC[i])) SC[i] = 0;
+  world.fireLog = world.fireLog.filter((f) => keep.has(f.id));
+  world.fireCount = world.fireLog.reduce((m, f) => Math.max(m, f.id), 0);
+  world._fireIndex = null;
+  world._fireIndexN = -1;
+  world.firesMerged = false;
+  world.dirty = true;
+}
+
 /** Embers blown this far (cells) from a fire still burning start a spot fire that belongs to it. */
 const SPOT = 10;
 /** Fire steps of slack when deciding whether two fires were burning at the same time. */

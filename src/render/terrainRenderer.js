@@ -279,6 +279,7 @@ export class TerrainRenderer {
     this.lastMode = mode; this.lastVeg = this.showVegetation;
     this.colorPhase = ((this.colorPhase || 0) + 1) % stride;
     const phase = this.colorPhase;
+    let easing = 0; // (how far the water as drawn still has to go: see below)
 
     for (let z = 0; z < N; z++) {
       for (let x = 0; x < N; x++) {
@@ -291,6 +292,8 @@ export class TerrainRenderer {
         if (!this.dispD || this.dispD.length !== D.length) this.dispD = D.slice();
         const DD = this.dispD;
         DD[i] += (D[i] - DD[i]) * (D[i] > DD[i] ? 0.25 : 0.08);
+        const de = D[i] > DD[i] ? D[i] - DD[i] : DD[i] - D[i];
+        if (de > easing) easing = de;
         // Glacier ice is drawn on top of its bed
         const ice = IC ? IC[i] : 0;
         this.tPos[i3 + 1] = h + ice;
@@ -838,6 +841,10 @@ export class TerrainRenderer {
     this.syncSprings();
     this.syncOutfalls();
     this.syncProbes();
+    // The water as drawn is still catching up with the real depth: keep redrawing until it has.
+    // (while the simulation runs it redraws every frame anyway; paused, this is what lets water you
+    // pour on, or a lake you fill, rise into view instead of stopping a quarter of the way)
+    if (easing > 0.004) w.dirty = true;
   }
 
   /** The forest's colour from its species mix (falls back to the forest-type blend). Writes S4. */

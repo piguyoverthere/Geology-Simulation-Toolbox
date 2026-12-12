@@ -337,11 +337,13 @@ class App {
       if (t.editsTerrain) this.history.push(this.world);
       if (t.click) {
         t.apply(this.brushCtx(hit, 0));
+        this.world.dirty = true; // (the view redraws even while paused)
         return;
       }
       this.painting = true;
       this.stroke = {};
       t.apply(this.brushCtx(hit, 1 / 60)); // first dab, so a quick click still does something
+      this.world.dirty = true;
       canvas.setPointerCapture(e.pointerId);
     });
     window.addEventListener('pointerup', () => {
@@ -352,6 +354,7 @@ class App {
         if (t.line) {
           if (t.editsTerrain) this.history.push(this.world);
           t.place(this.brushCtx(this.lineStart, 0), this.lineStart, end);
+          this.world.dirty = true;
         }
         this.lineStart = null;
         this.updateLinePreview(null, null);
@@ -971,7 +974,9 @@ class App {
     }
     if (this.tool === 'inspect' && this.frame % 3 === 0) this.inspector.update(hit);
     else if (this.tool !== 'inspect') this.inspector.update(null);
-    if (this.painting && hit) TOOLS[this.tool].apply(this.brushCtx(hit, dt));
+    // Your own drawing always shows at once: the brushes mark the view for redrawing themselves, so
+    // a stroke appears as you make it even with the simulation paused.
+    if (this.painting && hit) { TOOLS[this.tool].apply(this.brushCtx(hit, dt)); this.world.dirty = true; }
 
     if (this.sim.running) {
       advanceSeason(dt);

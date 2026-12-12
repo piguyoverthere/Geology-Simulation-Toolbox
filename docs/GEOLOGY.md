@@ -3593,3 +3593,41 @@ disposed of. Before: still there after 22 s with the cap only 4% faded, on cours
 minutes. After: **cleared 44 s after the eruption ended**, every layer disposed and the plume removed.
 That test ran at about 2 frames a second, where the compensation is at its 8× limit; at a healthy
 frame rate the tail is shorter still.
+
+## Your own brush strokes show at once, paused as well (1.9.1d)
+
+The view is only redrawn when something has marked it as changed (`world.dirty`): on a big map
+rebuilding the terrain's heights, normals and colours is the expensive part of a frame, so it is not
+done for nothing. While the simulation runs, its own steps mark the view every frame, and everything
+shows. **Paused, nothing marked it** — and the sculpting brushes (Raise, Lower, Smooth, Flatten,
+Roughen) never marked it themselves, relying on the simulation to do it. So with the simulation
+paused you could sculpt the ground and see nothing happen: the heights really were changing
+underneath, and the whole stroke appeared in one jump when you pressed Play.
+
+Measured before the fix, with a 0.5 s Raise stroke paused: the cell's height went 26.09 → 30.28
+while the drawn vertex stayed at 23.76, not moving at all.
+
+`src/main.js` now marks the view at every point where a brush is applied — the first dab of a stroke,
+each frame of a drag, a click tool, and a drag tool placed on release — rather than leaving it to each
+brush. Every tool is covered by that, mods' tools included, and a brush that already marked the view
+itself loses nothing by it.
+
+**Water needed a second fix.** The water as drawn eases toward its real depth over a few frames
+(`dispD` in `src/render/terrainRenderer.js`), so that shallow water which soaks in and gathers again
+does not flicker on and off. Paused, the easing stopped wherever the last redraw left it: water you
+poured on rose about a quarter of the way and stuck there. The renderer now marks the view as changed
+while the drawn depth is still more than 0.004 from the real one, so it keeps redrawing until it has
+caught up and then stops. Checked paused: 2.445 deep of rain painted on, drawn depth 2.441 — and with
+nothing being painted the view settles and stops redrawing, so an idle paused map still costs nothing.
+
+## Clear fire history (1.9.1d)
+
+Climate → Wildfire → Fire history has a **Clear fire history** button. It forgets every fire on
+record: the numbered and named fires in the list, and the scars in `world.fireScar` that the *Historic
+wildfires* overlay draws them on. The numbering starts again at #1.
+
+A fire still burning is left alone — its number, its name and its scar all stay — so that clearing the
+record in the middle of a fire does not make the fire in front of you come apart into pieces as it
+spreads (`trackFires` finds which fire a newly burning cell belongs to by the scar on the ground next
+to it). The burnt ground itself, the ash, the fuel and the trees are untouched: this clears the
+*record*, not the burn.
