@@ -347,5 +347,10 @@
     "version": "1.9.1b",
     "date": "2026-12-11",
     "notes": "Swamp forest only where the ground is waterlogged the year round; water no longer pools over the land (the per-step caps on evaporation and soaking were far too tight); forests take a little more drought."
+  },
+  {
+    "version": "1.9.1d",
+    "date": "2026-12-12",
+    "notes": "Brushes draw while paused; a button to clear the fire history; the topographic map is contour lines on the real ground, each labelled with its altitude; an eruption's clouds clear in real time"
   }
 ]
