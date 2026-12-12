@@ -3631,3 +3631,29 @@ record in the middle of a fire does not make the fire in front of you come apart
 spreads (`trackFires` finds which fire a newly burning cell belongs to by the scar on the ground next
 to it). The burnt ground itself, the ash, the fuel and the trees are untouched: this clears the
 *record*, not the burn.
+
+## The topographic map is contour lines on the real ground (1.9.1d)
+
+The *Topographic map* overlay used to paint the land in hypsometric bands: every cell inside a
+contour interval took one flat colour from a green-to-white ramp, so the whole map was a wash of
+colour with the terrain itself hidden under it. There was no telling forest from bare rock, a river
+from a dry valley, or a town from a field.
+
+It now draws **only the lines**. The ground is coloured exactly as it is in the natural view —
+`naturalColor`, the same call that view makes, with nothing laid over it — and the contour lines are
+drawn on top: one at every interval, every fifth one bold, as before. Between the lines you are
+looking at the real map.
+
+The lines are inked for contrast rather than in a fixed colour: dark brown where the ground under
+them is pale (bare rock, sand, snow, dry grass) and pale cream where it is dark (deep forest, wet
+ground, basalt), decided per cell from the colour's luminance. A line drawn in one colour disappeared
+into one or the other.
+
+**Every contour is labelled with its altitude** (`src/render/topoLabels.js`), on a cell that actually
+lies on it, the way a paper map labels its contours. The spots are found by the same test the
+renderer draws the lines with, kept at least 16 cells apart so they do not crowd, and capped at four
+labels for a bold contour and two for the ones between. Bold contours are placed first, so where two
+labels fight for the same patch of screen the index contour's is the one that stays. A label whose
+cell has drifted a whole interval off its contour — erosion, a brush, a new map — stands down until
+the next scan rather than lying about it; the scan runs every 90 frames, not every frame, so the
+numbers sit still on the map instead of jumping about.

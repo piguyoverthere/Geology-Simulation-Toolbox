@@ -374,20 +374,20 @@ export class TerrainRenderer {
           const sh = w.shore ? w.shore[i] : -1, m = w.marine ? marineShown(w, i) : -1, du = w.dune ? w.dune[i] : 0;
           col = shade(w.mangrove && w.mangrove[i] > 0.3 ? MANGROVE : sh >= 0 ? SHORES[sh].color : m >= 0 ? marineColor(w, i, false, BED_TMP) : du > 0.3 ? DUNE : NO_FOREST, 0.75 + 0.25 * ny, S3);
         } else if (mode === 'topo') {
-          if (h < topoSea) {
-            // Water: blue, deeper → darker
-            col = mix(TOPO_SHALLOW, TOPO_DEEP, Math.min(1, (topoSea - h) / 15), S3);
-          } else {
-            // Elevation bands: the colour steps from one contour interval to the next
+          // The ground exactly as it really looks, with the contour lines drawn on it: no tint or
+          // band of colour over it, so the forest, bare rock, sand, snow, rivers and towns between
+          // the lines read just as they do in the natural view
+          col = this.naturalColor(h, slope, tan, h - BASE[i], DD[i], i); // (writes S1-S4; returns S3)
+          if (h >= topoSea) {
+            // A line on the cell just above each contour level; every 5th is bold
             const k = Math.floor(h / topoInt);
-            const t = Math.min(1, Math.max(0, (k * topoInt + topoInt * 0.5 - topoLo) / Math.max(1, this.topo.hi - topoLo)));
-            col = topoColor(t, S3);
-            // Contour lines: drawn on the cell just above each contour level; every 5th is bold
             const kl = Math.floor(hl / topoInt), kr = Math.floor(hr / topoInt), ku = Math.floor(hu / topoInt), kd = Math.floor(hd / topoInt);
             const below = Math.min(kl, kr, ku, kd);
             if (below < k) {
-              const major = k % 5 === 0;
-              shade(col, major ? 0.42 : 0.68, col);
+              // Dark ink on pale ground, pale ink on dark ground, so the line shows over bare rock,
+              // snow, sand and deep forest alike
+              const lum = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2];
+              mix(col, lum > 0.4 ? CONTOUR_DARK : CONTOUR_PALE, k % 5 === 0 ? 0.82 : 0.55, col);
             }
           }
           shade(col, 0.82 + 0.18 * ny, col);
@@ -1053,19 +1053,8 @@ const CHEM_ACID = [0.55, 0.30, 0.62], CHEM_NEUTRAL = [0.88, 0.86, 0.80], CHEM_AL
 const HARD_SOFT = [0.98, 0.84, 0.36], HARD_MID = [0.86, 0.45, 0.24], HARD_HARD = [0.16, 0.20, 0.44];
 const PRECIP_DRY = [0.86, 0.74, 0.52], PRECIP_WET = [0.12, 0.35, 0.75];
 const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [0.55, 0.72, 0.95], SNOW_DEEP = [0.18, 0.30, 0.75];
-const TOPO_STOPS = [[0.0, [0.42, 0.62, 0.38]], [0.2, [0.62, 0.76, 0.46]], [0.42, [0.90, 0.86, 0.58]],
-  [0.62, [0.80, 0.62, 0.40]], [0.82, [0.62, 0.48, 0.40]], [1.0, [0.97, 0.97, 0.97]]];
-const TOPO_SHALLOW = [0.62, 0.80, 0.92], TOPO_DEEP = [0.25, 0.45, 0.72];
-/** Classic hypsometric tints: green lowlands → tan → brown → white summits. */
-function topoColor(t, out) {
-  for (let k = 1; k < TOPO_STOPS.length; k++) {
-    if (t <= TOPO_STOPS[k][0]) {
-      const [t0, c0] = TOPO_STOPS[k - 1], [t1, c1] = TOPO_STOPS[k];
-      return mix(c0, c1, (t - t0) / (t1 - t0), out);
-    }
-  }
-  return mix(TOPO_STOPS[5][1], TOPO_STOPS[5][1], 0, out);
-}
+/** The contour lines' ink: dark over pale ground, pale over dark ground. */
+const CONTOUR_DARK = [0.20, 0.13, 0.06], CONTOUR_PALE = [0.97, 0.93, 0.80];
 /** A round contour interval (1, 2, 2.5, 5 × a power of ten) near x. */
 function niceStep(x) {
   const p = Math.pow(10, Math.floor(Math.log10(Math.max(x, 0.01))));

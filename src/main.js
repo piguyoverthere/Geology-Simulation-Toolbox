@@ -45,6 +45,7 @@ import { SaveWarning } from './ui/saveWarning.js';
 import { diseaseStep } from './sim/disease.js';
 import { trackFires } from './sim/fireHistory.js';
 import { FireLabels } from './render/fireLabels.js';
+import { TopoLabels } from './render/topoLabels.js';
 import { Inspector } from './ui/inspector.js';
 import { MonthBar } from './ui/monthbar.js';
 import { CrossSection } from './ui/section.js';
@@ -134,6 +135,7 @@ class App {
     this.townLabels = new TownLabels(document.getElementById('labels'), this);
     this.pathLabels = new PathLabels(document.getElementById('labels'), this);
     this.fireLabels = new FireLabels(document.getElementById('labels'), this);
+    this.topoLabels = new TopoLabels(document.getElementById('labels'), this);
     this.boats = new Boats(this.scene, this);
     this.effects.climateParams = climateParams;
     this.setupCursor();
@@ -1084,6 +1086,7 @@ class App {
     this.wildlife.update(simDt);
     this.townLabels.update();
     this.fireLabels.update();
+    this.topoLabels.update();
     this.pathLabels.update();
     this.boats.update(simDt);
     if (this.frame % 30 === 0) { this.toolbox.drawGraphs(); this.toolbox.drawStats(); } // (population and map graphs)

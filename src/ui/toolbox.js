@@ -1337,7 +1337,9 @@ export class Toolbox {
     else if (mode === 'quality') ramp('Seawater quality', 'foul (silt, pollutants)', 'clear', [[0.45, 0.25, 0.12], [0.78, 0.68, 0.36], [0.20, 0.55, 0.85]]);
     else if (mode === 'topo') {
       const t = this.app.renderer.topo || { lo: 0, hi: 50, interval: 2.5 };
-      ramp(`Elevation · contours every ${t.interval} (bold every ${t.interval * 5})`, t.lo.toFixed(0), t.hi.toFixed(0), [[0.42, 0.62, 0.38], [0.62, 0.76, 0.46], [0.90, 0.86, 0.58], [0.80, 0.62, 0.40], [0.62, 0.48, 0.40], [0.97, 0.97, 0.97]]);
+      this.legendTitle.textContent = `Contour lines every ${t.interval}, bold every ${t.interval * 5}`;
+      L.className = 'tb-ramp'; // (plain column, not the three-column grid of swatches)
+      L.append(el('div', 'tb-note', `Each line is labelled with its altitude, on the ground that lies on it. Nothing is painted over the land itself — the forest, bare rock, sand, snow, rivers and towns between the lines look just as they do in the natural view. The lines run from ${t.lo.toFixed(0)} up to ${t.hi.toFixed(0)}; the interval follows the relief of the map.`));
     }
     else if (mode === 'ice') ramp('Glacier ice (grey = none)', 'thin', 'thick', [[0.82, 0.93, 0.98], [0.45, 0.72, 0.92], [0.12, 0.28, 0.62]]);
     else if (mode === 'decid') ramp('Deciduous share (pale = no forest)', 'evergreen', 'all deciduous', [[0.10, 0.32, 0.22], [0.95, 0.60, 0.12]]);
