@@ -1071,7 +1071,9 @@ class App {
     // bombs, the steam, the clouds and storms, the animals, the currents and the boats; only the
     // camera and your own drawing still move)
     const simDt = this.sim.running ? dt : 0;
-    this.effects.update(simDt);
+    // (the effects also get the real time that passed, so the clouds of a big eruption clear in the
+    // same number of seconds whether or not the eruption itself is slowing the frame rate down)
+    this.effects.update(simDt, this.sim.running ? Math.min(rawDt, 0.5) : 0);
     this.drawings.update(dt, this.camera, hit, this.tool === 'draw');
     this.currentPaths.update(simDt);
     this.wildlife.update(simDt);

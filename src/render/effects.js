@@ -610,7 +610,15 @@ export class Effects {
     pos.needsUpdate = true;
   }
 
-  update(dt) {
+  /**
+   * `dt` moves the particles (clamped per frame, so nothing jumps across the map when a frame is
+   * slow); `rdt` is the real time that passed, which is what the clouds' own clocks run on. The two
+   * differ when the frame rate drops — and a big eruption is exactly what drops it, so without this
+   * its ash would outlive it by minutes of real time while every other eruption cleared in seconds.
+   * `lifeK` is how much faster a lifetime runs than the motion (1 when the frame rate is healthy).
+   */
+  update(dt, rdt = dt) {
+    this.lifeK = dt > 0 ? Math.max(1, Math.min(8, rdt / dt)) : 1;
     this.frame++;
     {
       const B = this.world.bombs || [], pos = this.bombs.geometry.attributes.position;
@@ -649,7 +657,7 @@ export class Effects {
       }
       for (let k = 0; k < MAX_PARTICLES; k++) {
         if (p.life[k] <= 0) continue;
-        p.life[k] -= dt;
+        p.life[k] -= dt * this.lifeK;
         if (p.life[k] <= 0) { pos.setY(k, -9999); continue; }
         alive++;
         p.vel[k * 3 + 1] -= p.gravity * dt;
@@ -746,12 +754,12 @@ export class Effects {
           L.spawn--;
           emit(base.x + (Math.random() - 0.5) * 6 * c.k, base.y + 2, base.z + (Math.random() - 0.5) * 6 * c.k,
             (Math.random() - 0.5) * 20 * c.s, (40 + Math.random() * 32) * (0.6 + 0.4 * c.s) * c.k, (Math.random() - 0.5) * 20 * c.s,
-            (22 + Math.random() * 26) * (c.giant ? 1.8 : 1), base.y + c.top * (0.8 + 0.35 * Math.random()), 1);
+            (15 + Math.random() * 17) * (c.giant ? 1.5 : 1), base.y + c.top * (0.8 + 0.35 * Math.random()), 1);
         }
       }
       for (let q = 0; q < L.n; q++) {
         if (L.life[q] <= 0) continue;
-        L.life[q] -= dt;
+        L.life[q] -= dt * this.lifeK;
         if (L.life[q] <= 0) { pos.setY(q, -9999); continue; }
         alive++;
         let x = pos.getX(q), y = pos.getY(q), z = pos.getZ(q);
@@ -867,7 +875,7 @@ export class Effects {
     const U = c.layers[0], up = U.points.geometry.attributes.position;
     const fpos = F.points.geometry.attributes.position;
     if (dt > 0 && (erupting || c.fallTail > 0)) {
-      if (!erupting) c.fallTail -= dt; else c.fallTail = 6; // (it keeps coming down a little after)
+      if (!erupting) c.fallTail -= dt * this.lifeK; else c.fallTail = 3; // (it keeps coming down a little after)
       F.spawn += dt * (active ? 900 : 350) * c.s * (erupting ? 1 : Math.max(0, c.fallTail / 6));
       let tries = 0;
       while (F.spawn >= 1 && tries++ < 4000) {
@@ -877,27 +885,28 @@ export class Effects {
         const k = F.next; F.next = (F.next + 1) % F.n;
         fpos.setXYZ(k, up.getX(q) + (Math.random() - 0.5) * 6 * c.k, up.getY(q) - 2, up.getZ(q) + (Math.random() - 0.5) * 6 * c.k);
         F.vel[k * 3] = wx * 4 + (Math.random() - 0.5) * 2; F.vel[k * 3 + 1] = -(5 + Math.random() * 7) * c.k; F.vel[k * 3 + 2] = wz * 4 + (Math.random() - 0.5) * 2;
-        F.life[k] = 40;
+        F.life[k] = 18; // (grains that never reach the ground — over water, or past the map's edge — still settle out)
       }
       if (tries >= 4000) F.spawn = 0;
     }
     for (let k = 0; k < F.n; k++) {
       if (F.life[k] <= 0) continue;
-      F.life[k] -= dt;
+      F.life[k] -= dt * this.lifeK;
       const x = fpos.getX(k) + F.vel[k * 3] * dt, y = fpos.getY(k) + F.vel[k * 3 + 1] * dt, z = fpos.getZ(k) + F.vel[k * 3 + 2] * dt;
       const g = r.toGrid({ x, z });
       const ground = g.x >= 0 && g.z >= 0 && g.x < w.N - 1 && g.z < w.N - 1 ? w.sampleHeight(g.x, g.z) : -1e9;
-      if (F.life[k] <= 0 || y <= ground + 0.2) { F.life[k] = 0; fpos.setY(k, -9999); continue; } // (landed: it is in the ash layer now)
+      // (landed: it is in the ash layer now; and a grain carried out past the map's edge is gone too)
+      if (F.life[k] <= 0 || y <= ground + 0.2 || ground === -1e9) { F.life[k] = 0; fpos.setY(k, -9999); continue; }
       alive++;
       fpos.setXYZ(k, x, y, z);
     }
     fpos.needsUpdate = true;
     // The low-hanging clouds: once the blast is past, and for a while after it's over
-    if (erupting && !active && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 25 + 8 * c.s; }
-    if (!erupting && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 20 + 8 * c.s; }
+    if (erupting && !active && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 13 + 4 * c.s; }
+    if (!erupting && !c.hazeStarted) { c.hazeStarted = true; c.hazeLeft = 10 + 4 * c.s; }
     const hpos = Hz.points.geometry.attributes.position, hcol = Hz.points.geometry.attributes.color;
     if (dt > 0 && c.hazeStarted && c.hazeLeft > 0) {
-      c.hazeLeft -= dt;
+      c.hazeLeft -= dt * this.lifeK;
       Hz.spawn += dt * 30 * c.s;
       const reach = (25 + 12 * c.vei) * c.k * (c.giant ? 2 : 1);
       while (Hz.spawn >= 1) {
@@ -915,13 +924,13 @@ export class Effects {
         // settle in one place)
         const ox = x - base.x, oz = z - base.z, od = Math.hypot(ox, oz) || 1, out = (5 + 6 * Math.random()) * c.k;
         Hz.vel[k * 3] = wx * 3 + (ox / od) * out; Hz.vel[k * 3 + 1] = 0.5 + Math.random() * 0.8; Hz.vel[k * 3 + 2] = wz * 3 + (oz / od) * out;
-        Hz.life[k] = 8 + Math.random() * 6;
+        Hz.life[k] = 6 + Math.random() * 5;
         const gr = 0.2 + Math.random() * 0.08; hcol.setXYZ(k, gr * 1.05, gr, gr * 0.95);
       }
     }
     for (let k = 0; k < Hz.n; k++) {
       if (Hz.life[k] <= 0) continue;
-      Hz.life[k] -= dt;
+      Hz.life[k] -= dt * this.lifeK;
       if (Hz.life[k] <= 0) { hpos.setY(k, -9999); continue; }
       alive++;
       // (warm ash: it rises slowly off the ground as it drifts, and thins out fast past the map's edge)
@@ -945,7 +954,7 @@ export class Effects {
     const M = c.mush, pos = M.points.geometry.attributes.position, col = M.points.geometry.attributes.color;
     if (dt > 0) {
       M.grow = erupting ? Math.max(M.grow, Math.min(1, ev.t / (ev.duration * 0.33))) : M.grow;
-      if (!erupting) M.fade = Math.max(0, M.fade - dt / 60);
+      if (!erupting) M.fade = Math.max(0, M.fade - (dt * this.lifeK) / 22); // (a cap comes apart over about twenty seconds)
       M.roll += dt * 0.5;
       M.spread += dt * (erupting ? 0.004 : 0.02);
       M.dx += (wx * 2.5 * (erupting ? 0.3 : 1)) * dt; M.dz += (wz * 2.5 * (erupting ? 0.3 : 1)) * dt;

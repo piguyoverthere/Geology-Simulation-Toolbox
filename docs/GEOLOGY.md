@@ -3561,3 +3561,35 @@ down the dry end (the curve starts at 0.08 rather than 0.1 and saturates at 0.46
 the open dry woodland that pine and juniper hold is a little denser and starts a little drier.
 In the test this moved forest cover by a few per cent: hills 22,269 cells to 23,464, mountains 21,288
 to 21,970.
+
+## An eruption's clouds clear in real time (1.9.1c, `src/render/effects.js`)
+
+Ash clouds were outliving their eruptions, worst of all after the big ones. Two causes.
+
+**The clouds' clocks ran on frame time, not real time.** Every lifetime in the effects — the ash
+grains, the column, the umbrella, the low haze, the mushroom cap — counted down by the frame delta,
+which `src/main.js` clamps to 0.1 s so that a slow frame cannot throw a particle across the map. When
+the frame rate is healthy the two agree. When it drops they do not, and *a big eruption is exactly
+what drops it*: its own particles cost the frame rate, so its ash then expired in slow motion. Measured
+at about 2 frames a second, the cloud's clock ran at a tenth of real time — the mushroom cap faded
+0.037 of the way in 22 seconds where it should have gone 0.37 of the way.
+
+`Effects.update` now takes the real elapsed time as well (`rdt`, capped at 0.5 s) and works out
+`lifeK`, how much faster a lifetime should run than the motion (1 when the frame rate is fine, up to
+8). Particles still *move* on the clamped delta, so nothing jumps; they *age* on the clock.
+
+**The falling ash never expired in the air.** A grain of ash died when it reached the ground, or after
+40 seconds. Grains blown out over the sea, or past the edge of the map, never reach any ground, so
+they sat out the full 40 seconds and held the whole plume alive with them — long after the column,
+umbrella and surge had gone. A grain now gives up at 18 seconds, and one carried past the map's edge
+is gone at once. The tail it keeps coming down for after the eruption is 3 seconds, not 6.
+
+**The tails were also simply long**, so each is trimmed: a column particle lives 15–32 s (was 22–48,
+and ×1.5 for a giant rather than ×1.8), the low haze is laid for 13 + 4 × size seconds (was 25 + 8)
+with each puff lasting 6–11 s (was 8–14), and the mushroom cap comes apart over 22 s (was 60).
+
+**Test.** A VEI 4 rhyolitic eruption, watched from the moment its event ended until the plume was
+disposed of. Before: still there after 22 s with the cap only 4% faded, on course for roughly ten
+minutes. After: **cleared 44 s after the eruption ended**, every layer disposed and the plume removed.
+That test ran at about 2 frames a second, where the compensation is at its 8× limit; at a healthy
+frame rate the tail is shorter still.
