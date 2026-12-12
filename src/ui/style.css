@@ -391,12 +391,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   background: rgba(110, 35, 15, 0.78); border: 1px solid rgba(255, 180, 120, 0.4); }
 .fire-label[hidden] { display: none; }
 
-/* Contour altitudes in the Topographic map overlay */
-.topo-label { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
-  font-size: 10px; font-weight: 700; color: #3b2d18; padding: 0 3px; border-radius: 3px;
-  background: rgba(255, 251, 236, 0.82); border: 1px solid rgba(90, 70, 40, 0.25); }
-.topo-label.major { font-size: 11.5px; color: #241b0e; background: rgba(255, 251, 236, 0.95); border-color: rgba(90, 70, 40, 0.45); }
-.topo-label[hidden] { display: none; }
+/* Contour altitudes in the Topographic map overlay: written on the ground along the line itself,
+   like the trail names, rather than in a box hovering over the map */
+.topo-labels { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.topo-label { font-size: 8px; font-weight: 700; letter-spacing: 0.02em;
+  fill: #fff6e6; stroke: rgba(38, 26, 10, 0.88); stroke-width: 2.1px; paint-order: stroke; stroke-linejoin: round;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.topo-label.major { font-size: 9.5px; }
 
 /* Warning when the browser blocks saving */
 .save-warning { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 8; width: min(620px, calc(100% - 32px));

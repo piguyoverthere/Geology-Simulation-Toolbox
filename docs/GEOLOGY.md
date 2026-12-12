@@ -3657,3 +3657,21 @@ labels fight for the same patch of screen the index contour's is the one that st
 cell has drifted a whole interval off its contour — erosion, a brush, a new map — stands down until
 the next scan rather than lying about it; the scan runs every 90 frames, not every frame, so the
 numbers sit still on the map instead of jumping about.
+
+## The contour numbers are written on the ground (1.9.1e)
+
+The altitude labels first went on as little boxed pills, upright against the screen. They read as
+interface rather than as map, and a dozen of them hovering over the land looked clunky.
+
+They are now written the way the trail names are (`render/pathLabels.js`): SVG text laid on the
+ground, in cream with a dark outline round it rather than a box behind it, so it reads over snow,
+rock, forest and water alike without covering any of them. 8 px for a contour between, 9.5 px for a
+bold one.
+
+Each number is also **turned to run along its contour**. The direction comes from the ground itself:
+the contour crosses the slope at right angles, so from the fall of the land at that cell
+(`H[i+1] − H[i−1]`, `H[i+N] − H[i−N]`) the line's own direction is the perpendicular. A step of three
+cells along it is projected to the screen as well as the cell itself, and the angle between the two
+points on screen is the angle the number is written at — so it follows the line in the perspective
+view, as the trail names follow their trails, rather than lying flat against the camera. Numbers past
+vertical are flipped back so they are always the right way up.
