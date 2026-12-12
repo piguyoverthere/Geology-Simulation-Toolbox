@@ -3528,3 +3528,36 @@ conifer, 3.7% woodland, no swamp).
 map was classified partly by the wetness of the map before it — which showed up as 3.2% swamp on a
 freshly generated forest preset. Generate now clears them and resets `siteAvgCount`, as it already
 cleared the ash and burn scars. Grid travel was never affected: `freshen` drops them already.
+
+## Water stops pooling over the land, and forests take a little more drought (1.9.1b)
+
+**The real cause was two hidden caps** (`src/sim/water.js`). However high the Stagnant water
+evaporation and Soaking in settings were turned, a pool could lose at most **6% of its depth a step**
+to evaporation and **8% a step** to soaking. Both caps exist so a pond shrinks steadily instead of
+blinking out and refilling, but they were so tight that water arriving from rain and runoff outran
+them, and sheets and ponds built up everywhere. Both are now **35% a step**, which still rules out a
+pool vanishing in one step but lets standing water actually drain away.
+
+**Defaults, and more room on the sliders.** Stagnant water evaporation now starts at 8 rather than 1
+(which switched it off), and Soaking in at 0.25 rather than 0.12. The Soaking in slider reaches 3
+where it stopped at 0.5, for anyone who wants the ground drier still.
+
+**What is protected, as before.** A stream on the drainage network loses a third of the evaporation
+and almost none of the soaking, so rivers keep their water; deep water (over 1.5) is exempt from the
+stagnant-water boost and soaks away in proportion to its depth, so real lakes hold; and what soaks in
+wets the soil rather than disappearing, so the plants still drink it.
+
+**Test.** Lakes counted as connected standing water of 25 cells or more on land, scaled to a 512×512
+map. Before: **272 per 512×512** on the hills preset after 35 seconds. After: hills 4, and forest,
+plateau, mountains and flat 0 — against a target of 1 to 5. Small ponds in hollows survive where the
+rain keeps filling them, which is as it should be. Rivers are unaffected (1,298 river cells on hills
+once the network establishes, against 1,001 before), and a basin dug 7 deep still holds a lake 9.2
+deep after half a minute.
+
+**Forests take a little more drought** (`src/sim/vegetation.js`). Trees root deeper than grass and
+shade their own ground, so a stand should thin in a dry spell rather than give way to grassland at the
+first dry year. The moisture a forest needs is 0.26 where it was 0.3, cover holds up slightly further
+down the dry end (the curve starts at 0.08 rather than 0.1 and saturates at 0.46 rather than 0.5), and
+the open dry woodland that pine and juniper hold is a little denser and starts a little drier.
+In the test this moved forest cover by a few per cent: hills 22,269 cells to 23,464, mountains 21,288
+to 21,970.

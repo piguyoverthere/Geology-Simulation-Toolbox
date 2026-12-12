@@ -64,7 +64,7 @@ export const vegetationParams = {
   aridSoil: 0.32,     // soil moisture below this counts as arid (desert / mesa country)
   grassBuffer: 10,    // forest keeps roughly 1–2× this many cells away from arid ground (grassland between)
   climate: 1,         // regional wetness multiplier (0 = desert, 1 = normal, 1.5 = rainforest)
-  forestWater: 0.3,   // soil moisture a forest needs (drought-hardy species like pine take the driest)
+  forestWater: 0.26,  // soil moisture a forest needs (drought-hardy species like pine take the driest)
   adapt: 0.003,       // how fast forests catch up with a changed climate per step (grass 4× faster)
   ageRate: 0.0012,    // forest maturity gained per step (≈ 830 steps from young to old growth)
   ageLoss: 0.03,      // maturity lost per step where cover drops below forest
@@ -240,7 +240,7 @@ function potential(world, i, f) {
   const drowned = (1 - smoothstep(1, 3, world.water[i])) * (world.ice ? 1 - smoothstep(0.05, 0.4, world.ice[i]) : 1);
   // Drought-hardy trees (pine, juniper) still form open woodland on dry-ish ground in temperate
   // climates, so cover there is higher than soil moisture alone would allow
-  const dryWood = 0.32 * smoothstep(0.15, 0.32, soil) * (1 - smoothstep(0.45, 0.6, soil)) * smoothstep(-2, 2, T) * (1 - smoothstep(22, 26, T));
+  const dryWood = 0.36 * smoothstep(0.13, 0.3, soil) * (1 - smoothstep(0.45, 0.6, soil)) * smoothstep(-2, 2, T) * (1 - smoothstep(22, 26, T));
   // Pine is far more drought-resistant than other trees (deep taproots, needles that lose little
   // water): in temperate climates it holds open woodland down to quite dry soil, where everything
   // else is steppe. pineDry is how well this spot suits that dry pine woodland.
@@ -248,7 +248,9 @@ function potential(world, i, f) {
   // Cover rises quickly with water and then levels off: once the soil is moderately moist, more
   // water doesn't make a site much greener (so forests cover a broad range of wetness, and you don't
   // need to flood the lowlands to get trees onto drier mountain slopes)
-  const wet = smoothstep(0.1, 0.5, soil);
+  // (trees reach deeper than grass and shade their own ground, so cover holds up as the soil dries:
+  // a stand thins in a drought rather than giving way to grassland at the first dry year)
+  const wet = smoothstep(0.08, 0.46, soil);
   let v = Math.max(0.08 + 0.95 * wet + 0.4 * dryWood, 0.74 * pineDry) * steep * alpine * drowned;
   // Shifting dune sand holds only sparse dune grass until shore pine stabilises it
   if (world.dune && world.dune[i] > 0) v *= 1 - 0.45 * world.dune[i];
