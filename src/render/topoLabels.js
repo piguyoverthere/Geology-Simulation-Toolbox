@@ -10,9 +10,7 @@
 import * as THREE from 'three';
 
 const NS = 'http://www.w3.org/2000/svg';
-const MAJOR_PER_LEVEL = 4; // labels for one bold (index) contour
-const MINOR_PER_LEVEL = 2; // labels for one contour between them
-const SEP = 16;            // cells apart, so labels don't crowd together
+const BLOCKS = 9;          // the map is divided into about this many blocks each way, one label each
 const RESCAN = 90;         // frames between looking for the spots again
 const CHAR_W = 4.6;        // rough width of a digit at the label's size, px
 
@@ -30,7 +28,15 @@ export class TopoLabels {
     this.int = 1; // (the contour interval the spots were found with)
   }
 
-  /** One cell on each contour line, spread out over the map, turned to run along the line. */
+  /**
+   * One cell to label in each block of the map, turned to run along its contour.
+   *
+   * The map is divided into a grid of blocks and each gets at most one label, so the numbers are
+   * spread evenly over the whole map. (They used to be capped per contour level and taken in the
+   * order the scan found them, which is row by row from one edge: every level filled its quota on
+   * the first side scanned, and the rest of the map got nothing.) Within a block a bold contour
+   * wins over one between, and the nearer the middle of the block the better.
+   */
   findSpots() {
     const w = this.app.world, topo = this.app.renderer.topo;
     this.spots = [];
@@ -38,7 +44,8 @@ export class TopoLabels {
     const N = w.N, H = w.height, int = topo.interval;
     this.int = int;
     const sea = w.seaLevel > -999 ? w.seaLevel : -1e9;
-    const per = new Map(); // contour level → labels placed on it so far
+    const B = Math.max(12, Math.round(N / BLOCKS)), nb = Math.ceil(N / B);
+    const best = new Array(nb * nb).fill(null);
     const step = N > 320 ? 2 : 1;
     for (let z = 2; z < N - 2; z += step) {
       for (let x = 2; x < N - 2; x += step) {
@@ -50,21 +57,23 @@ export class TopoLabels {
         const below = Math.min(Math.floor(H[i - 1] / int), Math.floor(H[i + 1] / int),
           Math.floor(H[i - N] / int), Math.floor(H[i + N] / int));
         if (below >= k) continue;
+        const bx = (x / B) | 0, bz = (z / B) | 0, b = bz * nb + bx;
         const major = k % 5 === 0;
-        if ((per.get(k) || 0) >= (major ? MAJOR_PER_LEVEL : MINOR_PER_LEVEL)) continue;
-        let near = false;
-        for (const s of this.spots) if (Math.abs(s.x - x) < SEP && Math.abs(s.z - z) < SEP) { near = true; break; }
-        if (near) continue;
+        // A bold contour first, then whichever cell sits nearest the middle of the block
+        const d = Math.hypot(x - (bx + 0.5) * B, z - (bz + 0.5) * B);
+        const score = (major ? 0 : 1e6) + d;
+        const cur = best[b];
+        if (cur && cur.score <= score) continue;
         // The contour runs across the slope: at right angles to the way the ground falls
         const gx = H[i + 1] - H[i - 1], gz = H[i + N] - H[i - N];
         const len = Math.hypot(gx, gz) || 1;
-        per.set(k, (per.get(k) || 0) + 1);
-        this.spots.push({ x, z, i, level: k * int, major, tx: -gz / len, tz: gx / len });
+        best[b] = { x, z, i, level: k * int, major, tx: -gz / len, tz: gx / len, score };
       }
     }
-    // Bold contours first, so where two labels fight for the same spot on screen the index
+    for (const s of best) if (s) this.spots.push(s);
+    // Bold contours first, so where two labels fight for the same patch of screen the index
     // contour's is the one that stays
-    this.spots.sort((a, b) => (b.major ? 1 : 0) - (a.major ? 1 : 0));
+    this.spots.sort((a, b2) => (b2.major ? 1 : 0) - (a.major ? 1 : 0));
   }
 
   /** A label slot: one piece of SVG text. */

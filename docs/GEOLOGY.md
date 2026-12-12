@@ -3675,3 +3675,18 @@ cells along it is projected to the screen as well as the cell itself, and the an
 points on screen is the angle the number is written at — so it follows the line in the perspective
 view, as the trail names follow their trails, rather than lying flat against the camera. Numbers past
 vertical are flipped back so they are always the right way up.
+
+## Contour numbers over the whole map, not just one edge (1.9.1f)
+
+The first cut at the labels capped them per contour level — four to a bold contour, two to each one
+between — and took them in the order the scan found them. The scan goes row by row from z = 2, which
+is one edge of the map, so every level filled its quota within the first few rows that held it and
+the rest of the map got nothing. On screen that looked like the numbers only rendering in the
+distance: they were all on the far edge, because that is the edge the scan starts from.
+
+The map is now divided into a grid of about nine blocks each way and **each block gets at most one
+label**, whatever contour happens to run through it. Inside a block a bold contour wins over one
+between, and among equals the cell nearest the middle of the block wins. Numbers are spread evenly
+over the whole map by construction, and the screen-space overlap test still thins them where the
+view crowds them together. Counted on a 256 × 256 Cascades map: 53 spots, 26 on the near half and 27
+on the far, where before they were all on the far one.
