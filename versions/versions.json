@@ -362,5 +362,10 @@
     "version": "1.9.1f",
     "date": "2026-12-12",
     "notes": "The topographic map's contour numbers are spread over the whole map instead of gathering along one edge"
+  },
+  {
+    "version": "1.9.1g",
+    "date": "2026-12-12",
+    "notes": "On steep ground the topographic map keeps only its bold contours, so the lines no longer close into hatching on the high ground"
   }
 ]
