@@ -385,5 +385,11 @@
     "date": "2026-12-16",
     "notes": "Darker water, glacial flour (milky rivers, turquoise lakes), storm rain that soaks in, fewer storm pools; beavers and beaver meadows, avalanche chutes, oxbow lakes, snags and nurse logs, riparian corridors, fire-adapted trees, ponds filling to fen and bog.",
     "prerelease": true
+  },
+  {
+    "version": "2.0.0-beta.4",
+    "date": "2026-12-16",
+    "notes": "Climate timeline bars now save with the level; dead and parasite-killed forest (snags, logs, dropped needles) carries the biggest wildfires, with a Dead forest fuel setting; fire history forgets fires over 30 years old, lights up a fire's ground on hover, and gives each fire an intensity index.",
+    "prerelease": true
   }
 ]
