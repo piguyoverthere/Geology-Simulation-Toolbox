@@ -14,7 +14,7 @@ import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones } from '../sim/vzone
 import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN, hardinessText } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
-import { NAME_AT, fireColor } from '../sim/fireHistory.js';
+import { NAME_AT, fireColor, fireIntensity } from '../sim/fireHistory.js';
 import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
@@ -203,6 +203,7 @@ export class Toolbox {
         'How readily fire jumps to neighbouring plants.', this),
       slider('Dead forest fuel', app.fireParams, 'deadFuel', 0, 3, 0.1, 'How much dead and dying forest feeds a fire: standing snags, fallen logs, and the dry needles that trees killed by bark beetles, disease or root rot drop on the floor and keep in their crowns. Such stands catch easily, burn hot, throw embers far and carry fire into the crowns, so they make the largest fires. 0 = dead wood burns like living forest.', this),
       el('div', 'tb-group-label', 'Fire history'),
+      slider('Forget fires after', app.fireParams, 'historyYears', 0, 200, 5, 'Fires that have been out for longer than this many years are dropped from the fire list and the Historic wildfires map, so it shows the recent burns rather than a clutter of old ones. The ground, its regrowth and its fuel are not changed. 0 = keep every fire.', this),
       slider('Merge fires within', app.fireParams, 'mergeGap', 0, 15, 1, 'Two fires burning at the same time whose burnt ground comes within this many cells of each other count as one fire (a front that split around a lake and joined up again, two outbreaks side by side). Fires at different times are never merged. 0 = never merge. Merges already made stay merged.', this),
       (this.fireList = el('div', 'tb-fire-list')),
       button('Clear fire history', async () => {
@@ -696,8 +697,12 @@ export class Toolbox {
       const row = el('div', 'tb-fire');
       const sw = el('span', 'tb-swatch');
       sw.style.background = rgb(fireColor(w, f.id, [0, 0, 0]));
-      row.append(sw, el('span', 'tb-animal-name', `${f.name}${f.active ? ' (burning)' : ''}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells`));
-      row.title = `Fire #${f.id}: started in year ${f.year}${f.active ? ', still burning' : f.endYear ? `, out in year ${f.endYear}` : ''}; ${f.cells} cells burnt.`;
+      const fi = fireIntensity(f);
+      row.append(sw, el('span', 'tb-animal-name', `${f.name}${f.active ? ' (burning)' : ''}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells${fi ? ` · intensity ${fi.index.toFixed(1)}` : ''}`));
+      row.title = `Fire #${f.id}: started in year ${f.year}${f.active ? ', still burning' : f.endYear ? `, out in year ${f.endYear}` : ''}; ${f.cells} cells burnt.${fi ? ` Intensity ${fi.index.toFixed(1)}/10 (${fi.word}): ${fi.crown}% of it burnt as a crown fire.` : ''} Hover to light up its ground on the map.`;
+      // (hovering a fire lights up the ground it burnt)
+      row.addEventListener('mouseenter', () => { w.fireHighlight = f.id; w.dirty = true; });
+      row.addEventListener('mouseleave', () => { if (w.fireHighlight === f.id) { w.fireHighlight = 0; w.dirty = true; } });
       L.append(row);
     }
   }

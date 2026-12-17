@@ -83,7 +83,7 @@ export function applySnapshot(app, snap) {
     if (ArrayBuffer.isView(dst) && dst.length === src.length && dst.constructor === src.constructor) dst.set(src);
     else if (!ArrayBuffer.isView(dst) || dst.length !== src.length) w[k] = src.slice(); // new or reshaped field
   }
-  for (const [k, v] of Object.entries(meta.scalars || {})) if (k !== 'N' && k !== 'dirty') w[k] = v;
+  for (const [k, v] of Object.entries(meta.scalars || {})) if (k !== 'N' && k !== 'dirty' && k !== 'fireHighlight') w[k] = v;
   for (const [k, v] of Object.entries(meta.json || {})) w[k] = v;
   // Settings: newer levels hold only what was changed from the defaults. Older levels saved every
   // value, including internal tuning that has since been improved, so from those only the level's

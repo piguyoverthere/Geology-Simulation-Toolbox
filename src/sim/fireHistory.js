@@ -69,7 +69,7 @@ export function trackFires(world) {
     for (const i of cells) {
       if (!(F[i] > 0)) continue;
       const own = isActive(SC[i]);
-      if (own) { own.last = tick; continue; }
+      if (own) { own.last = tick; addHeat(own, F[i]); continue; }
       // A newly burning patch: gather it, and look for a fire still going right next to it
       const group = [i];
       SC[i] = TEMP;
@@ -103,7 +103,7 @@ export function trackFires(world) {
         f = { id: world.fireCount, name: null, year: seasonParams.year || 1, endYear: null, cells: 0, sx: 0, sz: 0, x: i % N, z: (i / N) | 0, active: true, t0: tick, last: tick };
         world.fireLog.push(f);
       }
-      for (const j of group) { SC[j] = f.id; f.cells++; f.sx += j % N; f.sz += (j / N) | 0; }
+      for (const j of group) { SC[j] = f.id; f.cells++; f.sx += j % N; f.sz += (j / N) | 0; addHeat(f, F[j]); }
       f.last = tick;
       if (!f.name && f.cells >= NAME_AT) f.name = nameFire(world, f);
     }
@@ -118,6 +118,37 @@ export function trackFires(world) {
     const drop = new Set(small.slice(0, small.length - KEEP_SMALL).map((f) => f.id));
     world.fireLog = world.fireLog.filter((f) => !drop.has(f.id));
   }
+  // Old fires are forgotten (once a year): a fire out for longer than fireParams.historyYears
+  // (default 30) leaves the log and the Historic wildfires map, so the map shows the recent burns
+  const yr = seasonParams.year || 1, keepYears = fireParams.historyYears ?? 30;
+  if (keepYears > 0 && world.fireExpireYear !== yr) {
+    world.fireExpireYear = yr;
+    const old = new Set(world.fireLog.filter((f) => !f.active && yr - (f.endYear ?? f.year) > keepYears).map((f) => f.id));
+    if (old.size) {
+      world.fireLog = world.fireLog.filter((f) => !old.has(f.id));
+      for (let i = 0; i < SC.length; i++) if (SC[i] && (old.has(SC[i]) || !fireById(world, SC[i]))) SC[i] = 0;
+      world.dirty = true;
+    }
+  }
+}
+
+// Fire intensity: how hot each fire ran, from the flame intensity of every cell on every step it
+// burnt (surface fires stay below about 0.45; crown fires through heavy or dead fuel run near 1)
+function addHeat(f, v) {
+  f.heat = (f.heat || 0) + v; f.heatN = (f.heatN || 0) + 1;
+  if (v > 0.6) f.crown = (f.crown || 0) + 1;
+}
+
+/**
+ * A fire's intensity index, 0–10: half how hot its flames ran on average, half the share of it
+ * that burnt as a crown fire. With a word for it (low, moderate, high, extreme).
+ */
+export function fireIntensity(f) {
+  if (!f || !f.heatN) return null;
+  const mean = f.heat / f.heatN, crown = (f.crown || 0) / f.heatN;
+  const index = Math.max(0, Math.min(10, 10 * (0.5 * Math.min(1, mean / 0.9) + 0.5 * crown)));
+  const word = index < 3 ? 'low' : index < 5.5 ? 'moderate' : index < 8 ? 'high' : 'extreme';
+  return { index: Math.round(index * 10) / 10, word, crown: Math.round(crown * 100) };
 }
 
 /**
@@ -196,6 +227,7 @@ export function mergeFires(world) {
         if (!sameTime(A, B) || !touches(A, B)) continue;
         // B joins A (the bigger)
         A.cells += B.cells; A.sx += B.sx; A.sz += B.sz;
+        A.heat = (A.heat || 0) + (B.heat || 0); A.heatN = (A.heatN || 0) + (B.heatN || 0); A.crown = (A.crown || 0) + (B.crown || 0);
         A.year = Math.min(A.year, B.year);
         if (A.t0 !== undefined && B.t0 !== undefined) A.t0 = Math.min(A.t0, B.t0);
         A.active = A.active || B.active; A.last = Math.max(A.last || 0, B.last || 0);
@@ -225,6 +257,9 @@ export function mergeFires(world) {
 /** Colour for fire `id` on the Historic wildfires overlay. */
 export function fireColor(world, id, out) {
   const f = fireById(world, id);
+  // (the fire the mouse is over in the fire list: bright, the rest faded back)
+  const hl = world.fireHighlight;
+  if (hl) { if (id === hl) { out[0] = 1.0; out[1] = 0.92; out[2] = 0.25; return out; } out[0] = 0.55; out[1] = 0.52; out[2] = 0.5; return out; }
   if (!f) { out[0] = 0.62; out[1] = 0.58; out[2] = 0.54; return out; } // (an old small fire, forgotten)
   if (f.active) { out[0] = 1.0; out[1] = 0.35; out[2] = 0.08; return out; }
   if (!f.name) { out[0] = 0.66; out[1] = 0.58; out[2] = 0.50; return out; }

@@ -3993,3 +3993,9 @@ bog**: dwarf shrubs and stunted spruce, as before.
 Standing dead wood (snags), fallen logs, and the dry needles that trees killed by bark beetles, disease or root rot drop onto the floor all count as fuel on top of the living cover. A stand like this catches easily even when little of it is still alive. It burns hotter, carries the fire into the crowns, and throws embers further. Under dying trees the litter on the floor builds up fast. The fire burns the dead wood away as it passes, so a burnt beetle-kill stand doesn't feed a second fire. **Dead forest fuel** (Fire settings, 0–3) sets how strong this is; 0 makes dead wood burn like living forest.
 
 The Climate timeline's month-by-month bars (temperature, overcast, rain, snowfall) are saved with the level.
+
+### Fire history: recent fires, highlighting and intensity
+
+Fires that have been out for more than 30 years are dropped from the fire list and the Historic wildfires map, so the map shows the recent burns rather than piling up. **Forget fires after** (Wildfire → Fire history, 0–200 years, 0 = keep all) sets how long. Hovering a named fire in the list lights up the ground it burnt, in any map view.
+
+Every fire also gets an **intensity index** from 0 to 10, shown in the list. Half of it is how hot its flames ran on average. The other half is the share of it that burnt as a crown fire. It is labelled low (under 3), moderate (under 5.5), high (under 8) or extreme. Surface fires through light fuel stay low. Crown fires through heavy fuel, dead wood or beetle-killed stands rate high to extreme.

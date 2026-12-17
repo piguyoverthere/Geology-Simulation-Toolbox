@@ -33,6 +33,7 @@ export const fireParams = {
   minFuel: 0.12,    // cover below this cannot carry fire
   deadFuel: 1,      // how much dead and sick forest (snags, logs, needles dropped by trees parasites are killing) adds to the fuel
   resiliency: 0,
+  historyYears: 30, // fires out for longer than this are dropped from the fire history and the Historic wildfires map (0 = keep all)
   mergeGap: 4,      // fires burning at the same time this close (cells) count as one (Fire history)    // how much a big fire shrugs off rain (0 = rain puts any fire out as well; 1+ = big fires burn on through it)
 };
 
