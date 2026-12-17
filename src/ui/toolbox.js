@@ -201,6 +201,7 @@ export class Toolbox {
       slider('Fire resiliency', app.fireParams, 'resiliency', 0, 3, 0.05, 'How much a big fire shrugs off the rain. Once a fire is large (a few hundred cells burning), its heat and updraft dry the air and drive the rain off, so rain puts it out far more slowly: at 1 about three times as slowly, at 3 more than ten times. Small fires, standing water and snow still put fires out as before. 0 = rain puts out any fire alike.', this),
       slider('Fire spread', app.fireParams, 'spread', 0.5, 6, 0.1,
         'How readily fire jumps to neighbouring plants.', this),
+      slider('Dead forest fuel', app.fireParams, 'deadFuel', 0, 3, 0.1, 'How much dead and dying forest feeds a fire: standing snags, fallen logs, and the dry needles that trees killed by bark beetles, disease or root rot drop on the floor and keep in their crowns. Such stands catch easily, burn hot, throw embers far and carry fire into the crowns, so they make the largest fires. 0 = dead wood burns like living forest.', this),
       el('div', 'tb-group-label', 'Fire history'),
       slider('Merge fires within', app.fireParams, 'mergeGap', 0, 15, 1, 'Two fires burning at the same time whose burnt ground comes within this many cells of each other count as one fire (a front that split around a lake and joined up again, two outbreaks side by side). Fires at different times are never merged. 0 = never merge. Merges already made stay merged.', this),
       (this.fireList = el('div', 'tb-fire-list')),

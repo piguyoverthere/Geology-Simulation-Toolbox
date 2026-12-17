@@ -31,6 +31,7 @@ export const fireParams = {
   spread: 1.6,      // chance per step to ignite a fully fuelled neighbour (× intensity × dt)
   burnRate: 0.4,    // fuel (plant cover) consumed per second at full intensity
   minFuel: 0.12,    // cover below this cannot carry fire
+  deadFuel: 1,      // how much dead and sick forest (snags, logs, needles dropped by trees parasites are killing) adds to the fuel
   resiliency: 0,
   mergeGap: 4,      // fires burning at the same time this close (cells) count as one (Fire history)    // how much a big fire shrugs off rain (0 = rain puts any fire out as well; 1+ = big fires burn on through it)
 };
@@ -85,6 +86,14 @@ export function fireStep(world, dt) {
   const hard = Math.min(1, drought * 1.2 + Math.min(1, fireSize / Math.max(250, n * 0.008)) * 0.55);
   if (!world.burnDepth || world.burnDepth.length !== n) world.burnDepth = new Float32Array(n);
   const BD = world.burnDepth, DWf = world.deadWood;
+  // Dead and dying forest: standing dead wood and fallen logs, and the dry needles that trees
+  // being killed by bark beetles, disease or root rot drop onto the floor (and keep, red and dead,
+  // in their crowns). It all burns far hotter and faster than living forest, so these stands carry
+  // the biggest fires
+  const df = p.deadFuel ?? 1, LGf = world.logs, BBf = world.barkBeetle, DLf = world.diseaseLoad, RRf = world.rootRot, CFf = world.conifer;
+  const deadAt = (j) => df * Math.min(1, (DWf ? DWf[j] : 0) + 0.5 * (LGf ? LGf[j] : 0));
+  const needlesAt = (j) => df * Math.max(BBf ? BBf[j] : 0, 0.7 * (DLf ? DLf[j] : 0), 0.5 * (RRf ? RRf[j] : 0)) * (CFf ? 0.4 + 0.6 * CFf[j] : 1);
+  const coverAt = (j) => Math.min(1, V[j] + 0.7 * deadAt(j) + 0.3 * needlesAt(j));
   const burntSoFar = new Map();
   for (const f of world.fireLog || []) if (f.active) burntSoFar.set(f.id, f.cells || 0);
   cells.length = 0;
@@ -104,14 +113,14 @@ export function fireStep(world, dt) {
         // what the fuel can sustain (a grass fire never gets as hot as a crown fire)
         if (D[i] > 0.05) F[i] -= (dt * 6) / resist(i);
         else if (rainingAt(i)) F[i] -= (dt * 1.2) / (resist(i) * bigFire); // (a big fire makes its own weather: rain hardly reaches it)
-        else F[i] = Math.min(Math.min(1, 0.2 + V[i] * 1.2), F[i] + dt * 2);
+        else F[i] = Math.min(Math.min(1, 0.2 + V[i] * 1.2 + 0.9 * deadAt(i) + 0.5 * needlesAt(i)), F[i] + dt * 2);
         // Firefighters: near a town (world.fireGuard) small fires are put out (a big one overwhelms them)
         if (GD && GD[i] > 0) F[i] -= dt * 5 * GD[i] * (cells.length > 300 ? 0.2 : 1);
         // A surface fire (light fuel): the undergrowth burns, the trees live and the stand keeps its
         // age; it dies down once the fuel is gone
         // (light fuel only saves a stand while the fire is not running hard, and heavy dead wood or
         // a fierce flame front carries it into the crowns anyway)
-        const crowning = hard > 0.4 + 0.45 * survivor(i) || (DWf && DWf[i] > 0.25);
+        const crowning = hard > 0.4 + 0.45 * survivor(i) || deadAt(i) > 0.25 || needlesAt(i) > 0.35;
         if (!crowning && FU && FU[i] < 0.35 && V[i] > 0.5) {
           FU[i] = Math.max(0, FU[i] - dt * 0.8 * F[i]);
           V[i] = Math.max(Math.min(V[i], 0.68), V[i] - p.burnRate * dt * F[i] * 0.1); // (the canopy stays: still forest)
@@ -137,6 +146,9 @@ export function fireStep(world, dt) {
         } else {
         if (FU) FU[i] = Math.max(0, FU[i] - dt * 0.5 * F[i]);
         V[i] -= p.burnRate * dt * F[i];
+        // (the dead wood burns away with it)
+        if (DWf) DWf[i] = Math.max(0, DWf[i] - dt * 0.6 * F[i]);
+        if (LGf) LGf[i] = Math.max(0, LGf[i] - dt * 0.4 * F[i]);
         // How deeply the ground itself is burning: a hot crown fire through heavy fuel doesn't just
         // take the trees, it burns the litter and the organic soil under them away (world.burnDepth)
         const deep = Math.min(1, F[i] * (0.35 + 0.65 * hard) * (0.5 + (FU ? FU[i] : 0.3) + 1.2 * (DWf ? DWf[i] : 0)));
@@ -176,7 +188,7 @@ export function fireStep(world, dt) {
         const nx = x + NEIGHBORS[k][0], nz = z + NEIGHBORS[k][1];
         if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
         const j = nz * N + nx;
-        if (F[j] > 0 || ignite[j] || V[j] < p.minFuel || L[j] > 0.02 || (SN && SN[j] > SNOWED)) continue;
+        if (F[j] > 0 || ignite[j] || coverAt(j) < p.minFuel || L[j] > 0.02 || (SN && SN[j] > SNOWED)) continue;
         // Forest type matters: resinous conifers and dry woodland burn readily, rainforest and swamp barely
         // Old-growth forest (thick bark, damp shaded floor) is harder to ignite than young stands
         const kind = V[j] > 0.62
@@ -185,10 +197,11 @@ export function fireStep(world, dt) {
           ? (world.forestFlam ? world.forestFlam[j] : FOREST_TYPES[forestTypeAt(world, j)].flammability) * (1 - 0.3 * world.forestAge[j] * (1 - Math.min(1, drought * 1.6)))
           : 1;
         // Grass and shrubs only burn well when they've dried out (cured grass in a dry summer)
-        const grassy = V[j] <= 0.62 ? 0.3 + 0.8 * (1 - (SO ? SO[j] : 0.5)) + 4 * drought : 1;
-        // (standing dead wood from a bark beetle outbreak burns fiercely)
+        const dj = deadAt(j), nj = needlesAt(j);
+        const grassy = V[j] <= 0.62 && dj < 0.2 ? 0.3 + 0.8 * (1 - (SO ? SO[j] : 0.5)) + 4 * drought : 1;
+        // (standing dead wood, fallen logs and the dry needles of dying trees burn fiercely)
         // (and the fuel on the forest floor: a heavy load carries a fire into the crowns, fast)
-        const fuel = flammability(V[j]) * kind * grassy * (1 + 2.5 * (world.deadWood ? world.deadWood[j] : 0)) * (FU && V[j] > 0.5 ? 0.35 + 1.3 * FU[j] : 1);
+        const fuel = flammability(coverAt(j)) * kind * grassy * (1 + 2.5 * dj) * (1 + 2 * nj) * (FU && V[j] > 0.5 ? 0.35 + 1.3 * FU[j] : 1);
         const rj = resist(j);
         const damp = (1 - 0.7 * (W ? W[j] : 0)) * (D[j] > 0.05 ? Math.min(1, 0.1 * rj) : 1)
           * (rainingAt(j) ? Math.min(1, 0.3 * rj) : 1) * (0.7 + 0.6 * (1 - (SO ? SO[j] : 0.5)));
@@ -200,7 +213,7 @@ export function fireStep(world, dt) {
       }
       // Spotting: in the fire season, burning embers blow downwind and start new fires ahead of the
       // front (often hundreds of metres), so big fires leap roads, rivers and firebreaks
-      const crown = FU ? FU[i] : 0.5;
+      const crown = Math.min(1.5, Math.max(FU ? FU[i] : 0.5, deadAt(i), needlesAt(i)));
       if (!hotLava && drought > 0.2 && F[i] > 0.4 && Math.random() < 0.6 * drought * F[i] * dt * (0.4 + 1.6 * crown)) {
         const dist = 2 + Math.random() * (3 + 6 * drought) * (0.6 + crown);
         const a = wind + (Math.random() - 0.5) * 0.9;
@@ -237,12 +250,15 @@ export function fuelStep(world, towns, opts) {
     for (let i = 0; i < n; i++) world.fuel[i] = V[i] > 0.5 ? 0.2 + 0.35 * A[i] : 0.05;
   }
   const FU = world.fuel, B = world.burnt, DW = world.deadWood, BD = world.burnDepth;
+  // (trees being killed by parasites drop their needles: the floor's fuel piles up under them)
+  const BBf = world.barkBeetle, DLf = world.diseaseLoad, RRf = world.rootRot, df = fireParams.deadFuel ?? 1;
   // A deep burn scar heals slowly: the soil has to be rebuilt before the ground is ordinary again
   // (it holds plants back in sim/vegetation.js and shows as bare, charred ground)
   if (BD && BD.length === n) { let any = false; for (let i = 0; i < n; i++) if (BD[i] > 0) { BD[i] = BD[i] > 0.002 ? BD[i] - 0.0006 * (0.4 + V[i]) : 0; any = true; } if (!any) world.burnDepth = null; }
   for (let i = 0; i < n; i++) {
     if (B && B[i] > 0.5) { FU[i] = 0; continue; }
-    const grow = V[i] > 0.5 ? 0.0005 * (0.6 + 0.6 * A[i]) + (DW ? 0.002 * DW[i] : 0) : V[i] > 0.2 ? 0.0002 : -0.002;
+    const sick = df * Math.max(BBf ? BBf[i] : 0, 0.7 * (DLf ? DLf[i] : 0), 0.5 * (RRf ? RRf[i] : 0));
+    const grow = (V[i] > 0.5 ? 0.0005 * (0.6 + 0.6 * A[i]) : V[i] > 0.2 ? 0.0002 : -0.002) + (DW ? 0.002 * df * DW[i] : 0) + 0.004 * sick;
     FU[i] = Math.max(0, Math.min(1, FU[i] + grow * (1 - FU[i])));
   }
   // Where the towns fight fires: around each town, as hard as the Fire suppression setting says

@@ -3987,3 +3987,9 @@ shade-tolerant trees overtake them.
 In cool, wet climates a mat of sedge and bog moss creeps out over still ponds from the shore. Its
 peat fills the pond, first as a **Fen (filling pond)**, then, once the peat is thick, a **Peat
 bog**: dwarf shrubs and stunted spruce, as before.
+
+### Dead and dying forest burns hardest
+
+Standing dead wood (snags), fallen logs, and the dry needles that trees killed by bark beetles, disease or root rot drop onto the floor all count as fuel on top of the living cover. A stand like this catches easily even when little of it is still alive. It burns hotter, carries the fire into the crowns, and throws embers further. Under dying trees the litter on the floor builds up fast. The fire burns the dead wood away as it passes, so a burnt beetle-kill stand doesn't feed a second fire. **Dead forest fuel** (Fire settings, 0–3) sets how strong this is; 0 makes dead wood burn like living forest.
+
+The Climate timeline's month-by-month bars (temperature, overcast, rain, snowfall) are saved with the level.
