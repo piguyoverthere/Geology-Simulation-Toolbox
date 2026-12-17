@@ -80,7 +80,7 @@ export function weatherStep(world, simDt) {
 
   const a = (p.windAngle * Math.PI) / 180, wx = Math.cos(a), wz = Math.sin(a);
   const D = world.water, S = world.snow, P = world.precip, W = world.lastWet, now = world.time, H = world.height;
-  const SM = world.soil, V = world.vegetation;
+  const SM = world.soil, V = world.vegetation, G_PAVED = world.paved, GWT = world.groundwater;
   if (!world.snowingAt || world.snowingAt.length !== N * N) world.snowingAt = new Float32Array(N * N).fill(-1e9);
   const SNW = world.snowingAt;
   const lowCut = lowlandCut(world);
@@ -161,11 +161,24 @@ export function weatherStep(world, simDt) {
           D[i] += m * 0.3;
         }
         if (snow < 1) {
-          // Most rain soaks into the ground; only part runs off. Dry soil and forest (litter, roots)
-          // soak up the most, already-saturated ground sheds the most
+          // Most rain soaks into the ground: on all but saturated or sealed ground, a storm's rain
+          // goes into the soil, and reaches the streams underground. Water running over the
+          // surface (overland flow) needs ground that is already full, bare rock or pavement.
+          // (At the scale of a map cell, the thin film that does run off would be far too small
+          // to see anyway: it is the streams and rivers it feeds that show.)
           const sm = SM ? SM[i] : 0.5, veg = V[i];
-          const runoff = H[i] < sea ? 1 : Math.min(1, 0.55 + 0.45 * sm) * (1 - 0.2 * veg);
-          D[i] += amount * 0.045 * (1 - snow) * runoff;
+          const sealed = Math.max(G_PAVED ? G_PAVED[i] : 0, 1 - smoothSat(0.05, 0.3, sm + veg)); // (bare rock and pavement shed it)
+          // (even soaked ground sheds only part of it: the rest moves down through the ground)
+          const runoff = H[i] < sea ? 1 : Math.min(0.55, 0.04 + 0.35 * smoothSat(0.8, 1, sm) + 0.45 * sealed) * (1 - 0.3 * veg);
+          const fall = amount * 0.045 * (1 - snow);
+          D[i] += fall * runoff * (H[i] < sea ? 1 : 0.6);
+          if (H[i] >= sea) {
+            // The rest soaks in: the soil first, then on down to the water table, which feeds the
+            // streams from below over the following days (sim/groundwater.js)
+            const soak = fall * (1 - runoff);
+            if (SM) SM[i] = Math.min(1, sm + soak * 0.3);
+            if (GWT) GWT[i] = Math.min(1, GWT[i] + soak * 0.15);
+          }
           W[i] = now;
         }
         total += amount; cells++;
@@ -550,4 +563,9 @@ function galeStep(world, simDt) {
     }
   }
   world.dirty = true;
+}
+
+function smoothSat(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }

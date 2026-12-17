@@ -3904,3 +3904,33 @@ biome (dun brown in the natural view) and has its own line in Graphs, **Invasive
 On a test plot cleared next to an abandoned field, with this off the whole plot had climbed to brush
 and grassland by year 28. With it on, about a third of the plot was still invasive weedland at year
 28, while the rest, nearer the forest, climbed slowly behind it.
+
+## Water: darker, glacial flour, and storms at the scale of the map
+
+**Darker water.** Lakes, rivers and the sea are a deeper, darker blue by default, closer to how
+water looks from above, where little light comes back out of it. Tropical shallows are still
+turquoise, cold seas still dark green-blue.
+
+**Glacial flour** (`sim/flour.js`). A glacier grinds the rock under it to a powder so fine it
+stays suspended in the meltwater for days. The meltwater running out from under the ice is
+loaded with it (`world.flour`), and the current carries it downstream, a few cells every few
+frames. In still water it spreads slowly and settles only a little at a time. A river carrying it
+runs **milky grey-green**, not brown, because its load is rock flour rather than soil. A lake it
+hangs in glows **bright turquoise**: the light scattered off the suspended powder is what gives
+lakes below glaciers their colour. Out at sea it is soon lost in the silt plume.
+
+**Storm rain mostly soaks in.** A storm used to put most of its rain on the surface as running
+water, so a rainstorm sent visible sheets of water down every hillside. That reads wrong at the
+scale of a map cell, and more so on a 512 or 1024 map. Now:
+
+- Rain runs off the surface only from ground that is saturated, bare rock or paved, and even then
+  only part of it. The rest goes into the soil and on down to the water table, which feeds the
+  streams from below in the days after (sim/groundwater.js).
+- A thin sheet of water on land off the stream network has to be deeper to be drawn at all, and
+  deeper the bigger the map (about 1.5× the old depth at 256, 2.1× at 512, 3× at 1024). Streams,
+  rivers and real lakes draw as before.
+- Still, shallow standing water dries out faster (Stagnant water evaporation 8 → 14 for new
+  simulations), so storm pools don't linger as small lakes.
+
+On a test map hit by six large storms at once, the share of land showing water off the stream
+network went from 7.5% to 4.5%. With only the usual weather on the same map it is about 3.5%.

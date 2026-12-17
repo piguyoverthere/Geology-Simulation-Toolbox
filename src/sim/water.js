@@ -30,7 +30,7 @@ export const waterParams = {
   deposit: 0.2,        // Kd: settling rate
   evaporate: 0.02,     // Ke
   summerEvap: 2,       // evaporation from open water is multiplied by up to this in midsummer
-  stagnantEvap: 8,     // still, shallow standing water on land (puddles, ponds, swampy sheets) evaporates this many times faster
+  stagnantEvap: 14,    // still, shallow standing water on land (puddles, ponds, swampy sheets) evaporates this many times faster
   infiltration: 0.25,  // depth per second shallow water on land soaks into the soil (dry soil, plants: faster)
   minTilt: 0.02,       // keeps a little erosion going on near-flat river beds
   critSpeed: 0.4,      // flow slower than this cannot lift grains off the bed (Hjulström/Shields threshold)

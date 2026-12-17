@@ -16,6 +16,7 @@ import { phenologyStep } from './sim/phenology.js';
 import { updateForestComposition, steadySiteInputs } from './sim/species.js';
 import { weatherStep, weatherParams } from './sim/weather.js';
 import { glacierFlow, glacierBalance, glacierParams } from './sim/glacier.js';
+import { flourStep } from './sim/flour.js';
 import { coastParams, coastStep, seaStep, tideLevel, drownedGrassStep } from './sim/coast.js';
 import { qualityParams } from './sim/waterQuality.js';
 import { oceanParams } from './sim/ocean.js';
@@ -1035,6 +1036,7 @@ class App {
       }
       // (the other every-ten-frames steps each on a frame of its own, so no one frame carries them all)
       if (this.frame % 10 === 1) { phenologyStep(this.world); glacierBalance(this.world); }
+      if (this.frame % 6 === 4) flourStep(this.world); // (glacial flour carried down the meltwater rivers)
       if (this.frame % 10 === 6) coastStep(this.world);
       // Look for slopes about to fail a few times a second (scaled with sim speed)
       if (this.frame % 10 === 5 && this.sim.vegetation) compositionStep(this.world);

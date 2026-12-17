@@ -245,7 +245,8 @@ export class TerrainRenderer {
   update(force = false) {
     const w = this.world;
     if (!w.dirty && !force) return;
-    const F = this.syncFields(w); // (the grids, gathered once: see syncFields)
+    const F = this.syncFields(w);
+    const RIN = w.riverInflow, visK = Math.max(1.5, 1.5 * Math.sqrt(w.N / 256)); // (the grids, gathered once: see syncFields)
     if (force) { this.dispD = null; this.wVis = null; } // (a new or reloaded map: draw its water as it is)
     w.dirty = false;
     const N = F.N, H = F.height, D = F.water, S = F.sediment, BASE = F.baseline;
@@ -717,7 +718,11 @@ export class TerrainRenderer {
         // (hysteresis: water comes into view above 0.1 deep and only goes again below 0.06, so a
         // sheet hovering around the line doesn't blink)
         if (!this.wVis || this.wVis.length !== D.length) this.wVis = new Uint8Array(D.length);
-        this.wVis[i] = d > 0.1 ? 1 : d < 0.06 ? 0 : this.wVis[i];
+        // (on land off the stream network, a sheet of storm water has to be deeper to show, and the
+        // more so the bigger the map: at the scale of a 512 map a film of runoff over the hillside
+        // is far too thin to see, and only the streams and pools it gathers into would be)
+        const sheetK = h >= sea && !(RIN && RIN[i] > 0) ? visK : 1;
+        this.wVis[i] = d > 0.1 * sheetK ? 1 : d < 0.06 * sheetK ? 0 : this.wVis[i];
         if ((this.wVis[i] || dirtyStream) && ice < 0.2 && (this.showSea || !(h < sea))) { // (meltwater under a glacier stays hidden)
           this.wPos[i3 + 1] = h + d;
           const mud = Math.min(1, (S[i] / Math.max(d, 0.05)) * 4);
@@ -730,12 +735,22 @@ export class TerrainRenderer {
             base = mix(this.seaShallow, this.seaDeep, Math.min(1, d / 10), S4);
           } else {
             base = mix(WATER_SHALLOW, WATER_DEEP, deep, S4);
+            // Glacial flour: a meltwater river runs milky, a lake below a glacier glows turquoise
+            const fl = F.flour ? F.flour[i] : 0;
+            if (fl > 0.02) {
+              const fa = F.flowAvg ? F.flowAvg[i] : 0;
+              const still = (1 - smooth(0.08, 0.35, fa)) * smooth(0.3, 1.2, d);
+              mix(base, FLOUR_RIVER, Math.min(0.85, fl * 1.1) * (1 - still), base);
+              mix(base, FLOUR_LAKE, Math.min(0.9, fl * 1.4) * still, base);
+            }
             // A run of fish up the river (salmon and the like) turns it red
             if (F.runners && F.runners[i] > 0.1) base = mix(base, SALMON_RUN, Math.min(0.6, F.runners[i] * 0.5), S4);
             // Polluted rivers below towns run murky grey-brown
             if (mode !== 'landuse' && F.riverPollution && F.riverPollution[i] > 0.02) base = mix(base, DIRTY_RIVER, Math.min(0.92, Math.sqrt(F.riverPollution[i]) * 0.95), S4);
           }
-          let wc = mix(base, MUD, mud * 0.8, S4);
+          // (the load in a meltwater river is the grey rock flour itself, not brown soil)
+          const flourHere = !isSea && F.flour ? F.flour[i] : 0;
+          let wc = mix(base, MUD, mud * 0.8 * (1 - 0.85 * Math.min(1, flourHere * 1.5)), S4);
           if (isSea && F.silt && mode !== 'landuse') {
             // Dirty seawater: silt turns it brown, pollutants a murky olive (overlay: by quality)
             if (mode === 'quality') wc = qualityColor(waterQuality(w, i), S4);
@@ -1148,6 +1163,8 @@ export class TerrainRenderer {
       silt: null,
       sinceBare: null,
       invWeed: null,
+      flour: null,
+      flowAvg: null,
       sinter: null,
       snow: null,
       soil: null,
@@ -1268,6 +1285,8 @@ export class TerrainRenderer {
     F.silt = w.silt;
     F.sinceBare = w.sinceBare;
     F.invWeed = w.invWeed;
+    F.flour = w.flour;
+    F.flowAvg = w.flowAvg;
     F.sinter = w.sinter;
     F.snow = w.snow;
     F.soil = w.soil;
@@ -1366,15 +1385,17 @@ function niceStep(x) {
   return (m < 1.5 ? 1 : m < 2.25 ? 2 : m < 3.5 ? 2.5 : m < 7.5 ? 5 : 10) * p;
 }
 const DUNE = [0.86, 0.82, 0.62], CORAL_SAND = [0.97, 0.95, 0.88], MANGROVE = [0.12, 0.30, 0.16];
-const SEA_COLD_SHALLOW = [0.20, 0.38, 0.40], SEA_COLD_DEEP = [0.06, 0.20, 0.27];
-const SEA_TEMP_SHALLOW = [0.22, 0.48, 0.62], SEA_TEMP_DEEP = [0.08, 0.26, 0.48];
-const SEA_TROP_SHALLOW = [0.30, 0.78, 0.80], SEA_TROP_DEEP = [0.06, 0.38, 0.62];
+const SEA_COLD_SHALLOW = [0.15, 0.29, 0.31], SEA_COLD_DEEP = [0.04, 0.13, 0.18];
+const SEA_TEMP_SHALLOW = [0.15, 0.35, 0.48], SEA_TEMP_DEEP = [0.04, 0.16, 0.31];
+const SEA_TROP_SHALLOW = [0.22, 0.64, 0.68], SEA_TROP_DEEP = [0.04, 0.26, 0.46];
 const ICE = [0.80, 0.89, 0.97], ICE_DIRTY = [0.55, 0.55, 0.55];
 const ICE_THIN = [0.82, 0.93, 0.98], ICE_MID = [0.45, 0.72, 0.92], ICE_DEEP = [0.12, 0.28, 0.62];
 const DECID_NONE = [0.10, 0.32, 0.22], DECID_FULL = [0.95, 0.60, 0.12];
 const TWIGS = [0.40, 0.34, 0.29], FLUSH = [0.58, 0.80, 0.30], STRAW = [0.72, 0.64, 0.40];
 const AGE_YOUNG = [0.72, 0.86, 0.42], AGE_OLD = [0.05, 0.24, 0.10], NO_FOREST = [0.84, 0.82, 0.76];
-const WATER_SEA = [0.16, 0.42, 0.62], WATER_SHALLOW = [0.40, 0.68, 0.82], WATER_DEEP = [0.18, 0.45, 0.70], MUD = [0.55, 0.42, 0.28];
+const WATER_SEA = [0.10, 0.28, 0.42], WATER_SHALLOW = [0.24, 0.42, 0.48], WATER_DEEP = [0.08, 0.21, 0.31], MUD = [0.55, 0.42, 0.28];
+/** Glacial flour: milky grey-green in the rivers it is carried down, bright turquoise in lakes where it hangs. */
+const FLOUR_RIVER = [0.56, 0.66, 0.63], FLOUR_LAKE = [0.12, 0.58, 0.62];
 const BED_TMP = [0, 0, 0];
 const SPOT_WHITE = [0.97, 0.97, 0.96];
 const OV_LAND = [0.80, 0.80, 0.78], OV_SEA = [0.30, 0.38, 0.48];
