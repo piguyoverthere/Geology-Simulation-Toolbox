@@ -124,6 +124,16 @@ export function waterStep(world) {
     const edgeRow = z === 0 || z === N - 1;
     for (let x = 0; x < N; x++) {
       const i = z * N + x, f = i * 8;
+      // Dry ground with no water anywhere around it can neither send nor receive any: skip the
+      // sixteen pipe readings it would otherwise take to work that out. (A dry cell's own pipes
+      // were zeroed above, so no flux can be waiting in them.) Most of a map is dry most of the
+      // time, so this is most of the work of this pass.
+      if (D[i] === 0 && !edgeRow && x > 0 && x < N - 1
+        && D[i - 1] === 0 && D[i + 1] === 0 && D[i - N] === 0 && D[i + N] === 0
+        && D[i - N - 1] === 0 && D[i - N + 1] === 0 && D[i + N - 1] === 0 && D[i + N + 1] === 0) {
+        VX[i] = 0; VZ[i] = 0;
+        continue;
+      }
       let inflow = 0, outflow = 0, fx = 0, fz = 0;
       if (!edgeRow && x > 0 && x < N - 1) {
         for (let d = 0; d < 8; d++) {

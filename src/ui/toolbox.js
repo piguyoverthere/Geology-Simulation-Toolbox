@@ -283,6 +283,8 @@ export class Toolbox {
     // --- Display -----------------------------------------------------------------------------
     const dp = this.section('Display', false);
     dp.append(
+      slider('Smoothness', app.sim, 'frameBudget', 6, 40, 1,
+        'How long a frame may spend on the water before it stops and draws, in milliseconds. The water is by far the dearest thing in a frame, so this is what sets the frame rate on a big map: lower it for a smoother, more responsive view with the simulation running slower than the Sim speed asks for, raise it to push the simulation on at the cost of a choppier view. The read-out at the top shows the water steps actually run against the ones asked for.', this),
       slider('Resolution %', app.display, 'resolution', 25, 100, 5, 'How sharply the 3D view is drawn, as a share of your screen\'s full resolution (100 = full, the default). Slide it down for smoother running on a slow computer: the view gets blurrier but the simulation is the same. Remembered on this device.', this, () => app.applyResolution()),
     );
 

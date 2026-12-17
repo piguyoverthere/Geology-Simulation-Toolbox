@@ -244,13 +244,14 @@ export class TerrainRenderer {
   update(force = false) {
     const w = this.world;
     if (!w.dirty && !force) return;
+    const F = this.syncFields(w); // (the grids, gathered once: see syncFields)
     if (force) { this.dispD = null; this.wVis = null; } // (a new or reloaded map: draw its water as it is)
     w.dirty = false;
-    const N = w.N, H = w.height, D = w.water, S = w.sediment, BASE = w.baseline;
+    const N = F.N, H = F.height, D = F.water, S = F.sediment, BASE = F.baseline;
     const off = this.offset;
     const mode = this.colorMode;
-    const sea = w.seaLevel;
-    const LV = w.lava, LT = w.lavaTemp, FI = w.fire, IC = w.ice;
+    const sea = F.seaLevel;
+    const LV = F.lava, LT = F.lavaTemp, FI = F.fire, IC = F.ice;
     // Sea colours from the water temperature (once per update)
     if (sea > -999) {
       const Tw = seaTemp();
@@ -327,11 +328,11 @@ export class TerrainRenderer {
           const t = Math.min(1, Math.max(0, (w.hardnessAt(h, i) - 0.1) / 0.8)) * 2;
           col = shade(t < 1 ? mix(HARD_SOFT, HARD_MID, t, S3) : mix(HARD_MID, HARD_HARD, t - 1, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'vegetation') {
-          col = shade(vegColor(w.vegetation[i], S3), 0.75 + 0.25 * ny, S3);
+          col = shade(vegColor(F.vegetation[i], S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'age') {
-          const v = w.vegetation[i];
+          const v = F.vegetation[i];
           col = v > 0.6
-            ? mix(AGE_YOUNG, AGE_OLD, w.forestAge[i], S3)
+            ? mix(AGE_YOUNG, AGE_OLD, F.forestAge[i], S3)
             : mix(NO_FOREST, AGE_YOUNG, smooth(0.45, 0.6, v) * 0.5, S3);
           shade(col, 0.75 + 0.25 * ny, col);
         } else if (mode === 'bare') {
@@ -339,17 +340,17 @@ export class TerrainRenderer {
           col = shade(mix(SOIL_COVER, this.rockColor(h, i), w.bareExposure(i, tan), S3), 0.7 + 0.3 * ny, S3);
         } else if (mode === 'species') {
           // Dominant species where there's forest; open ground and bare land pale
-          const d = w.domSpecies ? w.domSpecies[i] : -1, v = steadyCover(w, i); // (the cover now or its year's average, whichever is greater)
+          const d = F.domSpecies ? F.domSpecies[i] : -1, v = steadyCover(w, i); // (the cover now or its year's average, whichever is greater)
           col = shade(d >= 0 && v > 0.5 ? SPECIES[d].mapColor : v > 0.3 ? OPEN.mapColor : NO_FOREST, 0.75 + 0.25 * ny, S3);
         } else if (mode === 'chem') {
-          const c = w.soilChem ? w.soilChem[i] : 0;
+          const c = F.soilChem ? F.soilChem[i] : 0;
           col = shade(c < 0 ? mix(CHEM_NEUTRAL, CHEM_ACID, -c, S3) : mix(CHEM_NEUTRAL, CHEM_ALKALI, c, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'soil') {
           // Square-root scale so thin-but-present soil stands out from bare rock
-          const t = Math.sqrt(w.humus[i]) * 2;
+          const t = Math.sqrt(F.humus[i]) * 2;
           col = shade(t < 1 ? mix(SOIL_THIN, SOIL_MID, t, S3) : mix(SOIL_MID, SOIL_DEEP, t - 1, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'moisture') {
-          const m = w.soil ? w.soil[i] : 0;
+          const m = F.soil ? F.soil[i] : 0;
           col = shade(mix(DRY, WET, m, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'rock') {
           col = shade(this.rockColor(h, i), 0.7 + 0.3 * ny, S3);
@@ -363,17 +364,17 @@ export class TerrainRenderer {
           col = b === pick ? pc.slice() : (0.3 * pc[0] + 0.59 * pc[1] + 0.11 * pc[2] > 0.55 ? ONE_DARK : ONE_LIGHT).slice();
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'precip') {
-          col = shade(mix(PRECIP_DRY, PRECIP_WET, w.precip ? w.precip[i] : 0, S3), 0.75 + 0.25 * ny, S3);
+          col = shade(mix(PRECIP_DRY, PRECIP_WET, F.precip ? F.precip[i] : 0, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'snowDepth') {
-          const d = w.snow ? w.snow[i] : 0;
+          const d = F.snow ? F.snow[i] : 0;
           col = shade(d < 0.02 ? NO_SNOW : d < 1.5 ? mix(SNOW_THIN, SNOW_MID, d / 1.5, S3) : mix(SNOW_MID, SNOW_DEEP, Math.min(1, (d - 1.5) / 3), S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'decid') {
           // Share of the ground under deciduous trees (the ones that change colour and drop leaves)
-          const d = w.decid ? w.decid[i] : 0;
-          col = shade(w.vegetation[i] > 0.3 ? mix(DECID_NONE, DECID_FULL, Math.min(1, d / 0.8), S3) : NO_FOREST, 0.75 + 0.25 * ny, S3);
+          const d = F.decid ? F.decid[i] : 0;
+          col = shade(F.vegetation[i] > 0.3 ? mix(DECID_NONE, DECID_FULL, Math.min(1, d / 0.8), S3) : NO_FOREST, 0.75 + 0.25 * ny, S3);
         } else if (mode === 'coast') {
-          const sh = w.shore ? w.shore[i] : -1, m = w.marine ? marineShown(w, i) : -1, du = w.dune ? w.dune[i] : 0;
-          col = shade(w.mangrove && w.mangrove[i] > 0.3 ? MANGROVE : sh >= 0 ? SHORES[sh].color : m >= 0 ? marineColor(w, i, false, BED_TMP) : du > 0.3 ? DUNE : NO_FOREST, 0.75 + 0.25 * ny, S3);
+          const sh = F.shore ? F.shore[i] : -1, m = F.marine ? marineShown(w, i) : -1, du = F.dune ? F.dune[i] : 0;
+          col = shade(F.mangrove && F.mangrove[i] > 0.3 ? MANGROVE : sh >= 0 ? SHORES[sh].color : m >= 0 ? marineColor(w, i, false, BED_TMP) : du > 0.3 ? DUNE : NO_FOREST, 0.75 + 0.25 * ny, S3);
         } else if (mode === 'topo') {
           // The ground exactly as it really looks, with the contour lines drawn on it: no tint or
           // band of colour over it, so the forest, bare rock, sand, snow, rivers and towns between
@@ -406,66 +407,66 @@ export class TerrainRenderer {
         } else if (mode === 'temp') {
           // Today's temperature (annual mean + season); under the sea, the water's
           const wt = waterTempAt(w, i);
-          let t = wt !== null ? wt : w.temperature[i] + seasonalAt(w, i);
+          let t = wt !== null ? wt : F.temperature[i] + seasonalAt(w, i);
           // (volcanic zones, sim/vzones.js: the hot ground warmer the hotter it is, the springs and
           // their mats at their water's heat, the vents and rifts near boiling)
-          if (w.geoHeat && w.geoHeat[i] > 0.05) t = Math.max(t, t + 30 * Math.pow(w.geoHeat[i], 1.5));
-          if (w.hotSpring && w.hotSpring[i] > 0) t = Math.max(t, w.hotSpring[i]);
-          else if (w.thermoMat && w.thermoMat[i] > 0) t = Math.max(t, w.thermoMat[i]);
-          if (w.fumarole && w.fumarole[i] > 0) t = Math.max(t, 70 + 25 * Math.min(1, w.fumarole[i]));
-          if (w.surgeHeat && w.surgeHeat[i] > 0) t = Math.max(t, 30 + 400 * w.surgeHeat[i]); // (scorched by an eruption's surge)
+          if (F.geoHeat && F.geoHeat[i] > 0.05) t = Math.max(t, t + 30 * Math.pow(F.geoHeat[i], 1.5));
+          if (F.hotSpring && F.hotSpring[i] > 0) t = Math.max(t, F.hotSpring[i]);
+          else if (F.thermoMat && F.thermoMat[i] > 0) t = Math.max(t, F.thermoMat[i]);
+          if (F.fumarole && F.fumarole[i] > 0) t = Math.max(t, 70 + 25 * Math.min(1, F.fumarole[i]));
+          if (F.surgeHeat && F.surgeHeat[i] > 0) t = Math.max(t, 30 + 400 * F.surgeHeat[i]); // (scorched by an eruption's surge)
           col = shade(tempColor(t, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'trees') {
           // How closely the trees stand: pale open ground → dark, closed canopy
-          const td = w.treeDensity ? w.treeDensity[i] : 0;
+          const td = F.treeDensity ? F.treeDensity[i] : 0;
           col = shade(td < 0.02 ? mix(TREES_NONE, TREES_NONE, 0, S3) : td < 0.5 ? mix(TREES_SPARSE, TREES_MID, td * 2, S3) : mix(TREES_MID, TREES_DENSE, (td - 0.5) * 2, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'health') {
           // Forest health (young trees replacing the old): red = failing, yellow = struggling, green = renewing
-          const fh = w.forestHealth ? w.forestHealth[i] : 0;
-          col = w.vegetation[i] < 0.3 ? TREES_NONE.slice() : fh < 0.5 ? mix(HEALTH_BAD, HEALTH_MID, fh * 2, S3) : mix(HEALTH_MID, HEALTH_GOOD, (fh - 0.5) * 2, S3);
+          const fh = F.forestHealth ? F.forestHealth[i] : 0;
+          col = F.vegetation[i] < 0.3 ? TREES_NONE.slice() : fh < 0.5 ? mix(HEALTH_BAD, HEALTH_MID, fh * 2, S3) : mix(HEALTH_MID, HEALTH_GOOD, (fh - 0.5) * 2, S3);
           shade(col, 0.75 + 0.25 * ny, col);
         } else if (mode === 'wildlife') {
           // The most common animal here, its colour stronger where there are more of them
-          const da = w.animals && w.animals.length ? dominantAnimal(w, i) : null;
+          const da = F.animals && F.animals.length ? dominantAnimal(w, i) : null;
           col = da ? mix(WILD_NONE, da[0].color, Math.min(1, 0.35 + da[1] * 0.8), S3) : WILD_NONE.slice();
           shade(col, 0.75 + 0.25 * ny, col);
         } else if (mode === 'wind') {
-          col = shade(windColor(w.wind ? w.wind[i] : 0, S3), 0.75 + 0.25 * ny, S3);
+          col = shade(windColor(F.wind ? F.wind[i] : 0, S3), 0.75 + 0.25 * ny, S3);
         } else if (mode === 'slope') {
           const t = Math.min(1, slope / 0.35);
           col = mix(SLOPE_LO, SLOPE_HI, t, S3);
         } else if (mode === 'invasive') {
           // How much of the forest is the invasive pine: native forest green, invaded purple-red
-          const iv = w.invasive ? w.invasive[i] : 0, v = w.vegetation[i];
+          const iv = F.invasive ? F.invasive[i] : 0, v = F.vegetation[i];
           col = v < 0.4 ? INV_OPEN.slice() : mix(INV_NATIVE, INV_FULL, Math.min(1, iv), S3);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'fires') {
           // Wildfire history: each cell in the colour of the last fire to burn it (named fires each
           // their own colour, small ones a dull brown, fires still burning orange) over pale ground
-          const fid = w.fireScar ? w.fireScar[i] : 0;
-          col = mix(FIRE_BG_LO, FIRE_BG_HI, Math.min(1, w.vegetation[i]), S3);
+          const fid = F.fireScar ? F.fireScar[i] : 0;
+          col = mix(FIRE_BG_LO, FIRE_BG_HI, Math.min(1, F.vegetation[i]), S3);
           if (fid) mix(col, fireColor(w, fid, FIRE_TMP), 0.85, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'disease') {
           // Tree diseases: forest pale green, each disease in its own colour, stronger where heavier
-          const dd = w.treeDisease ? w.treeDisease[i] : 0, v = w.vegetation[i];
+          const dd = F.treeDisease ? F.treeDisease[i] : 0, v = F.vegetation[i];
           col = v < 0.4 ? INV_OPEN.slice() : DIS_HEALTHY.slice();
-          if (dd && DISEASE_BY_ID[dd]) mix(col, DISEASE_BY_ID[dd].color, 0.35 + 0.65 * Math.min(1, w.diseaseLoad[i]), col);
-          else if (w.roadDisease && w.roadDisease[i] && DISEASE_BY_ID[w.roadDisease[i]]) { // (a road carrying its spores: greyed)
-            col = [0.55, 0.55, 0.52]; mix(col, DISEASE_BY_ID[w.roadDisease[i]].color, 0.25 + 0.5 * Math.min(1, w.roadSpores[i]), col);
+          if (dd && DISEASE_BY_ID[dd]) mix(col, DISEASE_BY_ID[dd].color, 0.35 + 0.65 * Math.min(1, F.diseaseLoad[i]), col);
+          else if (F.roadDisease && F.roadDisease[i] && DISEASE_BY_ID[F.roadDisease[i]]) { // (a road carrying its spores: greyed)
+            col = [0.55, 0.55, 0.52]; mix(col, DISEASE_BY_ID[F.roadDisease[i]].color, 0.25 + 0.5 * Math.min(1, F.roadSpores[i]), col);
           }
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'fish') {
           // Fish in the sea: collapsed (red) through low (yellow) to plentiful (deep blue); land grey
-          if (h >= (w.meanSea > -999 ? w.meanSea : -1e9)) col = shade(FISH_LAND, 0.7 + 0.3 * ny, S3);
+          if (h >= (F.meanSea > -999 ? F.meanSea : -1e9)) col = shade(FISH_LAND, 0.7 + 0.3 * ny, S3);
           else {
-            const f = w.fishStock ? w.fishStock[i] : 0.9;
+            const f = F.fishStock ? F.fishStock[i] : 0.9;
             col = f < 0.2 ? mix(FISH_GONE, FISH_LOW, f / 0.2, S3) : mix(FISH_LOW, FISH_FULL, Math.min(1, (f - 0.2) / 0.7), S3);
-            if (w.zoneFlags && (w.zoneFlags[i] & 64) && (x + z) % 5 === 0) mix(col, FISH_RESERVE, 0.5, col); // (marine reserve)
+            if (F.zoneFlags && (F.zoneFlags[i] & 64) && (x + z) % 5 === 0) mix(col, FISH_RESERVE, 0.5, col); // (marine reserve)
           }
         } else if (OV_SIMPLE[mode]) {
           // The world-dynamics layers (sim/dynamics.js): each a colour ramp over grey land
-          const o = OV_SIMPLE[mode], sea = w.meanSea > -999 ? w.meanSea : -1e9;
+          const o = OV_SIMPLE[mode], sea = F.meanSea > -999 ? F.meanSea : -1e9;
           if (h < sea) col = OV_SEA.slice();
           else {
             const t = o.value(w, i);
@@ -478,48 +479,48 @@ export class TerrainRenderer {
           // billions)
           crustAgeAt(w, i, CA_OUT);
           col = ageColor(CA_OUT.age).slice();
-          if (h < (w.meanSea > -999 ? w.meanSea : -1e9)) mix(col, OV_SEA, 0.45, col);
+          if (h < (F.meanSea > -999 ? F.meanSea : -1e9)) mix(col, OV_SEA, 0.45, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'volcanic') {
           // Volcanic zones: the zone pale red (its edge dark red), hotter ground warmer; hot springs
           // turquoise, geysers white, sulfur vents yellow, sinter cream, microbial mats by temperature
-          const sea = w.meanSea > -999 ? w.meanSea : -1e9, M = w.vzMask, k = M ? M[i] : 0;
+          const sea = F.meanSea > -999 ? F.meanSea : -1e9, M = F.vzMask, k = M ? M[i] : 0;
           col = h < sea ? OV_SEA.slice() : OV_LAND.slice();
-          const heat = w.geoHeat ? w.geoHeat[i] : 0;
+          const heat = F.geoHeat ? F.geoHeat[i] : 0;
           if (heat > 0.02) mix(col, VZ_HOT, Math.min(0.7, heat * 0.8), col);
           if (k) {
             mix(col, VZ_ZONE, 0.25, col);
             const edge = (x > 0 && M[i - 1] !== k) || (x < N - 1 && M[i + 1] !== k) || (z > 0 && M[i - N] !== k) || (z < N - 1 && M[i + N] !== k);
             if (edge) col = VZ_EDGE.slice();
           }
-          if (w.thermoMat && w.thermoMat[i] > 0) col = matColor(w.thermoMat[i]).slice();
-          if (w.sinter && w.sinter[i] > 0.05) mix(col, SINTER, Math.min(0.9, 0.4 + w.sinter[i]), col);
-          if (w.fumarole && w.fumarole[i] > 0) col = SULFUR.slice();
-          if (w.hotSpring && w.hotSpring[i] > 0) col = (w.geysers && w.geysers[i] ? GEYSER : SPRING).slice();
+          if (F.thermoMat && F.thermoMat[i] > 0) col = matColor(F.thermoMat[i]).slice();
+          if (F.sinter && F.sinter[i] > 0.05) mix(col, SINTER, Math.min(0.9, 0.4 + F.sinter[i]), col);
+          if (F.fumarole && F.fumarole[i] > 0) col = SULFUR.slice();
+          if (F.hotSpring && F.hotSpring[i] > 0) col = (F.geysers && F.geysers[i] ? GEYSER : SPRING).slice();
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'underground') {
           // Underground: groundwater from dry (sand) to full (deep blue), hot groundwater purple-red;
           // the magma chambers glowing orange (brighter the fuller), each zone's edge dark red
-          const g = w.groundwater ? w.groundwater[i] : 0.5, t = w.gwTemp ? w.gwTemp[i] : 0;
+          const g = F.groundwater ? F.groundwater[i] : 0.5, t = F.gwTemp ? F.gwTemp[i] : 0;
           col = mix(UG_DRY, UG_WET, Math.min(1, g), S3);
           if (t > 25) mix(col, UG_HOT, Math.min(0.8, (t - 25) / 70), col);
-          for (const zn of w.vzones || []) {
+          for (const zn of F.vzones || []) {
             const c = zn.ch;
             if (!c) continue;
             const d = Math.hypot(x - c.x, z - c.z) / c.R;
             if (d < 1) mix(col, UG_MAGMA, (0.45 + 0.5 * Math.min(1, zn.fill || 0)) * (1 - d * d * 0.6), col);
             else if (d < 1.08) col = UG_RIM.slice();
           }
-          const M = w.vzMask, k = M ? M[i] : 0;
+          const M = F.vzMask, k = M ? M[i] : 0;
           if (k && ((x > 0 && M[i - 1] !== k) || (x < N - 1 && M[i + 1] !== k) || (z > 0 && M[i - N] !== k) || (z < N - 1 && M[i + N] !== k))) col = VZ_EDGE.slice();
           shade(col, 0.8 + 0.2 * ny, col);
         } else if (mode === 'minerals') {
           // Water minerals & pH: water coloured by its pH (acid orange-red, neutral green-grey,
           // alkaline blue-violet), deeper the more mineral-laden; dry land grey, sinter cream
-          const wet = DD[i] > 0.02 || h < (w.meanSea > -999 ? w.meanSea : -1e9);
-          if (!wet) { col = OV_LAND.slice(); if (w.sinter && w.sinter[i] > 0.05) mix(col, SINTER, 0.8, col); }
+          const wet = DD[i] > 0.02 || h < (F.meanSea > -999 ? F.meanSea : -1e9);
+          if (!wet) { col = OV_LAND.slice(); if (F.sinter && F.sinter[i] > 0.05) mix(col, SINTER, 0.8, col); }
           else {
-            const ph = w.waterPH ? w.waterPH[i] : 7, m = w.waterMineral ? w.waterMineral[i] : 0.1;
+            const ph = F.waterPH ? F.waterPH[i] : 7, m = F.waterMineral ? F.waterMineral[i] : 0.1;
             col = ph < 7 ? mix(PH_NEUTRAL, PH_ACID, Math.min(1, (7 - ph) / 4.5), S3) : mix(PH_NEUTRAL, PH_ALK, Math.min(1, (ph - 7) / 2), S3);
             shade(col, 1.25 - 0.55 * Math.min(1, m), col);
           }
@@ -527,40 +528,40 @@ export class TerrainRenderer {
         } else if (mode === 'permafrost') {
           // Permafrost: frozen ground blue (deeper the more ice), near to thawing pale cyan, thawing
           // now red, thawed brown; ground that was never frozen grey
-          const pf = w.permafrost ? w.permafrost[i] : 0, th = w.pfThawed ? w.pfThawed[i] : 0, now = w.pfThawing ? w.pfThawing[i] : 0;
-          if (h < (w.meanSea > -999 ? w.meanSea : -1e9)) col = PF_SEA.slice();
+          const pf = F.permafrost ? F.permafrost[i] : 0, th = F.pfThawed ? F.pfThawed[i] : 0, now = F.pfThawing ? F.pfThawing[i] : 0;
+          if (h < (F.meanSea > -999 ? F.meanSea : -1e9)) col = PF_SEA.slice();
           else if (now > 0.3) col = PF_THAWING.slice();
-          else if (pf > 0.05) col = mix(PF_EDGE, PF_FROZEN, w.temperature[i] < -3 ? Math.min(1, 0.4 + pf * 0.6) : 0.15, S3);
+          else if (pf > 0.05) col = mix(PF_EDGE, PF_FROZEN, F.temperature[i] < -3 ? Math.min(1, 0.4 + pf * 0.6) : 0.15, S3);
           else if (th > 0.05) col = mix(PF_NONE, PF_THAWED, Math.min(1, 0.4 + th), S3);
           else col = PF_NONE.slice();
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'fungi') {
           // Fungal diversity: none (pale) through some (green) to rich (deep violet); honey-mushroom
           // root rot over it in orange, red where it's killing the trees
-          const fg = w.fungi ? w.fungi[i] : 0, rr = w.rootRot ? w.rootRot[i] : 0;
+          const fg = F.fungi ? F.fungi[i] : 0, rr = F.rootRot ? F.rootRot[i] : 0;
           col = fg < 0.4 ? mix(FU_NONE, FU_SOME, fg / 0.4, S3) : mix(FU_SOME, FU_RICH, Math.min(1, (fg - 0.4) / 0.45), S3);
           if (rr > 0.03) mix(col, rr > 0.55 ? FU_KILL : FU_ROT, Math.min(1, 0.3 + rr), col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'fireFollowers') {
           // Fire followers: fireweed (magenta) and fire poppies (orange) on recent small burns
           // (pale ash); burns too big for them dark grey; the rest of the land pale green-grey
-          const fw = w.fireweed ? w.fireweed[i] : 0, fp = w.firePoppy ? w.firePoppy[i] : 0, su = w.burnSuit ? w.burnSuit[i] : 0;
-          const big = w.burnt[i] > 0.15 && su < 0.1;
-          col = w.fire[i] > 0 ? FF_FIRE.slice() : big ? FF_BIG.slice() : su > 0.05 ? mix(FF_BG, FF_ASH, Math.min(1, su * 1.5), S3) : FF_BG.slice();
+          const fw = F.fireweed ? F.fireweed[i] : 0, fp = F.firePoppy ? F.firePoppy[i] : 0, su = F.burnSuit ? F.burnSuit[i] : 0;
+          const big = F.burnt[i] > 0.15 && su < 0.1;
+          col = F.fire[i] > 0 ? FF_FIRE.slice() : big ? FF_BIG.slice() : su > 0.05 ? mix(FF_BG, FF_ASH, Math.min(1, su * 1.5), S3) : FF_BG.slice();
           if (fw > 0.03) mix(col, FF_WEED, Math.min(1, fw * 1.3), col);
           if (fp > 0.03) mix(col, FF_POPPY, Math.min(1, fp * 1.5), col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'pollinators') {
           // Bees and the like: none (grey) to plenty (golden yellow); farmland outlined darker
-          const p = w.pollinators ? Math.min(1, w.pollinators[i]) : 0;
+          const p = F.pollinators ? Math.min(1, F.pollinators[i]) : 0;
           col = mix(POL_NONE, POL_FULL, p, S3);
-          if (w.landUse && w.landUse[i] === 1 && (x + z) % 4 === 0) mix(col, POL_FIELD, 0.45, col);
+          if (F.landUse && F.landUse[i] === 1 && (x + z) % 4 === 0) mix(col, POL_FIELD, 0.45, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'fuel') {
           // Fuel on the forest floor: little (green), building (yellow), heavy enough for a crown fire (red)
-          const f = w.fuel ? w.fuel[i] : 0, v = w.vegetation[i];
+          const f = F.fuel ? F.fuel[i] : 0, v = F.vegetation[i];
           col = v < 0.2 ? FUEL_NONE.slice() : f < 0.35 ? mix(FUEL_LOW, FUEL_MID, f / 0.35, S3) : mix(FUEL_MID, FUEL_HIGH, Math.min(1, (f - 0.35) / 0.45), S3);
-          if (w.fireGuard && w.fireGuard[i] > 0.05 && ((x + z) % 6 === 0)) mix(col, FUEL_GUARD, 0.5, col); // (hatched where towns fight fires)
+          if (F.fireGuard && F.fireGuard[i] > 0.05 && ((x + z) % 6 === 0)) mix(col, FUEL_GUARD, 0.5, col); // (hatched where towns fight fires)
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'carbon') {
           // Carbon held in the trees and soil: bare ground pale, old dense forest deep green-black
@@ -568,19 +569,19 @@ export class TerrainRenderer {
           col = shade(c < 0.4 ? mix(CARB_LOW, CARB_MID, c / 0.4, S3) : mix(CARB_MID, CARB_HIGH, (c - 0.4) / 0.6, S3), 0.72 + 0.28 * ny, S3);
         } else if (mode === 'groundwater') {
           // How much water is in the ground: dry ground sandy, a full aquifer deep blue
-          const g = w.groundwater ? w.groundwater[i] : 0;
+          const g = F.groundwater ? F.groundwater[i] : 0;
           col = shade(g < 0.5 ? mix(GW_DRY, GW_MID, g / 0.5, S3) : mix(GW_MID, GW_FULL, (g - 0.5) / 0.5, S3), 0.72 + 0.28 * ny, S3);
         } else if (mode === 'gwChange') {
           // Drawn down by pumping (red) or as it would be (pale); sunk ground (subsidence) darker
-          const g = w.groundwater ? w.groundwater[i] : 0, nat = w.gwNatural ? w.gwNatural[i] : g;
+          const g = F.groundwater ? F.groundwater[i] : 0, nat = F.gwNatural ? F.gwNatural[i] : g;
           const drop = Math.max(0, Math.min(1, (nat - g) / Math.max(0.05, nat)));
           col = mix(GW_SAME, GW_DOWN, Math.sqrt(drop), S3);
-          if (w.subsided && w.subsided[i] > 0.05) mix(col, GW_SUNK, Math.min(1, w.subsided[i] / 1.5) * 0.7, col);
+          if (F.subsided && F.subsided[i] > 0.05) mix(col, GW_SUNK, Math.min(1, F.subsided[i] / 1.5) * 0.7, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'population') {
           // People per cell as a heatmap (log scale: a village shows as well as a city): the land a
           // muted grey, then deep purple through red and orange to pale yellow where it's crowded
-          const p = w.popDensity ? w.popDensity[i] : 0;
+          const p = F.popDensity ? F.popDensity[i] : 0;
           if (p < 0.3) col = shade(POP_BG, 0.7 + 0.3 * ny, S3);
           else {
             const t = Math.min(1, Math.log(1 + p) / Math.log(1 + 60));
@@ -589,58 +590,58 @@ export class TerrainRenderer {
           }
         } else if (mode === 'air') {
           // Smoke and acid rain: clean air pale, thick smoke dark brown-grey
-          const ap = Math.min(1, Math.sqrt((w.airPollution ? w.airPollution[i] : 0) + (w.fireSmoke ? w.fireSmoke[i] : 0)) * 0.9);
+          const ap = Math.min(1, Math.sqrt((F.airPollution ? F.airPollution[i] : 0) + (F.fireSmoke ? F.fireSmoke[i] : 0)) * 0.9);
           col = mix(AIR_CLEAN, AIR_DIRTY, ap, S3);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'landuse') {
           // Land use, plainly: what each cell is used for in flat colours, with nothing drawn over it
           // (no pollution stains, murky water, clouds or fog), and plantations outlined
-          const lu = w.landUse ? w.landUse[i] : 0;
+          const lu = F.landUse ? F.landUse[i] : 0;
           if (!lu) {
-            const v = w.vegetation[i];
+            const v = F.vegetation[i];
             col = mix(LU_OPEN, LU_WILD, Math.min(1, v * 1.3), S3);
           } else {
-            col = (lu === 2 && w.townCore && w.townCore[i] ? LU_CORE : LU_COLORS[lu] || LU_OPEN).slice();
-            if (lu === 1 && w.irrigated && w.irrigated[i]) mix(col, LU_IRRIGATED, 0.35, col);
+            col = (lu === 2 && F.townCore && F.townCore[i] ? LU_CORE : LU_COLORS[lu] || LU_OPEN).slice();
+            if (lu === 1 && F.irrigated && F.irrigated[i]) mix(col, LU_IRRIGATED, 0.35, col);
             if (lu === 10) {
-              if (w.timberRest && w.timberRest[i]) mix(col, LU_RESTING, 0.65, col); // (resting: soil recovering)
-              else if (w.vegetation[i] < 0.5) mix(col, LU_FELLED, 0.6, col); // (felled, regrowing)
+              if (F.timberRest && F.timberRest[i]) mix(col, LU_RESTING, 0.65, col); // (resting: soil recovering)
+              else if (F.vegetation[i] < 0.5) mix(col, LU_FELLED, 0.6, col); // (felled, regrowing)
               // (the plantation's edge: a dark line where it meets anything else)
-              const o = w.civOwner[i];
-              const edge = (j) => w.landUse[j] !== 10 || w.civOwner[j] !== o;
+              const o = F.civOwner[i];
+              const edge = (j) => F.landUse[j] !== 10 || F.civOwner[j] !== o;
               if ((x > 0 && edge(i - 1)) || (x < N - 1 && edge(i + 1)) || (z > 0 && edge(i - N)) || (z < N - 1 && edge(i + N))) col = LU_EDGE.slice();
             }
           }
-          if (w.footpath && w.footpath[i]) col = FOOTPATH.slice();
+          if (F.footpath && F.footpath[i]) col = FOOTPATH.slice();
           shade(col, 0.72 + 0.28 * ny, col);
         } else {
           col = this.naturalColor(h, slope, tan, h - BASE[i], DD[i], i);
           // Stained, fouled banks along polluted rivers
-          if (w.riverPollution && w.riverPollution[i] > 0.05 && DD[i] < 0.1) mix(col, POLLUTED_BANK, Math.min(0.5, Math.sqrt(w.riverPollution[i]) * 0.45), col);
+          if (F.riverPollution && F.riverPollution[i] > 0.05 && DD[i] < 0.1) mix(col, POLLUTED_BANK, Math.min(0.5, Math.sqrt(F.riverPollution[i]) * 0.45), col);
           // Forest taken over by the invasive pine: a darker, bluer, uniform green
-          if (w.invasive && w.invasive[i] > 0.05 && w.vegetation[i] > 0.5 && !(w.landUse && w.landUse[i])) mix(col, INVASIVE, Math.min(0.6, w.invasive[i] * 0.6), col);
+          if (F.invasive && F.invasive[i] > 0.05 && F.vegetation[i] > 0.5 && !(F.landUse && F.landUse[i])) mix(col, INVASIVE, Math.min(0.6, F.invasive[i] * 0.6), col);
           // Land worn out by overgrazing: bare, sandy, desert-like
-          if (w.degraded && w.degraded[i] > 0.1) mix(col, DEGRADED, Math.min(0.75, w.degraded[i] * 0.8), col);
+          if (F.degraded && F.degraded[i] > 0.1) mix(col, DEGRADED, Math.min(0.75, F.degraded[i] * 0.8), col);
           // Footpaths: a narrow, pale trodden trail
-          if (w.footpath && w.footpath[i]) mix(col, FOOTPATH, 0.75, col);
+          if (F.footpath && F.footpath[i]) mix(col, FOOTPATH, 0.75, col);
           // (sim/dynamics.js) bark beetles reddening the conifers; ruins under the regrowth; salt
           // crust on worn-out irrigated land; pest-blighted fields
-          if (w.barkBeetle && w.barkBeetle[i] > 0.1) mix(col, BARK_BEETLE, Math.min(0.6, w.barkBeetle[i] * 0.7), col);
-          if (w.ruins && w.ruins[i] > 0.05) mix(col, (x % 3 === 0 || z % 3 === 0) ? RUIN_A : RUIN_B, Math.min(0.75, w.ruins[i]) * (1 - 0.6 * smooth(0.5, 0.9, w.vegetation[i])), col);
-          if (w.soilSalt && w.soilSalt[i] > 0.15) mix(col, SALT_CRUST, Math.min(0.8, (w.soilSalt[i] - 0.15) * 1.4), col);
+          if (F.barkBeetle && F.barkBeetle[i] > 0.1) mix(col, BARK_BEETLE, Math.min(0.6, F.barkBeetle[i] * 0.7), col);
+          if (F.ruins && F.ruins[i] > 0.05) mix(col, (x % 3 === 0 || z % 3 === 0) ? RUIN_A : RUIN_B, Math.min(0.75, F.ruins[i]) * (1 - 0.6 * smooth(0.5, 0.9, F.vegetation[i])), col);
+          if (F.soilSalt && F.soilSalt[i] > 0.15) mix(col, SALT_CRUST, Math.min(0.8, (F.soilSalt[i] - 0.15) * 1.4), col);
           // (volcanic zones, sim/vzones.js) fresh ash grey; sinter terraces cream; microbial mats in
           // their bands; yellow sulfur crust round the vents; turquoise hot pools
-          if (w.ashFall && w.ashFall[i] > 0.03) mix(col, ASH_GROUND, Math.min(0.92, 0.25 + w.ashFall[i] * 1.2), col);
-          if (w.sinter && w.sinter[i] > 0.04) mix(col, SINTER, Math.min(0.85, 0.3 + w.sinter[i] * 0.8), col);
-          if (w.thermoMat && w.thermoMat[i] > 0) mix(col, matColor(w.thermoMat[i]), 0.8, col);
-          if (w.fumarole && w.fumarole[i] > 0) mix(col, SULFUR, 0.7, col);
-          if (w.hotSpring && w.hotSpring[i] > 0) mix(col, SPRING, 0.75, col);
+          if (F.ashFall && F.ashFall[i] > 0.03) mix(col, ASH_GROUND, Math.min(0.92, 0.25 + F.ashFall[i] * 1.2), col);
+          if (F.sinter && F.sinter[i] > 0.04) mix(col, SINTER, Math.min(0.85, 0.3 + F.sinter[i] * 0.8), col);
+          if (F.thermoMat && F.thermoMat[i] > 0) mix(col, matColor(F.thermoMat[i]), 0.8, col);
+          if (F.fumarole && F.fumarole[i] > 0) mix(col, SULFUR, 0.7, col);
+          if (F.hotSpring && F.hotSpring[i] > 0) mix(col, SPRING, 0.75, col);
           // Civilization: fields in a patchwork of crops, towns, roads
-          if (w.landUse && w.landUse[i]) {
-            const lu = w.landUse[i];
-            if (lu === 1) { mix(col, ((x >> 1) + (z >> 1)) & 1 ? FIELD_A : FIELD_B, 0.65, col); if (w.cropPest && w.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, w.cropPest[i] * 0.8), col); }
-            else if (lu === 2 && w.townCore && w.townCore[i]) mix(col, (x % 3 === 0 || z % 3 === 0) ? CORE_STREET : ((x * 5 + z * 11) % 4 === 0 ? CORE_ROOF : CORE_BLOCK), 0.97, col); // (downtown: solid blocks and streets)
-            else if (lu === 2) mix(col, ((x * 7 + z * 13) % 5) < 2 ? TOWN_ROOF : TOWN_PAVE, 0.9 * w.paved[i], col);
+          if (F.landUse && F.landUse[i]) {
+            const lu = F.landUse[i];
+            if (lu === 1) { mix(col, ((x >> 1) + (z >> 1)) & 1 ? FIELD_A : FIELD_B, 0.65, col); if (F.cropPest && F.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, F.cropPest[i] * 0.8), col); }
+            else if (lu === 2 && F.townCore && F.townCore[i]) mix(col, (x % 3 === 0 || z % 3 === 0) ? CORE_STREET : ((x * 5 + z * 11) % 4 === 0 ? CORE_ROOF : CORE_BLOCK), 0.97, col); // (downtown: solid blocks and streets)
+            else if (lu === 2) mix(col, ((x * 7 + z * 13) % 5) < 2 ? TOWN_ROOF : TOWN_PAVE, 0.9 * F.paved[i], col);
             else if (lu === 7) mix(col, DAM, 0.95, col);
             else if (lu === 8) mix(col, CANAL, 0.85, col);
             else if (lu === 9) mix(col, SEWER, 0.9, col);
@@ -648,26 +649,26 @@ export class TerrainRenderer {
             else if (lu === 12) mix(col, SPOIL, 0.9, col);
             else if (lu === 10) {
               // A timber plantation: even rows of planted trees; felled stands bare, brown with slash
-              const v = w.vegetation[i];
+              const v = F.vegetation[i];
               if (v < 0.5) mix(col, CLEARCUT, Math.min(0.85, (0.55 - v) * 1.8), col);
               else mix(col, (x + 2 * z) % 3 === 0 ? PLANTATION_ROW : PLANTATION, 0.4, col);
             }
             else if (lu === 14) mix(col, ((x * 7 + z * 5) % 3) === 0 ? QUAY_DARK : BOULDER, 0.95, col);
             else if (lu === 6) mix(col, (x * 5 + z * 3) % 3 === 0 ? QUAY_DARK : QUAY, 0.92, col);
             else if (lu === 5) mix(col, (x + z) & 1 ? HARBOR_A : HARBOR_B, 0.9, col);
-            else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * w.paved[i], col);
-            else if (lu === 3 && w.interstate && w.interstate[i]) { if (w.istDamage && w.istDamage[i]) mix(col, ((x + z) % 4 === 0) ? INTERSTATE_LINE : ASH_GROUND, 0.6, col); else mix(col, w.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); } // (dark asphalt, dashed centre line; closed under ash: grey, the odd cone)
-            else if (lu === 3 && w.paved[i] > 0.1) {
+            else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * F.paved[i], col);
+            else if (lu === 3 && F.interstate && F.interstate[i]) { if (F.istDamage && F.istDamage[i]) mix(col, ((x + z) % 4 === 0) ? INTERSTATE_LINE : ASH_GROUND, 0.6, col); else mix(col, F.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); } // (dark asphalt, dashed centre line; closed under ash: grey, the odd cone)
+            else if (lu === 3 && F.paved[i] > 0.1) {
               // A worn road fades and cracks toward the ground beside it
-              const rc = w.roadCond ? w.roadCond[i] : 1;
+              const rc = F.roadCond ? F.roadCond[i] : 1;
               mix(col, rc > 0.5 ? ROAD : ROAD_WORN, 0.9 * Math.min(1, rc * 1.6), col);
             }
           }
           // Logging roads: rutted dirt tracks (sim/civilization.js)
-          if (w.dirtRoad && w.dirtRoad[i] > 0.05 && !(w.landUse && w.landUse[i] === 3)) mix(col, (x * 3 + z * 7) % 5 === 0 ? DIRT_RUT : DIRT_ROAD, 0.85 * Math.min(1, w.dirtRoad[i] * 1.3), col);
+          if (F.dirtRoad && F.dirtRoad[i] > 0.05 && !(F.landUse && F.landUse[i] === 3)) mix(col, (x * 3 + z * 7) % 5 === 0 ? DIRT_RUT : DIRT_ROAD, 0.85 * Math.min(1, F.dirtRoad[i] * 1.3), col);
           // Trees killed by animals (bark beetles and the like): red-brown dying stands, grey snags
-          if (this.showVegetation && w.deadWood) {
-            const dw = w.deadWood[i], tk = w.treeKill ? w.treeKill[i] : 0;
+          if (this.showVegetation && F.deadWood) {
+            const dw = F.deadWood[i], tk = F.treeKill ? F.treeKill[i] : 0;
             if (tk > 0.05) mix(col, BEETLE_RED, Math.min(0.55, tk * 0.8), col);
             if (dw > 0.06) mix(col, DEAD_WOOD, Math.min(0.45, (dw - 0.06) * 1.0), col); // (fallen timber: fades as it rots)
           }
@@ -676,7 +677,7 @@ export class TerrainRenderer {
         // Glacier ice: blue-white, greyer where it carries rock debris
         if (col && ice > 0.02 && (mode === 'natural' || mode === 'ice')) {
           const t = Math.min(1, ice / 0.6);
-          const dirty = Math.min(0.5, (w.iceDebris ? w.iceDebris[i] : 0) * 2);
+          const dirty = Math.min(0.5, (F.iceDebris ? F.iceDebris[i] : 0) * 2);
           mix(col, mix(ICE, ICE_DIRTY, dirty, S4), t * 0.92, col);
         }
         if (col && SM && SM[i] < 1) mix(col, SPOT_WHITE, 0.9 * (1 - SM[i]), col);
@@ -711,7 +712,7 @@ export class TerrainRenderer {
         this.wPos[i3] = x - off;
         this.wPos[i3 + 2] = z - off;
         // Thin runoff films just darken the ground; draw a water surface only where it's a real stream/lake
-        const dirtyStream = mode !== 'landuse' && w.riverPollution && w.riverPollution[i] > 0.05 && d > 0.02;
+        const dirtyStream = mode !== 'landuse' && F.riverPollution && F.riverPollution[i] > 0.05 && d > 0.02;
         // (hysteresis: water comes into view above 0.1 deep and only goes again below 0.06, so a
         // sheet hovering around the line doesn't blink)
         if (!this.wVis || this.wVis.length !== D.length) this.wVis = new Uint8Array(D.length);
@@ -729,30 +730,30 @@ export class TerrainRenderer {
           } else {
             base = mix(WATER_SHALLOW, WATER_DEEP, deep, S4);
             // A run of fish up the river (salmon and the like) turns it red
-            if (w.runners && w.runners[i] > 0.1) base = mix(base, SALMON_RUN, Math.min(0.6, w.runners[i] * 0.5), S4);
+            if (F.runners && F.runners[i] > 0.1) base = mix(base, SALMON_RUN, Math.min(0.6, F.runners[i] * 0.5), S4);
             // Polluted rivers below towns run murky grey-brown
-            if (mode !== 'landuse' && w.riverPollution && w.riverPollution[i] > 0.02) base = mix(base, DIRTY_RIVER, Math.min(0.92, Math.sqrt(w.riverPollution[i]) * 0.95), S4);
+            if (mode !== 'landuse' && F.riverPollution && F.riverPollution[i] > 0.02) base = mix(base, DIRTY_RIVER, Math.min(0.92, Math.sqrt(F.riverPollution[i]) * 0.95), S4);
           }
           let wc = mix(base, MUD, mud * 0.8, S4);
-          if (isSea && w.silt && mode !== 'landuse') {
+          if (isSea && F.silt && mode !== 'landuse') {
             // Dirty seawater: silt turns it brown, pollutants a murky olive (overlay: by quality)
             if (mode === 'quality') wc = qualityColor(waterQuality(w, i), S4);
             else {
-              wc = mix(wc, SILT_WATER, Math.min(0.95, w.silt[i] * 1.2), S4);
-              wc = mix(wc, FOUL_WATER, Math.min(0.5, Math.sqrt(w.pollution[i]) * 0.4), S4); // (a thin plume still shows)
+              wc = mix(wc, SILT_WATER, Math.min(0.95, F.silt[i] * 1.2), S4);
+              wc = mix(wc, FOUL_WATER, Math.min(0.5, Math.sqrt(F.pollution[i]) * 0.4), S4); // (a thin plume still shows)
               // A plankton bloom turns it green (a red tide in warm water)
-              const pl = w.plankton ? w.plankton[i] : 0;
+              const pl = F.plankton ? F.plankton[i] : 0;
               if (pl > 0.3) wc = mix(wc, seaTemp() > 18 ? RED_TIDE : BLOOM, Math.min(0.6, (pl - 0.3) * 0.45), S4);
               // Surf: white water where the waves break along exposed shores, rolling in in bands
-              const sf = w.surf ? w.surf[i] : 0;
+              const sf = F.surf ? F.surf[i] : 0;
               if (sf > 0.05) {
-                const roll = 0.5 + 0.5 * Math.sin((w.time || 0) * 2.2 - (x * 0.9 + z * 0.7) * 0.35 + i * 0.13);
+                const roll = 0.5 + 0.5 * Math.sin((F.time || 0) * 2.2 - (x * 0.9 + z * 0.7) * 0.35 + i * 0.13);
                 wc = mix(wc, FOAM, Math.min(0.85, sf * (0.35 + 0.65 * roll * roll)), S4);
               }
             }
           }
           // Sea ice, cell by cell: thin new ice is grey and see-through, thick pack ice white
-          const si = isSea && w.seaIce ? w.seaIce[i] : 0;
+          const si = isSea && F.seaIce ? F.seaIce[i] : 0;
           const iced = si > 0.05;
           if (iced) wc = mix(wc, ICE_SEA, Math.min(1, si * 1.6), S4);
           this.wCol[i4] = wc[0] * wc[0]; this.wCol[i4 + 1] = wc[1] * wc[1]; this.wCol[i4 + 2] = wc[2] * wc[2];
@@ -760,18 +761,18 @@ export class TerrainRenderer {
           // (shallow water on land fades in and out rather than popping into view)
           if (!isSea && !iced) this.wCol[i4 + 3] *= Math.min(1, Math.max(0.08, (d - 0.04) / 0.14));
           // A bridge: its deck over the water
-          if (w.bridge && w.bridge[i] && w.paved[i] > 0.3) {
+          if (F.bridge && F.bridge[i] && F.paved[i] > 0.3) {
             const b = BRIDGE;
             this.wCol[i4] = b[0] * b[0]; this.wCol[i4 + 1] = b[1] * b[1]; this.wCol[i4 + 2] = b[2] * b[2]; this.wCol[i4 + 3] = 0.97;
           }
           // (polluted river water is murky: opaque even in a thin stream, so it shows)
-          if (mode !== 'landuse' && !isSea && w.riverPollution && w.riverPollution[i] > 0.05) this.wCol[i4 + 3] = Math.max(this.wCol[i4 + 3], Math.min(0.92, 0.55 + Math.sqrt(w.riverPollution[i]) * 0.5));
+          if (mode !== 'landuse' && !isSea && F.riverPollution && F.riverPollution[i] > 0.05) this.wCol[i4 + 3] = Math.max(this.wCol[i4 + 3], Math.min(0.92, 0.55 + Math.sqrt(F.riverPollution[i]) * 0.5));
           // (the mangrove canopy stands above the tide)
-          if (w.mangrove && w.mangrove[i] > 0.05) this.wCol[i4 + 3] *= 1 - 0.85 * Math.min(1, w.mangrove[i] * 1.2);
+          if (F.mangrove && F.mangrove[i] > 0.05) this.wCol[i4 + 3] *= 1 - 0.85 * Math.min(1, F.mangrove[i] * 1.2);
           // (the temperature map colours the sea by its water temperature: let it show through)
           if (mode === 'temp' && isSea) {
             // The temperature map shows the sea's own surface temperature, spot by spot
-            const tw = w.seaT && !Number.isNaN(w.seaT[i]) ? w.seaT[i] : seaTemp();
+            const tw = F.seaT && !Number.isNaN(F.seaT[i]) ? F.seaT[i] : seaTemp();
             const tc = tempColor(tw, S4);
             const sv = 0.85 + 0.15 * Math.min(1, d / 10); // (a touch darker over deep water)
             this.wCol[i4] = (tc[0] * sv) ** 2; this.wCol[i4 + 1] = (tc[1] * sv) ** 2; this.wCol[i4 + 2] = (tc[2] * sv) ** 2;
@@ -779,7 +780,7 @@ export class TerrainRenderer {
           }
           if (mode === 'quality' && isSea) this.wCol[i4 + 3] = 0.92;
           if (mode === 'wind' && isSea) {
-            const wc2 = windColor(w.wind ? w.wind[i] : 0, S4);
+            const wc2 = windColor(F.wind ? F.wind[i] : 0, S4);
             this.wCol[i4] = wc2[0] * wc2[0]; this.wCol[i4 + 1] = wc2[1] * wc2[1]; this.wCol[i4 + 2] = wc2[2] * wc2[2];
             this.wCol[i4 + 3] = 0.9;
           }
@@ -795,7 +796,7 @@ export class TerrainRenderer {
     // (and no water drawn standing far up above everything round it: a column of it, wherever it
     // came from, is drawn no higher than just over the highest surface beside it)
     {
-      const WP = this.wPos, WC = this.wCol, HH = w.height;
+      const WP = this.wPos, WC = this.wCol, HH = F.height;
       for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
         const i = z * N + x;
         if (WC[i * 4 + 3] <= 0) continue;
@@ -858,15 +859,16 @@ export class TerrainRenderer {
 
   /** The forest's colour from its species mix (falls back to the forest-type blend). Writes S4. */
   forestMix(w, i) {
-    const c = w.forestColor;
+    const F = this.fields || this.syncFields(this.world);
+    const c = F.forestColor;
     if (!c) return forestColor(w, i, S4);
     S4[0] = c[i * 3]; S4[1] = c[i * 3 + 1]; S4[2] = c[i * 3 + 2];
     // Seasons: the deciduous part of the canopy turns its autumn colours, then drops to bare twigs,
     // and comes back fresh green in spring. Evergreens just get a little spring flush.
-    if (!w.leafOn) return S4;
-    const d = w.decid ? w.decid[i] : 0;
+    if (!F.leafOn) return S4;
+    const d = F.decid ? F.decid[i] : 0;
     if (d > 0.005) {
-      const L = w.leafOn[i], a = w.autumn[i], DC = w.decidColor, AC = w.autumnColor, i3 = i * 3;
+      const L = F.leafOn[i], a = F.autumn[i], DC = F.decidColor, AC = F.autumnColor, i3 = i * 3;
       // Autumn colour is boosted so it reads through the open ground and evergreens mixed in
       const boost = 1 + 1.3 * Math.min(1, d * 1.4);
       for (let k = 0; k < 3; k++) {
@@ -875,15 +877,16 @@ export class TerrainRenderer {
         S4[k] = v < 0 ? 0 : v > 1 ? 1 : v;
       }
     }
-    const f = w.flush[i];
-    if (f > 0.01) mix(S4, FLUSH, f * (0.18 + 0.4 * Math.min(1, (w.decid ? w.decid[i] : 0) * 1.5)), S4);
+    const f = F.flush[i];
+    if (f > 0.01) mix(S4, FLUSH, f * (0.18 + 0.4 * Math.min(1, (F.decid ? F.decid[i] : 0) * 1.5)), S4);
     return S4;
   }
 
   /** Bedrock colour: the rock type's own colour, or plain strata browns when rock types are off. */
   rockColor(h, i) {
+    const F = this.fields || this.syncFields(this.world);
     const w = this.world;
-    if (w.rocksEnabled) return ROCKS[w.rockAt(h, i)].color;
+    if (F.rocksEnabled) return ROCKS[w.rockAt(h, i)].color;
     return mix(C.rockSoft, C.rockHard, w.hardnessAt(h, i), S1);
   }
 
@@ -898,16 +901,16 @@ export class TerrainRenderer {
   }
 
   naturalColor(h, slope, tan, change, water, i) {
-    const w = this.world;
+    const w = this.world, F = this.fields || this.syncFields(w);
     if (!this.showVegetation) return this.bareColor(h, slope, change, water, i);
     // Writes into scratch arrays: this runs for every vertex every frame, so avoid allocating
-    const v = w.vegetation[i];
-    const soil = w.soil ? w.soil[i] : 0.5;
-    const near = w.nearWater ? w.nearWater[i] : 0;
+    const v = F.vegetation[i];
+    const soil = F.soil ? F.soil[i] : 0.5;
+    const near = F.nearWater ? F.nearWater[i] : 0;
     const dry = 1 - smooth(DRY_SOIL - 0.1, DRY_SOIL + 0.1, soil);
     // Desert vs mesa follows the neighbourhood's slope so they form whole regions
-    const g = w.gentleSlope;
-    const steep = smooth(g * 0.95, g * 1.25, w.standSlope ? w.standSlope[i] : tan);
+    const g = F.gentleSlope;
+    const steep = smooth(g * 0.95, g * 1.25, F.standSlope ? F.standSlope[i] : tan);
 
     // Bare ground: brown soil, yellow desert sand where dry and flat, banded red mesa rock where dry and steep
     const bare = mix(C.barren, C.desert, dry * (1 - steep), S1);
@@ -916,41 +919,41 @@ export class TerrainRenderer {
     // Sparse cover: green grass on moist ground, olive scrub as it dries
     const low = mix(C.grass, C.shrub, 1 - smooth(0.28, 0.42, soil), S2);
     // Seasons: grass goes dormant (straw) in the cold and greens up brightly in spring
-    if (w.leafOn) {
-      const L = w.leafOn[i];
+    if (F.leafOn) {
+      const L = F.leafOn[i];
       if (L < 0.99) mix(low, STRAW, 0.7 * (1 - L), low);
-      const f = w.flush[i];
+      const f = F.flush[i];
       if (f > 0.01) mix(low, FLUSH, 0.45 * f, low);
     }
     // Forests take the colour of whichever type suits the spot (blended at the borders)
     const col = v < 0.5 ? mix(bare, low, smooth(0.12, 0.42, v), S3)
       // Old-growth forest is darker and denser than young regrowth
       // (turning leaves show even where the canopy is a little thinner)
-      : mix(low, shade(this.forestMix(w, i), 1.1 - 0.25 * w.forestAge[i] * (1 - (w.autumn ? w.autumn[i] : 0)), S4),
-        Math.max(smooth(0.55, 0.8, v), w.autumn && w.decid ? w.autumn[i] * Math.min(1, w.decid[i] * 1.5) * smooth(0.45, 0.65, v) : 0), S3);
+      : mix(low, shade(this.forestMix(w, i), 1.1 - 0.25 * F.forestAge[i] * (1 - (F.autumn ? F.autumn[i] : 0)), S4),
+        Math.max(smooth(0.55, 0.8, v), F.autumn && F.decid ? F.autumn[i] * Math.min(1, F.decid[i] * 1.5) * smooth(0.45, 0.65, v) : 0), S3);
     // Autumn: pull the whole canopy toward its deciduous trees' turning colours, so the colour
     // shows strongly even through the evergreens and open ground mixed in
-    if (w.autumn && w.decid && v > 0.4) {
-      const d = w.decid[i], a = w.autumn[i] * w.leafOn[i];
+    if (F.autumn && F.decid && v > 0.4) {
+      const d = F.decid[i], a = F.autumn[i] * F.leafOn[i];
       if (d > 0.02 && a > 0.02) {
-        const AC = w.autumnColor, i3 = i * 3, t = a * Math.min(1, d * 1.6) * 0.6 * smooth(0.4, 0.6, v);
+        const AC = F.autumnColor, i3 = i * 3, t = a * Math.min(1, d * 1.6) * 0.6 * smooth(0.4, 0.6, v);
         S4[0] = Math.min(1, AC[i3] / d); S4[1] = Math.min(1, AC[i3 + 1] / d); S4[2] = Math.min(1, AC[i3 + 2] / d);
         mix(col, S4, t, col);
       }
     }
     // Tundra where it's too cold for trees
-    const T = (w.vegTemp || w.temperature)[i], tl = treeLineTemp();
+    const T = (F.vegTemp || F.temperature)[i], tl = treeLineTemp();
     if (T < tl + 1) mix(col, C.tundra, smooth(tl + 1, tl - 3, T) * smooth(0.08, 0.3, v) * (1 - smooth(0.6, 0.8, v)) * 0.85, col); // not over forest
     // Krummholz: the stunted, wind-flagged trees of the tree line, darker and bronzier than the
     // forest below, and thin enough that the rock shows through them
-    const kr = w.krummholz ? w.krummholz[i] : 0;
+    const kr = F.krummholz ? F.krummholz[i] : 0;
     if (kr > 0.04) mix(col, KRUMMHOLZ, kr * 0.8 * smooth(0.1, 0.4, v), col);
     // Treeless alpine meadow, on the raw ground a glacier left
-    const al = w.alpine ? w.alpine[i] : 0;
+    const al = F.alpine ? F.alpine[i] : 0;
     if (al > 0.04) mix(col, ALPINE_MEADOW, al * 0.6 * smooth(0.1, 0.45, v), col);
     // Ground on its way back from bare: the first weedy season is yellow-green, the heather years
     // purple-brown (the perennial and brush years are simply greener, which the cover gives already)
-    if (w.sinceBare) {
+    if (F.sinceBare) {
       const st = successionStage(w, i);
       if (st === 0) mix(col, WEEDLAND, 0.5 * smooth(0.08, 0.3, v), col);
       else if (st === 2) mix(col, HEATHER, 0.55 * smooth(0.2, 0.5, v), col);
@@ -966,16 +969,16 @@ export class TerrainRenderer {
     // Fresh sediment (deposits) shows as bare soil
     if (change > 0.15) mix(col, C.soil, Math.min(0.7, change / 3) * (1 - smooth(0.1, 0.25, slope)) * (1 - v), col);
     // Wildfire ash and charred ground, hidden again as plants return
-    const burnt = w.burnt[i];
+    const burnt = F.burnt[i];
     if (burnt > 0) mix(col, C.ash, burnt * 0.9 * (1 - smooth(0.2, 0.6, v)), col);
     // A deep burn scar: the soil burnt away too, black charred ground that stays bare for years
-    const bd = w.burnDepth ? w.burnDepth[i] : 0;
+    const bd = F.burnDepth ? F.burnDepth[i] : 0;
     if (bd > 0.02) mix(col, BURN_SCAR, Math.min(0.85, bd * 1.1) * (1 - smooth(0.25, 0.7, v)), col);
     // The coast: each shore type in its own colours, dunes behind sand beaches, the sea floor by
     // ocean biome (kelp, seagrass, coral, open sea)
     this.coastColor(w, i, h, v, col);
     // Snow where it's below freezing, shaped by moisture, steepness, hollows, canopy and sun
-    if (w.snow && w.snow[i] > 0.005) mix(col, C.snow, snowAt(w, i, tan), col);
+    if (F.snow && F.snow[i] > 0.005) mix(col, C.snow, snowAt(w, i, tan), col);
     // Wet ground is darker
     if (water > 0.002) shade(col, 1 - 0.12 * Math.min(1, (water - 0.002) / 0.05), col); // (damp ground: darker the wetter, no sudden step)
     return col;
@@ -983,46 +986,298 @@ export class TerrainRenderer {
 
   /** Shore, dune and sea-floor colouring (shared by the natural and bare views). Writes into col. */
   coastColor(w, i, h, v, col) {
-    const sea = w.meanSea !== undefined ? w.meanSea : w.seaLevel;
+    const F = this.fields || this.syncFields(w);
+    const sea = F.meanSea !== undefined ? F.meanSea : F.seaLevel;
     if (sea < -999) return;
-    const sh = w.shore ? w.shore[i] : -1;
+    const sh = F.shore ? F.shore[i] : -1;
     if (sh >= 0) {
       let c = SHORES[sh].color;
       if (sh === SHORE.sand) {
         // Coral sand is near-white; volcanic or river sand darker and greyer
-        c = mix(c, CORAL_SAND, Math.min(1, (w.coral ? this.coralNear : 0)), S1);
-        c = mix(SHORES[SHORE.shingle].color, c, Math.min(1, (w.sand ? w.sand[i] : 0) * 1.2), S1);
+        c = mix(c, CORAL_SAND, Math.min(1, (F.coral ? this.coralNear : 0)), S1);
+        c = mix(SHORES[SHORE.shingle].color, c, Math.min(1, (F.sand ? F.sand[i] : 0) * 1.2), S1);
       }
       if (sh === SHORE.cliff) c = shade(mix(this.rockColor(h, i), c, 0.45, S1), 0.82, S1); // the cliff's own rock, in shadow
       // (volcanic ash worked into the sand by the surf: a grey-black beach)
-      if (w.ashSand && w.ashSand[i] > 0.02 && sh !== SHORE.cliff) c = mix(c, ASH_SAND, Math.min(0.85, w.ashSand[i] * 1.4), S1);
+      if (F.ashSand && F.ashSand[i] > 0.02 && sh !== SHORE.cliff) c = mix(c, ASH_SAND, Math.min(0.85, F.ashSand[i] * 1.4), S1);
       // Each kind of coast in its own colour, strongly (vegetation softens the upper shore)
       const t = 0.95 * (1 - 0.55 * smooth(0.45, 0.8, v));
       mix(col, c, t, col);
       // The wet lower shore, below high tide, darker (the tide line shows); mudflats glisten wet
       const high = sea + 0.5 * coastParams.tideRange;
       if (h < high) shade(col, sh === SHORE.mudflat ? 0.78 : 0.86, col);
-      else if (sh === SHORE.mudflat && w.water[i] > 0.01) shade(col, 0.82, col);
-    } else if (h >= sea && w.beachSand && w.beachSand[i] > 0.05) {
+      else if (sh === SHORE.mudflat && F.water[i] > 0.01) shade(col, 0.82, col);
+    } else if (h >= sea && F.beachSand && F.beachSand[i] > 0.05) {
       // Land the sea once covered: beach of the kind it became (sand, shingle, mudflat, basalt),
       // fading as plants take it back
-      const bt = w.beachType ? w.beachType[i] : SHORE.sand;
+      const bt = F.beachType ? F.beachType[i] : SHORE.sand;
       const c = SHORES[bt >= 0 && bt < SHORES.length ? bt : SHORE.sand].color;
-      const c0 = w.ashSand && w.ashSand[i] > 0.02 ? mix(c, ASH_SAND, Math.min(0.85, w.ashSand[i] * 1.4), S1) : c;
-      mix(col, c0, 0.92 * Math.min(1, w.beachSand[i] * 1.3) * (1 - 0.55 * smooth(0.45, 0.8, v)), col);
+      const c0 = F.ashSand && F.ashSand[i] > 0.02 ? mix(c, ASH_SAND, Math.min(0.85, F.ashSand[i] * 1.4), S1) : c;
+      mix(col, c0, 0.92 * Math.min(1, F.beachSand[i] * 1.3) * (1 - 0.55 * smooth(0.45, 0.8, v)), col);
     } else if (h < sea) {
-      const m = w.marine ? marineShown(w, i) : -1;
+      const m = F.marine ? marineShown(w, i) : -1;
       // The sea bed: silt and sand, darker mud in the deep, and its meadows, kelp and reefs
       mix(col, m >= 0 ? marineColor(w, i, true, BED_TMP) : C.soil, 0.75, col);
       // Dead coral rubble: pale, broken coral on the reef flat
-      const rb = w.coralRubble ? w.coralRubble[i] : 0;
+      const rb = F.coralRubble ? F.coralRubble[i] : 0;
       if (rb > 0.05) mix(col, CORAL_SAND, Math.min(0.8, rb * 0.6), col);
     }
-    const dune = w.dune ? w.dune[i] : 0;
+    const dune = F.dune ? F.dune[i] : 0;
     if (dune > 0.05) mix(col, DUNE, dune * 0.75 * (1 - smooth(0.6, 0.85, v)), col);
     // Mangrove canopy over the mudflats and shallows
-    const mg = w.mangrove ? w.mangrove[i] : 0;
+    const mg = F.mangrove ? F.mangrove[i] : 0;
     if (mg > 0.03) mix(col, MANGROVE, Math.min(1, mg * 1.1), col);
+  }
+
+  /**
+   * The world's grids, copied onto one small object of a fixed shape once per update.
+   *
+   * The world carries about 170 fields, added over the life of a simulation, and reading one of
+   * them is several times dearer than reading a field of a small, settled object. The colouring
+   * reads dozens of them for every cell, so a frame was spending most of its time looking fields
+   * up rather than working out colours. They are gathered here once instead, and the colouring
+   * reads them from here. (Methods stay on the world: they need it as `this`.)
+   */
+  syncFields(w) {
+    const F = this.fields || (this.fields = {
+      N: null,
+      airPollution: null,
+      alpine: null,
+      animals: null,
+      ashFall: null,
+      ashSand: null,
+      autumn: null,
+      autumnColor: null,
+      barkBeetle: null,
+      baseline: null,
+      beachSand: null,
+      beachType: null,
+      bridge: null,
+      burnDepth: null,
+      burnSuit: null,
+      burnt: null,
+      civOwner: null,
+      coral: null,
+      coralRubble: null,
+      cropPest: null,
+      deadWood: null,
+      decid: null,
+      decidColor: null,
+      degraded: null,
+      dirtRoad: null,
+      diseaseLoad: null,
+      domSpecies: null,
+      dune: null,
+      fire: null,
+      fireGuard: null,
+      firePoppy: null,
+      fireScar: null,
+      fireSmoke: null,
+      fireweed: null,
+      fishStock: null,
+      flush: null,
+      footpath: null,
+      forestAge: null,
+      forestColor: null,
+      forestHealth: null,
+      fuel: null,
+      fumarole: null,
+      fungi: null,
+      gentleSlope: null,
+      geoHeat: null,
+      geysers: null,
+      groundwater: null,
+      gwNatural: null,
+      gwTemp: null,
+      height: null,
+      hotSpring: null,
+      humus: null,
+      ice: null,
+      iceDebris: null,
+      interstate: null,
+      invasive: null,
+      irrigated: null,
+      istDamage: null,
+      krummholz: null,
+      landUse: null,
+      lava: null,
+      lavaTemp: null,
+      leafOn: null,
+      mangrove: null,
+      marine: null,
+      meanSea: null,
+      nearWater: null,
+      paved: null,
+      permafrost: null,
+      pfThawed: null,
+      pfThawing: null,
+      plankton: null,
+      pollinators: null,
+      pollution: null,
+      popDensity: null,
+      precip: null,
+      riverPollution: null,
+      roadCond: null,
+      roadDisease: null,
+      roadSpores: null,
+      rocksEnabled: null,
+      rootRot: null,
+      ruins: null,
+      runners: null,
+      sand: null,
+      seaIce: null,
+      seaLevel: null,
+      seaT: null,
+      sediment: null,
+      shore: null,
+      silt: null,
+      sinceBare: null,
+      sinter: null,
+      snow: null,
+      soil: null,
+      soilChem: null,
+      soilSalt: null,
+      standSlope: null,
+      subsided: null,
+      surf: null,
+      surgeHeat: null,
+      temperature: null,
+      thermoMat: null,
+      timberRest: null,
+      time: null,
+      townCore: null,
+      treeDensity: null,
+      treeDisease: null,
+      treeKill: null,
+      vegTemp: null,
+      vegetation: null,
+      vzMask: null,
+      vzones: null,
+      water: null,
+      waterMineral: null,
+      waterPH: null,
+      wind: null,
+      zoneFlags: null,
+    });
+    F.N = w.N;
+    F.airPollution = w.airPollution;
+    F.alpine = w.alpine;
+    F.animals = w.animals;
+    F.ashFall = w.ashFall;
+    F.ashSand = w.ashSand;
+    F.autumn = w.autumn;
+    F.autumnColor = w.autumnColor;
+    F.barkBeetle = w.barkBeetle;
+    F.baseline = w.baseline;
+    F.beachSand = w.beachSand;
+    F.beachType = w.beachType;
+    F.bridge = w.bridge;
+    F.burnDepth = w.burnDepth;
+    F.burnSuit = w.burnSuit;
+    F.burnt = w.burnt;
+    F.civOwner = w.civOwner;
+    F.coral = w.coral;
+    F.coralRubble = w.coralRubble;
+    F.cropPest = w.cropPest;
+    F.deadWood = w.deadWood;
+    F.decid = w.decid;
+    F.decidColor = w.decidColor;
+    F.degraded = w.degraded;
+    F.dirtRoad = w.dirtRoad;
+    F.diseaseLoad = w.diseaseLoad;
+    F.domSpecies = w.domSpecies;
+    F.dune = w.dune;
+    F.fire = w.fire;
+    F.fireGuard = w.fireGuard;
+    F.firePoppy = w.firePoppy;
+    F.fireScar = w.fireScar;
+    F.fireSmoke = w.fireSmoke;
+    F.fireweed = w.fireweed;
+    F.fishStock = w.fishStock;
+    F.flush = w.flush;
+    F.footpath = w.footpath;
+    F.forestAge = w.forestAge;
+    F.forestColor = w.forestColor;
+    F.forestHealth = w.forestHealth;
+    F.fuel = w.fuel;
+    F.fumarole = w.fumarole;
+    F.fungi = w.fungi;
+    F.gentleSlope = w.gentleSlope;
+    F.geoHeat = w.geoHeat;
+    F.geysers = w.geysers;
+    F.groundwater = w.groundwater;
+    F.gwNatural = w.gwNatural;
+    F.gwTemp = w.gwTemp;
+    F.height = w.height;
+    F.hotSpring = w.hotSpring;
+    F.humus = w.humus;
+    F.ice = w.ice;
+    F.iceDebris = w.iceDebris;
+    F.interstate = w.interstate;
+    F.invasive = w.invasive;
+    F.irrigated = w.irrigated;
+    F.istDamage = w.istDamage;
+    F.krummholz = w.krummholz;
+    F.landUse = w.landUse;
+    F.lava = w.lava;
+    F.lavaTemp = w.lavaTemp;
+    F.leafOn = w.leafOn;
+    F.mangrove = w.mangrove;
+    F.marine = w.marine;
+    F.meanSea = w.meanSea;
+    F.nearWater = w.nearWater;
+    F.paved = w.paved;
+    F.permafrost = w.permafrost;
+    F.pfThawed = w.pfThawed;
+    F.pfThawing = w.pfThawing;
+    F.plankton = w.plankton;
+    F.pollinators = w.pollinators;
+    F.pollution = w.pollution;
+    F.popDensity = w.popDensity;
+    F.precip = w.precip;
+    F.riverPollution = w.riverPollution;
+    F.roadCond = w.roadCond;
+    F.roadDisease = w.roadDisease;
+    F.roadSpores = w.roadSpores;
+    F.rocksEnabled = w.rocksEnabled;
+    F.rootRot = w.rootRot;
+    F.ruins = w.ruins;
+    F.runners = w.runners;
+    F.sand = w.sand;
+    F.seaIce = w.seaIce;
+    F.seaLevel = w.seaLevel;
+    F.seaT = w.seaT;
+    F.sediment = w.sediment;
+    F.shore = w.shore;
+    F.silt = w.silt;
+    F.sinceBare = w.sinceBare;
+    F.sinter = w.sinter;
+    F.snow = w.snow;
+    F.soil = w.soil;
+    F.soilChem = w.soilChem;
+    F.soilSalt = w.soilSalt;
+    F.standSlope = w.standSlope;
+    F.subsided = w.subsided;
+    F.surf = w.surf;
+    F.surgeHeat = w.surgeHeat;
+    F.temperature = w.temperature;
+    F.thermoMat = w.thermoMat;
+    F.timberRest = w.timberRest;
+    F.time = w.time;
+    F.townCore = w.townCore;
+    F.treeDensity = w.treeDensity;
+    F.treeDisease = w.treeDisease;
+    F.treeKill = w.treeKill;
+    F.vegTemp = w.vegTemp;
+    F.vegetation = w.vegetation;
+    F.vzMask = w.vzMask;
+    F.vzones = w.vzones;
+    F.water = w.water;
+    F.waterMineral = w.waterMineral;
+    F.waterPH = w.waterPH;
+    F.wind = w.wind;
+    F.zoneFlags = w.zoneFlags;
+    return F;
   }
 
   /** Markers for the probes: a white post with a red ball, like a survey pin. */

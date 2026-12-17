@@ -102,6 +102,7 @@ class App {
     this.sim = {
       running: true,
       substeps: 6,
+      frameBudget: 24,   // ms a frame may spend on water before it gives up and draws (smoothness vs sim speed)
       dropletsPerFrame: 0,
       thermal: true,
       vegetation: true,
@@ -985,13 +986,22 @@ class App {
       // Tides: the sea rises and falls about its mean level
       if (this.sim.seaEnabled) this.world.seaLevel = tideLevel(this.world, this.sim.seaLevel);
       // Water substeps, within a time budget so big maps stay responsive (the simulation then runs
-      // slower than the Sim speed setting asks for, rather than the frame rate collapsing)
+      // slower than the Sim speed setting asks for, rather than the frame rate collapsing).
+      // The budget is what sets the frame rate on a big map: the water is by far the dearest thing
+      // in a frame, so the loop below runs as many steps as fit and the rest of the frame follows.
+      // Smoothness (Display) is that budget.
       const t0 = performance.now();
-      let done = 0;
+      const budget = Math.max(4, this.sim.frameBudget ?? 24);
+      let done = 0, last = 0;
       while (done < this.sim.substeps) {
+        const s0 = performance.now();
         waterStep(this.world);
         done++;
-        if (performance.now() - t0 > 28) break;
+        const now = performance.now();
+        last = now - s0;
+        // (stop before a step that would run past the budget, not after it has: a frame then
+        // keeps to its budget instead of overshooting it by most of a step)
+        if (now - t0 + last > budget) break;
       }
       this.stepsDone = (this.stepsDone ?? done) * 0.9 + done * 0.1;
       // Weather runs every other frame with the time of both (half the cost; storms move slowly)

@@ -3832,3 +3832,25 @@ the date jumped back to spring, and the graphs started again from nothing.
 The year is now counted from the years actually crossed, not from a wrap test, so no step can lose
 one however long the frame or however fast the seasons run. The graphs also only clear on a real
 jump back in time — a different simulation loaded — and otherwise carry on from where they were.
+
+## Faster frames (2.0)
+
+Measured in the browser, the graphics card was never the problem: drawing the whole scene takes
+well under a millisecond. Every millisecond of lag was JavaScript — the simulation and the
+recolouring of the map — so that is where the work went:
+
+- **Field look-ups.** A world carries about 170 grids, added over the life of a simulation, and
+  reading one off it cost several times what reading a field of a small, settled object does. The
+  colouring and the vegetation and species passes read dozens per cell, so they now gather the grids
+  they need onto one small object once a pass and read from that. Recolouring the map went from
+  11.4 to 6.2 ms a frame (a full recolour from 28.5 to 10.5), the vegetation step from 52 to 33 ms.
+- **Landslides** check the slope first and only work out rock hardness, roots, soaking and kept
+  ground where the slope could possibly fail — which is not most of the map. 14.3 → 7.5 ms.
+- **Dry ground** is skipped in the water's depth pass when nothing around it is wet.
+- **The species mix** is refreshed an eighth of the map at a time rather than a quarter.
+- **Smoothness** (Display) is the time a frame may spend on the water before it draws. The water is
+  the dearest thing in a frame, so this is what sets the frame rate on a big map; frames now stop
+  *before* a step that would run past it rather than after, so they keep to it.
+
+On a 256 × 256 test map with the simulation running that took the frame rate from about 17 to about
+21 fps at the old budget, and to 25–31 fps with Smoothness turned down.

@@ -81,6 +81,22 @@ export const vegetationParams = {
   soilMemory: 0.04,   // how fast soil moisture moves toward its supply each step
 };
 
+/**
+ * The world's grids on one small object of a fixed shape, refreshed once a step.
+ *
+ * A world carries about 170 fields, added over the life of a simulation, and reading one of them
+ * is several times dearer than reading a field of a small, settled object. This step reads dozens
+ * of them for every cell of the map, so most of its time was going on looking fields up rather
+ * than on growing anything. (Grids the step creates or writes stay on the world.)
+ */
+let G = null;
+const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
+function cacheFields(world) {
+  if (!G) { G = {}; for (const k of G_KEYS) G[k] = null; }
+  for (let k = 0; k < G_KEYS.length; k++) G[G_KEYS[k]] = world[G_KEYS[k]];
+  return G;
+}
+
 /** Build the climate moisture map and set soil water and vegetation straight to equilibrium. */
 export function initVegetation(world, seed = 1) {
   const N = world.N;
@@ -103,6 +119,7 @@ export function initVegetation(world, seed = 1) {
   updatePrecip(world);
   // A few passes of soil ⇄ vegetation lets the plants' own water use and seed spread settle in
   for (let pass = 0; pass < 4; pass++) {
+    cacheFields(world);
     for (let i = 0; i < N * N; i++) world.soil[i] = soilSupply(world, i);
     const f = neighbourhood(world);
     for (let i = 0; i < N * N; i++) world.vegetation[i] = potential(world, i, f);
@@ -147,21 +164,21 @@ function driftMoisture(world) {
 /** Soil moisture a cell would settle at: climate + rain + nearby water − what its plants use. */
 function soilSupply(world, i) {
   const p = vegetationParams;
-  const s = p.climate * world.moisture[i]
+  const s = p.climate * G.moisture[i]
     + waterParams.rain * 8
-    + 0.6 * world.nearWater[i]
-    - p.uptake * world.vegetation[i]
-    - 0.012 * Math.max(0, world.temperature[i] - 18) // heat dries the soil out faster
-    + (world.precip ? 0.55 * (world.precip[i] - 0.5) : 0) // windward slopes wetter, rain shadows drier
-    + (world.valley ? 0.28 * world.valley[i] : 0)     // valley bottoms collect water; ridges drain dry
-    - (world.evapSoil ? 0.08 * (world.evapSoil[i] - 1) : 0); // sunny, bare ground dries out; shade keeps it damp
-    + 0.15 * world.humus[i]; // deep, organic soil holds water like a sponge
+    + 0.6 * G.nearWater[i]
+    - p.uptake * G.vegetation[i]
+    - 0.012 * Math.max(0, G.temperature[i] - 18) // heat dries the soil out faster
+    + (G.precip ? 0.55 * (G.precip[i] - 0.5) : 0) // windward slopes wetter, rain shadows drier
+    + (G.valley ? 0.28 * G.valley[i] : 0)     // valley bottoms collect water; ridges drain dry
+    - (G.evapSoil ? 0.08 * (G.evapSoil[i] - 1) : 0); // sunny, bare ground dries out; shade keeps it damp
+    + 0.15 * G.humus[i]; // deep, organic soil holds water like a sponge
   return s < 0 ? 0 : s > 1 ? 1 : s;
 }
 
 /** Per-cell slope plus neighbourhood averages of slope, soil moisture and plant cover. */
 function neighbourhood(world) {
-  const N = world.N, H = world.height, r = vegetationParams.standRadius;
+  const N = G.N, H = G.height, r = vegetationParams.standRadius;
   const slope = new Float32Array(N * N);
   for (let z = 0; z < N; z++) {
     for (let x = 0; x < N; x++) {
@@ -176,7 +193,7 @@ function neighbourhood(world) {
   // How much arid ground lies nearby. Forest needs a margin of grassland between it and the
   // desert: the moisture gradient at a dry edge is too steep and windblown for a closed canopy.
   const arid = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i++) arid[i] = world.soil[i] < vegetationParams.aridSoil ? 1 : 0;
+  for (let i = 0; i < N * N; i++) arid[i] = G.soil[i] < vegetationParams.aridSoil ? 1 : 0;
   const nearArid = boxBlur(boxBlur(arid, N, vegetationParams.grassBuffer), N, vegetationParams.grassBuffer);
   // "Gentle" is relative to this landscape: the slope below which `forestShare` of the land lies
   // (estimated from a fixed sample of cells so it's cheap and stable from step to step)
@@ -185,7 +202,7 @@ function neighbourhood(world) {
   const sample = [];
   for (let k = 0; k < 4096; k++) {
     const i = (k * 2654435761) % (N * N) >>> 0;
-    if (world.soil[i] >= vegetationParams.aridSoil) sample.push(standSlope[i]);
+    if (G.soil[i] >= vegetationParams.aridSoil) sample.push(standSlope[i]);
   }
   if (sample.length < 200) for (let k = 0; k < 4096; k++) sample.push(standSlope[(k * 2654435761) % (N * N) >>> 0]);
   sample.sort((a, b) => a - b);
@@ -197,8 +214,8 @@ function neighbourhood(world) {
     gentle,
     standSlope,
     nearArid,
-    standSoil: boxBlur(world.soil, N, r),
-    standCover: boxBlur(world.vegetation, N, 2),
+    standSoil: boxBlur(G.soil, N, r),
+    standCover: boxBlur(G.vegetation, N, 2),
     forestSeed: forestSeedRain(world, N),
   };
 }
@@ -304,14 +321,14 @@ export function exposure(world, i) {
 }
 
 function potential(world, i, f) {
-  const h = world.height[i];
-  if (h < world.seaLevel) return world.mangrove && world.mangrove[i] > 0 ? 0.92 * world.mangrove[i] : 0;
+  const h = G.height[i];
+  if (h < G.seaLevel) return G.mangrove && G.mangrove[i] > 0 ? 0.92 * G.mangrove[i] : 0;
   const p = vegetationParams;
   const slope = f.slope[i];
 
   // Blend this cell's soil with its neighbourhood's: a stand shares (and shades) its water
-  const soil = 0.4 * world.soil[i] + 0.6 * f.standSoil[i];
-  const age = world.forestAge[i];
+  const soil = 0.4 * G.soil[i] + 0.6 * f.standSoil[i];
+  const age = G.forestAge[i];
   // Trees cling to slopes up to ~45° and beyond (only cliffs stay bare)
   const steep = 1 - 0.85 * smoothstep(1.0, 2.4, slope);
   // Above the tree line plants get sparser, down to bare ground at the top of the alpine band
@@ -321,14 +338,14 @@ function potential(world, i, f) {
   // The tree line is ragged, not a contour: it pushes up in tongues and drops back in bays
   // (seed years, avalanche paths, old fires, soil), climbs higher in sheltered gullies and stops
   // lower on wind-blasted ridges and crests
-  const valley = world.valley ? world.valley[i] : 0;
+  const valley = G.valley ? G.valley[i] : 0;
   const tl = treeLineTemp() - 2.5 * smoothstep(0.3, 0.5, soil)
     - 2.4 * treeLinePatch(world, i) - 1.6 * valley;
-  const T = (world.vegTemp || world.temperature)[i];
+  const T = (G.vegTemp || G.temperature)[i];
   const alpine = 1 - 0.95 * smoothstep(tl, tl - 7, T);
   // Lakes drown plants; shallow floodwater on a floodplain does not
   // (and nothing grows on glacier ice)
-  const drowned = (1 - smoothstep(1, 3, world.water[i])) * (world.ice ? 1 - smoothstep(0.05, 0.4, world.ice[i]) : 1);
+  const drowned = (1 - smoothstep(1, 3, G.water[i])) * (G.ice ? 1 - smoothstep(0.05, 0.4, G.ice[i]) : 1);
   // Drought-hardy trees (pine, juniper) still form open woodland on dry-ish ground in temperate
   // climates, so cover there is higher than soil moisture alone would allow
   const dryWood = 0.36 * smoothstep(0.13, 0.3, soil) * (1 - smoothstep(0.45, 0.6, soil)) * smoothstep(-2, 2, T) * (1 - smoothstep(22, 26, T));
@@ -344,14 +361,14 @@ function potential(world, i, f) {
   const wet = smoothstep(0.08, 0.46, soil);
   let v = Math.max(0.08 + 0.95 * wet + 0.4 * dryWood, 0.74 * pineDry) * steep * alpine * drowned;
   // Shifting dune sand holds only sparse dune grass until shore pine stabilises it
-  if (world.dune && world.dune[i] > 0) v *= 1 - 0.45 * world.dune[i];
+  if (G.dune && G.dune[i] > 0) v *= 1 - 0.45 * G.dune[i];
   // Seed spread: pulled toward the neighbours' cover, so groves fill in and merge
   v += (f.standCover[i] - v) * p.spread * steep * drowned;
 
   // Forest (cover above ~0.6) needs all three, judged over the whole stand: gentle ground for deep
   // soil, enough water, and to be below the tree line. Otherwise the site tops out as grassland.
   // Conifer stands (fir especially) hold steeper ground than broadleaf ones
-  const steepOk = f.gentle * (1 + 0.45 * (world.conifer ? world.conifer[i] : 0));
+  const steepOk = f.gentle * (1 + 0.45 * (G.conifer ? G.conifer[i] : 0));
   const forestOk = (1 - smoothstep(steepOk * 0.85, steepOk * 1.1, f.standSlope[i]))
     // Old forest's deep roots reach water young trees can't, so it survives on drier ground
     * Math.max(smoothstep(p.forestWater - 0.15 - 0.12 * age, p.forestWater + 0.05 - 0.12 * age, soil), pineDry)
@@ -360,13 +377,14 @@ function potential(world, i, f) {
     * (1 - smoothstep(0.005, 0.06, f.nearArid[i]) * (1 - 0.9 * pineDry));
   v = Math.min(v, 0.58 + 0.42 * forestOk);
   // Mangrove forest stands in the tide where nothing else survives
-  if (world.mangrove && world.mangrove[i] > 0) v = Math.max(v, 0.92 * world.mangrove[i]);
+  if (G.mangrove && G.mangrove[i] > 0) v = Math.max(v, 0.92 * G.mangrove[i]);
   return Math.max(0, Math.min(1, v));
 }
 
 /** Update soil water, then grow/decay vegetation one step. */
 export function vegetationStep(world) {
-  const V = world.vegetation, H = world.height, P = world.prevHeight, S = world.soil;
+  cacheFields(world); // (the grids, gathered once: see cacheFields)
+  const V = G.vegetation, H = G.height, P = G.prevHeight, S = G.soil;
   const p = vegetationParams;
   updateNearWater(world);
   updateTemperature(world);
@@ -374,10 +392,11 @@ export function vegetationStep(world) {
   driftMoisture(world);
   updateSnow(world, 1, true);
   adaptTemperature(world);
-  const VT = world.vegTemp;
+  cacheFields(world); // again: the climate steps above may have just made their grids
+  const VT = G.vegTemp;
   // With seasons on, plants grow in the warm season and rest in the cold
-  const st = world.seasonT || 0, seasonal = seasonParams.enabled;
-  const W = world.nearWater, F = world.freshRock, SO = world.humus;
+  const st = G.seasonT || 0, seasonal = seasonParams.enabled;
+  const W = G.nearWater, F = G.freshRock, SO = G.humus;
   for (let i = 0; i < V.length; i++) S[i] += (soilSupply(world, i) - S[i]) * p.soilMemory;
   const f = neighbourhood(world);
   if (!world.forestHealth || world.forestHealth.length !== V.length) world.forestHealth = new Float32Array(V.length).fill(0.8);
@@ -405,18 +424,18 @@ export function vegetationStep(world) {
   // salted. Ordinary trees and shrubs can't take salt in their roots and die within a season or
   // two (the "ghost forests" left where the land sinks or the sea rises); only mangroves, and swamp
   // forest in the brackish tidal fringe, survive. The tidal fringe still holds salt marsh grasses.
-  const meanSea = world.meanSea, seaOn = meanSea !== undefined && meanSea > -999;
+  const meanSea = G.meanSea, seaOn = meanSea !== undefined && meanSea > -999;
   const highTide = seaOn ? meanSea + 0.5 * coastParams.tideRange : -Infinity;
   if (!world.swampy || world.swampy.length !== V.length) world.swampy = new Uint8Array(V.length);
   const SW = world.swampy;
   for (let i = 0; i < V.length; i++) {
 
     // Burning cells don't regrow; burnt ground recovers slowly while plants creep back
-    if (world.fire[i] > 0) continue;
-    const burnt = world.burnt[i];
+    if (G.fire[i] > 0) continue;
+    const burnt = G.burnt[i];
     // Slow creep is tolerated; only real scouring or burial damages plants
     const change = Math.max(0, Math.abs(H[i] - P[i]) - 0.05);
-    const age = world.forestAge[i];
+    const age = G.forestAge[i];
     let v = V[i] - change * p.disturbance * (1 - 0.6 * age); // old stands shrug off disturbance
     let target = potential(world, i, f);
     // The succession ladder: cleared ground comes back as weeds, then perennials, then heather,
@@ -445,12 +464,12 @@ export function vegetationStep(world) {
     if (till > 0.03) target = Math.min(target, 0.66 - 0.3 * till);
     AL[i] = Math.min(1, Math.max(till * 1.4, kr * 0.3) * smoothstep(0.1, 0.4, v) * smoothstep(tlHere + 7, tlHere, VT[i]));
     // (land degraded by overgrazing, sim/civilization.js: little grows back until it recovers)
-    if (world.degraded) target *= 1 - 0.85 * world.degraded[i];
+    if (G.degraded) target *= 1 - 0.85 * G.degraded[i];
     // Salt: 0 dry land, 1 tidal fringe, 2 under the sea
     const salt = H[i] < highTide ? (H[i] < meanSea ? 2 : 1) : 0;
     // (a swamp remembers it was one, so it keeps its tolerance once the sea comes in)
     if (salt === 0) SW[i] = v > 0.5 && forestTypeAt(world, i) === FOREST.swamp ? 1 : 0;
-    const mang = world.mangrove ? world.mangrove[i] : 0;
+    const mang = G.mangrove ? G.mangrove[i] : 0;
     let saltKill = false;
     if (salt > 0) {
       const swampOK = SW[i] && (salt === 1 || H[i] > meanSea - 0.4); // brackish fringe, shallow flooding
@@ -462,76 +481,76 @@ export function vegetationStep(world) {
     } else if (seaOn) {
       // Just above high tide, storm surges and storm waves wash over the ground every so often:
       // grass and low scrub only, no forest down to the waterline
-      const surgeTop = highTide + 1.2 + Math.max(0, world.surge || 0);
+      const surgeTop = highTide + 1.2 + Math.max(0, G.surge || 0);
       if (H[i] < surgeTop && mang < 0.2) {
         target = Math.min(target, 0.35 + 0.3 * smoothstep(highTide, surgeTop, H[i]));
         if (v > target + 0.05) saltKill = true; // (salt-water floods kill even old trees)
       }
       // Salt spray and sea wind thin and stunt the forest behind exposed shores, and loose, dry
       // sand holds little: sparser cover there (the coastal specialists are what grows)
-      const sp = world.spray ? world.spray[i] : 0, sd = world.sandy ? world.sandy[i] : 0;
+      const sp = G.spray ? G.spray[i] : 0, sd = G.sandy ? G.sandy[i] : 0;
       target *= (1 - 0.45 * sp) * (1 - 0.35 * sd);
       // (grassland the sea once covered: sand, and only slowly dune grass and then turf again)
-      const bs = world.beachSand ? world.beachSand[i] : 0;
-      if (bs > 0) target = Math.min(target, 0.06 + 0.6 * (1 - bs) * (1 - (world.beachSalt ? world.beachSalt[i] : 0)));
+      const bs = G.beachSand ? G.beachSand[i] : 0;
+      if (bs > 0) target = Math.min(target, 0.06 + 0.6 * (1 - bs) * (1 - (G.beachSalt ? G.beachSalt[i] : 0)));
     }
     // (a peat bog: sour, waterlogged moss with dwarf shrubs and a few stunted trees, never forest;
     // drained, heath shrubland until the peat has rotted away)
-    if (world.peat && world.peat[i] > 0.2 && (world.peat[i] > 0.8 || (world.drained && world.drained[i]))) target = Math.min(target, 0.6);
+    if (G.peat && G.peat[i] > 0.2 && (G.peat[i] > 0.8 || (G.drained && G.drained[i]))) target = Math.min(target, 0.6);
     // (volcanic zones, sim/vzones.js: nothing grows in a scalding pool or on a sulfur vent, and the
     // steaming ground around them carries only sparse, hardy cover: the pines that tolerate it)
-    if (world.hotSpring && (world.hotSpring[i] > 0 || (world.fumarole && world.fumarole[i] > 0))) target = Math.min(target, 0.03);
-    else if (world.geoHeat && world.geoHeat[i] > 0.6) target = Math.min(target, 0.85 - (world.geoHeat[i] - 0.6) * 1.6);
+    if (G.hotSpring && (G.hotSpring[i] > 0 || (G.fumarole && G.fumarole[i] > 0))) target = Math.min(target, 0.03);
+    else if (G.geoHeat && G.geoHeat[i] > 0.6) target = Math.min(target, 0.85 - (G.geoHeat[i] - 0.6) * 1.6);
     // (round a hydrothermal area: open country only, grass, shrubs and scattered trees)
-    if (world.vzOpen && world.vzOpen[i] > 0) target = Math.min(target, 1 - 0.55 * world.vzOpen[i]);
+    if (G.vzOpen && G.vzOpen[i] > 0) target = Math.min(target, 1 - 0.55 * G.vzOpen[i]);
     // Regrowth is faster near water and on deep soil; dieback (drought, cold) is slowed by forest
     // age, since mature trees ride out bad years on their reserves
     // (and slower in the cold: a short growing season)
     // Towns, roads and farms (sim/civilization.js): nothing grows on pavement; fields hold crops
     // and grass, never forest
-    if (world.landUse && world.landUse[i]) {
-      if (world.paved[i] > 0.3) { target = 0; v = Math.min(v, 1 - world.paved[i]); }
-      else if (world.landUse[i] === 1) target = Math.min(target, 0.45);
+    if (G.landUse && G.landUse[i]) {
+      if (G.paved[i] > 0.3) { target = 0; v = Math.min(v, 1 - G.paved[i]); }
+      else if (G.landUse[i] === 1) target = Math.min(target, 0.45);
       // (timber plantations: planted and tended, they grow back to full forest wherever trees can)
       // (in dry country, a watered and tended woodlot still grows, if less well)
-      else if (world.landUse[i] === 10) target = Math.max(target, target > 0.45 ? 0.85 : 0.75);
+      else if (G.landUse[i] === 10) target = Math.max(target, target > 0.45 ? 0.85 : 0.75);
     }
     // Grazing and browsing (sim/ecology.js): deer nip off seedlings and young trees, holding
     // meadows open and keeping cleared ground from growing back into forest
-    const browse = world.browse ? Math.min(1, world.browse[i]) : 0;
+    const browse = G.browse ? Math.min(1, G.browse[i]) : 0;
     // (root rot: while a stand is infected its trees keep dying, so it can't close up again)
-    const rotted = world.rootRot ? world.rootRot[i] : 0;
+    const rotted = G.rootRot ? G.rootRot[i] : 0;
     if (rotted > 0.1) target *= 1 - 0.35 * Math.min(1, rotted);
     // (bark beetles: the conifers keep dying while the outbreak lasts, sim/dynamics.js)
-    const beetled = world.barkBeetle ? world.barkBeetle[i] : 0;
-    if (beetled > 0.2 && world.conifer) target *= 1 - 0.5 * Math.min(1, beetled) * world.conifer[i];
+    const beetled = G.barkBeetle ? G.barkBeetle[i] : 0;
+    if (beetled > 0.2 && G.conifer) target *= 1 - 0.5 * Math.min(1, beetled) * G.conifer[i];
     if (browse > 0.02 && salt === 0) target = Math.max(Math.min(target, 0.5), target - 0.45 * browse * (1 - age));
     // (salmon carcasses fertilise the banks of salmon rivers: plants there grow faster)
-    const salmonFed = world.salmonN ? world.salmonN[i] : 0;
+    const salmonFed = G.salmonN ? G.salmonN[i] : 0;
     // (mycorrhizal fungi feed the trees' roots: young forest grows back faster where they're rich)
-    const fungal = world.fungi ? 0.8 + 0.5 * world.fungi[i] : 1;
+    const fungal = G.fungi ? 0.8 + 0.5 * G.fungi[i] : 1;
     let rate = target > v
       ? p.growth * fungal * (1 + p.riparianBoost * W[i] + 1.5 * salmonFed) * (0.5 + SO[i]) * (0.25 + 0.75 * smoothstep(-2, 12, VT[i]))
-        * (seasonal ? 0.3 + 1.1 * smoothstep(0, 10, world.temperature[i] + seasonalAt(world, i, st)) : 1)
+        * (seasonal ? 0.3 + 1.1 * smoothstep(0, 10, G.temperature[i] + seasonalAt(world, i, st)) : 1)
       : p.growth * (1 - 0.75 * age);
     // (bare ground is colonised only as fast as there's seed for it: its seed bank, sim/seedBank.js)
-    if (target > v && world.seedBank) rate *= seedFactor(world, i);
+    if (target > v && G.seedBank) rate *= seedFactor(world, i);
     if (burnt > 0) {
       if (target > v) rate *= 1 - 0.8 * burnt;
       // (a deep burn scar, where the soil itself went: the ash and char stay bare far longer)
-      const bd = world.burnDepth ? world.burnDepth[i] : 0;
-      world.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]) * (1 - 0.8 * bd));
+      const bd = G.burnDepth ? G.burnDepth[i] : 0;
+      G.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]) * (1 - 0.8 * bd));
     }
     // Deep burn scars hold the forest back for years: no soil, no seed and no fungi left
-    if (world.burnDepth && world.burnDepth[i] > 0.02) {
-      const bd = world.burnDepth[i];
+    if (G.burnDepth && G.burnDepth[i] > 0.02) {
+      const bd = G.burnDepth[i];
       target = Math.min(target, 1 - 0.75 * bd);
       if (target > v) rate *= 1 - 0.7 * bd;
     }
     const fresh = F[i];
     if (fresh > 0) {
       // Bare new rock can only hold sparse pioneers, and colonisation is slow until soil forms
-      const exposed = world.surfaceRock[i] >= 0 && H[i] > world.surfaceBase[i] + 1e-3;
+      const exposed = G.surfaceRock[i] >= 0 && H[i] > G.surfaceBase[i] + 1e-3;
       if (!exposed) F[i] = 0; // eroded away: the old ground (and its soil) is back
       else {
         target = Math.min(target, 1 - fresh);
@@ -542,13 +561,13 @@ export function vegetationStep(world) {
     }
     // Dead wood (windthrow, trees killed by pests) rots away over the years, feeding the soil as it
     // goes; seedlings come up in the gaps it leaves (they're held back only a little by it)
-    if (world.deadWood && world.deadWood[i] > 0) {
+    if (G.deadWood && G.deadWood[i] > 0) {
       // (a few years to rot down; faster where it's warm and damp, slower where cold or dry)
-      const warm = Math.min(1, Math.max(0.2, (world.temperature[i] + 2) / 16));
+      const warm = Math.min(1, Math.max(0.2, (G.temperature[i] + 2) / 16));
       // (the decomposer fungi do the work: faster where the soil's fungal life is rich)
-      const fu = world.fungi ? world.fungi[i] : 0.4;
-      const rot = Math.min(world.deadWood[i], (0.006 + 0.014 * Math.min(1, S[i] * 1.6) * warm) * (0.6 + fu));
-      world.deadWood[i] -= rot;
+      const fu = G.fungi ? G.fungi[i] : 0.4;
+      const rot = Math.min(G.deadWood[i], (0.006 + 0.014 * Math.min(1, S[i] * 1.6) * warm) * (0.6 + fu));
+      G.deadWood[i] -= rot;
       SO[i] = Math.min(1, SO[i] + rot * 0.3);
     }
     // Forest health: are young trees coming up to replace the old ones as they die? Seedlings need
@@ -559,13 +578,13 @@ export function vegetationStep(world) {
       const FH = world.forestHealth;
       // (fields, towns and other kept ground aren't forest at all, and a plantation is replanted,
       // not renewed by its own seedlings: neither has a forest health)
-      const kept = world.landUse && world.landUse[i];
+      const kept = G.landUse && G.landUse[i];
       if (!kept && (v > 0.3 || target > 0.6)) {
         const seed = Math.min(1, f.standCover[i] * 1.3);
         const suit = Math.min(1, target / Math.max(0.3, v));
-        const dead = world.deadWood ? world.deadWood[i] : 0;
+        const dead = G.deadWood ? G.deadWood[i] : 0;
         // (livestock from nearby farms graze the understory: seedlings eaten, trampled)
-        const graze = world.grazing ? world.grazing[i] : 0;
+        const graze = G.grazing ? G.grazing[i] : 0;
         const rec = suit * seed * (1 - 0.85 * browse) * (1 - 0.75 * graze) * (1 - 0.2 * dead) * (1 - 0.5 * burnt) * (0.5 + 0.5 * Math.min(1, S[i] * 2));
         FH[i] += (rec - FH[i]) * 0.05;
         // Without young trees, the old stand thins as trees die (most in old forest)
@@ -580,21 +599,21 @@ export function vegetationStep(world) {
     // A forest gap the wind cleared (sim/weather.js) grows back to forest: the seedlings and saplings
     // that were growing under the old trees come up in the light, even where new forest couldn't
     // start from scratch
-    if (world.regrow && world.regrow[i]) {
-      if ((world.landUse && world.landUse[i]) || v > 0.72) world.regrow[i] = 0;
+    if (G.regrow && G.regrow[i]) {
+      if ((G.landUse && G.landUse[i]) || v > 0.72) G.regrow[i] = 0;
       else if (salt === 0) { target = Math.max(target, 0.8); rate *= 1.5; }
     }
     // Old fields gone out of use (sim/civilization.js) grow back fast, scrub then trees, with no
     // grass sward to hold them back; once they're forest again they're just forest
-    if (world.oldField && world.oldField[i]) {
-      if (world.landUse && world.landUse[i]) world.oldField[i] = 0; // (farmed or built on again)
+    if (G.oldField && G.oldField[i]) {
+      if (G.landUse && G.landUse[i]) G.oldField[i] = 0; // (farmed or built on again)
       else if (salt === 0) {
         // (the forest around seeds it: with forest near enough, it grows back to forest, not grass)
         const seed = Math.min(1, f.forestSeed[i] * 1.6);
-        if (seed > 0.15 && world.temperature[i] > treeLineTemp()) target = Math.max(target, 0.62 + 0.25 * seed);
+        if (seed > 0.15 && G.temperature[i] > treeLineTemp()) target = Math.max(target, 0.62 + 0.25 * seed);
         if (target > v) rate *= 2;
       }
-      if (v > 0.7) world.oldField[i] = 0;
+      if (v > 0.7) G.oldField[i] = 0;
     }
     if (saltKill) rate = Math.max(rate, 0.12); // salt kills even old trees, fast
     v += (target - v) * Math.min(1, rate);
@@ -603,11 +622,11 @@ export function vegetationStep(world) {
     // Soil: built by plants (forests fastest, by type), lost to erosion/burial and on bare ground
     let soil = SO[i];
     const build = v > 0.66
-      ? p.forestSoilBoost * (world.forestSoilBuild ? world.forestSoilBuild[i] : FOREST_TYPES[forestTypeAt(world, i)].soilBuild) * (1 + 0.4 * age)
+      ? p.forestSoilBoost * (G.forestSoilBuild ? G.forestSoilBuild[i] : FOREST_TYPES[forestTypeAt(world, i)].soilBuild) * (1 + 0.4 * age)
       : 1;
     // (a timber plantation hardly builds soil: an even-aged crop of one kind, cut young, its litter
     // and brash hauled off with the timber)
-    const plantation = world.landUse && world.landUse[i] === 10;
+    const plantation = G.landUse && G.landUse[i] === 10;
     // (soil is built from decaying litter: faster where the decomposer fungi are rich)
     // Roots are what keeps soil on a hillside. Trees bind it metres down and break the rain before
     // it lands; grass holds the top few centimetres; weeds and bare ground hold nothing at all. So
@@ -615,8 +634,8 @@ export function vegetationStep(world) {
     // keeps losing it until something gets its roots back into it.
     const rooted = Math.min(1, 0.45 * smoothstep(0.05, 0.6, v) + 0.75 * Math.min(1, (world.treeDensity[i] || 0) + 0.5 * age));
     const steepness = smoothstep(0.08, 0.85, f.slope[i]);
-    const wash = p.anchor * p.soilDecay * soil * steepness * (1 - rooted) * (1 + 1.5 * (world.precip ? world.precip[i] : 0.5));
-    soil += p.soilBuild * v * v * build * (plantation ? 0.1 : 1) * (world.fungi ? 0.6 + 0.8 * world.fungi[i] : 1) * (1 - soil) - p.soilDecay * soil * (1 - v) - change * p.soilErosion - wash;
+    const wash = p.anchor * p.soilDecay * soil * steepness * (1 - rooted) * (1 + 1.5 * (G.precip ? G.precip[i] : 0.5));
+    soil += p.soilBuild * v * v * build * (plantation ? 0.1 : 1) * (G.fungi ? 0.6 + 0.8 * G.fungi[i] : 1) * (1 - soil) - p.soilDecay * soil * (1 - v) - change * p.soilErosion - wash;
     if (F[i] > 0) soil = Math.min(soil, 1 - F[i]);
     SO[i] = soil < 0 ? 0 : soil > 1 ? 1 : soil;
 
@@ -628,14 +647,14 @@ export function vegetationStep(world) {
     else { const gone = Math.min(1, (0.66 - v) / 0.3); a -= p.ageLoss * gone * gone; }
     a -= change * 2;
     if (saltKill) a -= 0.05;
-    world.forestAge[i] = a < 0 ? 0 : a > 1 ? 1 : a;
+    G.forestAge[i] = a < 0 ? 0 : a > 1 ? 1 : a;
     // Tree density: how closely the trees stand (canopy closure): from the tree cover, thicker in
     // old forest, opened up by dead trees
     // (root rot thins the stand: infected trees lose roots and crown, and the worst fall)
-    world.treeDensity[i] = (world.landUse && world.landUse[i] && world.landUse[i] !== 10) ? 0 : smoothstep(0.45, 0.95, V[i]) * (0.6 + 0.4 * world.forestAge[i]) * (1 - 0.7 * (world.deadWood ? world.deadWood[i] : 0)) * (world.rootRot ? 1 - 0.65 * Math.min(1, world.rootRot[i] * 1.3) : 1);
+    world.treeDensity[i] = (G.landUse && G.landUse[i] && G.landUse[i] !== 10) ? 0 : smoothstep(0.45, 0.95, V[i]) * (0.6 + 0.4 * G.forestAge[i]) * (1 - 0.7 * (G.deadWood ? G.deadWood[i] : 0)) * (G.rootRot ? 1 - 0.65 * Math.min(1, G.rootRot[i] * 1.3) : 1);
     // Stunted trees stay stunted: a krummholz thicket is old but never tall, and it stands open
     if (KR[i] > 0.25) {
-      world.forestAge[i] = Math.min(world.forestAge[i], 0.3);
+      G.forestAge[i] = Math.min(G.forestAge[i], 0.3);
       world.treeDensity[i] *= 1 - 0.55 * KR[i];
     }
     // The ladder: bare ground goes back to the bottom rung, grown ground climbs
@@ -652,8 +671,10 @@ export function vegetationStep(world) {
  * runs it on a different frame from vegetationStep to spread the work.
  */
 export function compositionStep(world) {
-  world.compPhase = ((world.compPhase || 0) + 1) % 4;
-  updateForestComposition(world, 4, world.compPhase);
+  // An eighth of the rows a call: the species mix moves over years, and this is the dearest pass
+  // in the simulation, so it is spread thinner rather than run whole
+  world.compPhase = ((world.compPhase || 0) + 1) % 8;
+  updateForestComposition(world, 8, world.compPhase);
   world.dirty = true;
 }
 

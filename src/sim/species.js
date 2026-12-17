@@ -125,21 +125,21 @@ function growingSeason(world, i, T) {
 }
 
 function suitability(world, i, out) {
-  const geo = world.geoHeat ? world.geoHeat[i] : 0;
-  const T = (world.vegTemp || world.temperature)[i]; // the climate the forest has adapted to
+  const geo = SF.geoHeat ? SF.geoHeat[i] : 0;
+  const T = (SF.vegTemp || SF.temperature)[i]; // the climate the forest has adapted to
   // (wetness averaged over about a year: the trees that grow here answer to the climate, not to one
   // wet spring)
-  const m = (world.soilAvg || world.soil) ? (world.soilAvg || world.soil)[i] : 0.5;
-  const age = world.forestAge[i];
-  const soil = world.humus[i];
-  const slope = (world.standSlope ? world.standSlope[i] : 0.5) / (world.gentleSlope || 0.6);
+  const m = (SF.soilAvg || SF.soil) ? (SF.soilAvg || SF.soil)[i] : 0.5;
+  const age = SF.forestAge[i];
+  const soil = SF.humus[i];
+  const slope = (SF.standSlope ? SF.standSlope[i] : 0.5) / (SF.gentleSlope || 0.6);
   const chem = world.soilChem ? world.soilChem[i] : 0;
-  const near = (world.nearAvg || world.nearWater) ? (world.nearAvg || world.nearWater)[i] : 0;
-  const coastal = world.coastal ? world.coastal[i] : 0, dune = world.dune ? world.dune[i] : 0;
-  const mang = world.mangrove ? world.mangrove[i] : 0;
-  const spray = world.spray ? world.spray[i] : 0, sandy = world.sandy ? world.sandy[i] : 0;
+  const near = (SF.nearAvg || SF.nearWater) ? (SF.nearAvg || SF.nearWater)[i] : 0;
+  const coastal = SF.coastal ? SF.coastal[i] : 0, dune = SF.dune ? SF.dune[i] : 0;
+  const mang = SF.mangrove ? SF.mangrove[i] : 0;
+  const spray = SF.spray ? SF.spray[i] : 0, sandy = SF.sandy ? SF.sandy[i] : 0;
   // A patchy ±1.5 °C offset so the broadleaf limit wanders up and down the slopes
-  const px = i % world.N, pz = (i / world.N) | 0;
+  const px = i % SF.N, pz = (i / SF.N) | 0;
   const patch = 1.5 * Math.sin(px * 0.21 + pz * 0.13) * Math.cos(pz * 0.17 - px * 0.08);
   const season = growingSeason(world, i, T);
   // Tree hardiness: the whole table shifted at once, so every species takes this many more degrees
@@ -147,12 +147,12 @@ function suitability(world, i, out) {
   const hardy = climateParams.hardiness || 0;
   // (how recently fire went through here: 1 this year, fading over about 30 years)
   let fireRecent = 0;
-  if (fireYears && world.fireScar && world.fireScar[i]) {
-    const y = fireYears.get(world.fireScar[i]);
+  if (fireYears && SF.fireScar && SF.fireScar[i]) {
+    const y = fireYears.get(SF.fireScar[i]);
     if (y !== undefined) fireRecent = Math.exp(-Math.max(0, nowYear - y) / 30);
   }
   let total = 0;
-  const here = world.speciesHere && world.speciesHere.length === world.N * world.N ? world.speciesHere[i] : null;
+  const here = SF.speciesHere && SF.speciesHere.length === SF.N * SF.N ? SF.speciesHere[i] : null;
   for (let k = 0; k < K; k++) {
     const s = SPECIES[k];
     let f = band(T, s.temp[0], s.temp[1], 3) * band(m, s.moist[0], s.moist[1], 0.08);
@@ -197,9 +197,9 @@ function suitability(world, i, out) {
       const tol = GEO_TOL[s.id] || 0;
       f *= tol + (1 - tol) * (1 - smooth(0.3, 0.6, geo));
     }
-    // (round a hydrothermal area's open country, world.vzOpen: cork oak and the other trees that
+    // (round a hydrothermal area's open country, SF.vzOpen: cork oak and the other trees that
     // stand scattered over grassland; the tall forest trees give way)
-    const vo = world.vzOpen ? world.vzOpen[i] : 0;
+    const vo = SF.vzOpen ? SF.vzOpen[i] : 0;
     if (s.id === 'corkoak') f *= 1 + 4 * vo;
     else if (vo > 0.05) f *= 1 - 0.75 * vo * Math.min(1, (s.height || 25) / 30);
     // (seed dispersal, sim/dynamics.js: a species grows only where its seeds have reached)
@@ -221,7 +221,8 @@ function treeCover(v) { return smooth(0.35, 0.85, v); }
  * soil-building rate (world.forestColor / forestFlam / forestSoilBuild) and the dominant species.
  */
 export function updateForestComposition(world, stride = 1, phase = 0) {
-  const N = world.N, n = N * N, H = world.height, V = world.vegetation;
+  cacheFields(world); // (the grids, gathered once: see cacheFields)
+  const N = SF.N, n = N * N, H = SF.height, V = SF.vegetation;
   if (!world.forestColor) {
     world.forestColor = new Float32Array(n * 3);
     world.forestFlam = new Float32Array(n).fill(1);
@@ -257,7 +258,7 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
     if (stride > 1 && ((i / N) | 0) % stride !== phase) { i += N - 1; continue; }
     CH[i] = world.rocksEnabled ? ROCK_CHEM[world.rockAt(H[i], i)] : 0;
     // (sulfur left in the soil by volcanic vents and springs, sim/vzones.js: sour, acid ground)
-    if (world.soilSulfur && world.soilSulfur[i] > 0) CH[i] = Math.max(-1, CH[i] - 1.6 * world.soilSulfur[i]);
+    if (SF.soilSulfur && SF.soilSulfur[i] > 0) CH[i] = Math.max(-1, CH[i] - 1.6 * SF.soilSulfur[i]);
     FPR[i] = 0; GI[i] = 0; CHT[i] = 0; TR[i] = 0; EC[i] = 0;
     DS[i] = 0; PS[i] = 0; CF[i] = 0; DC[i * 3] = DC[i * 3 + 1] = DC[i * 3 + 2] = 0; AC[i * 3] = AC[i * 3 + 1] = AC[i * 3 + 2] = 0;
     if (V[i] < 0.3) { D[i] = -1; F[i] = 1; B[i] = 1; continue; }
@@ -306,6 +307,7 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
 
 /** Full mix at one cell for the Inspect readout: [{label, color, share}] sorted, including open ground. */
 export function compositionAt(world, i) {
+  cacheFields(world);
   const total = suitability(world, i, scratch);
   const tc = treeCover(steadyCover(world, i));
   const out = [];
@@ -354,8 +356,22 @@ export function refreshSpecies() {
   SPECIES.forEach((s, k) => { SPECIES_INDEX[s.id] = k; });
 }
 
+/**
+ * The world's grids on one small object of a fixed shape, refreshed once a pass. Reading a field of
+ * a world (170 of them, added as a simulation goes along) costs several times what reading a field
+ * of a small, settled object does, and this runs over every forested cell on the map.
+ */
+let SF = null;
+const SF_KEYS = ['N', 'coastal', 'dune', 'fireScar', 'forestAge', 'gentleSlope', 'geoHeat', 'height', 'humus', 'mangrove', 'nearAvg', 'nearWater', 'sandy', 'soil', 'soilAvg', 'soilSulfur', 'speciesHere', 'spray', 'standSlope', 'temperature', 'vegTemp', 'vegetation', 'vzOpen'];
+function cacheFields(world) {
+  if (!SF) { SF = {}; for (const k of SF_KEYS) SF[k] = null; }
+  for (let k = 0; k < SF_KEYS.length; k++) SF[SF_KEYS[k]] = world[SF_KEYS[k]];
+  return SF;
+}
+
 /** Each species' share of the trees at cell i (summing to 1 where any suit), written into `out`. */
 export function treeShares(world, i, out) {
+  cacheFields(world);
   const total = suitability(world, i, out);
   if (total > 1e-6) for (let k = 0; k < K; k++) out[k] /= total;
   else out.fill(0);
