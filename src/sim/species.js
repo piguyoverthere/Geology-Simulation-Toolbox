@@ -23,6 +23,7 @@
 
 import { ROCK_CHEM } from '../core/rocks.js';
 import { seasonParams, climateParams } from './climate.js';
+import { vegetationParams } from './vegetation.js';
 
 /** color: natural canopy colour; mapColor: distinct colour for the Tree species overlay.
  * temp/moist: comfortable range [lo, hi] (°C, soil moisture 0..1). age: preferred forest age
@@ -30,7 +31,7 @@ import { seasonParams, climateParams } from './climate.js';
  * soil, 'any'. slope: how steep (relative to the map's typical slope) it tolerates. chem: preferred
  * soil chemistry (−1 acidic … +1 alkaline) and how fussy it is (width). */
 export const SPECIES = [
-  { id: 'pine', height: 30, label: 'Pine', color: [0.16, 0.31, 0.20], mapColor: [0.20, 0.58, 0.26], temp: [-2, 22], moist: [0.05, 0.65], age: 0.15, ageW: 0.5, soil: 'thin', slope: 1.25, chem: -0.4, chemW: 2.4, cold: -5, flam: 1.6, soilBuild: 0.6,
+  { id: 'pine', height: 30, label: 'Pine', color: [0.16, 0.31, 0.20], mapColor: [0.20, 0.58, 0.26], temp: [-2, 22], moist: [0.05, 0.65], age: 0.15, ageW: 0.5, soil: 'thin', slope: 1.25, chem: -0.4, chemW: 2.4, cold: -5, flam: 1.6, soilBuild: 0.6, fireSeeding: 0.6,
     help: 'Very drought-hardy conifer (deep taproot, waxy needles that lose little water): forms open woodland on ground far too dry for other trees, and is first to colonise burnt or bare ground. Copes with thin, acidic soil and steep slopes. Resinous: burns readily.' },
   { id: 'fir', height: 55, label: 'Fir (abietoid)', color: [0.05, 0.21, 0.15], mapColor: [0.12, 0.32, 0.62], temp: [-4, 13], moist: [0.28, 1.1], age: 0.75, ageW: 0.45, soil: 'shallow', slope: 1.9, chem: -0.2, chemW: 2.0, cold: -9, flam: 1.1, soilBuild: 0.9,
     help: 'Fir, Douglas fir and hemlock of wet, cool climates: mild rainy lowlands (like the Pacific Northwest) up to high mountain slopes. Clings to steep slopes and thin, rocky mountain soil, and grows on fairly dry ground too, mixed with pine (like Douglas fir with ponderosa pine on the dry side of the Cascades). Shade-tolerant, so it thickens as the forest ages.' },
@@ -58,7 +59,7 @@ export const SPECIES = [
     help: 'Palms of hot, humid lowlands, especially near water.' },
   { id: 'acacia', height: 12, label: 'Acacia', color: [0.47, 0.49, 0.21], mapColor: [0.92, 0.62, 0.55], temp: [18, 40], moist: [0.15, 0.6], age: 0.2, ageW: 0.5, soil: 'any', slope: 1.0, chem: 0, chemW: 2, cold: 15, flam: 1.3, soilBuild: 0.8,
     help: 'Drought-hardy tree of hot, dry savanna and dry forest; fixes nitrogen.' },
-  { id: 'shorepine', height: 12, label: 'Shore pine', color: [0.20, 0.33, 0.22], mapColor: [0.62, 0.84, 0.62], temp: [-2, 18], moist: [0.05, 1.1], age: 0.2, ageW: 0.4, soil: 'any', slope: 1.3, chem: -0.3, chemW: 2.5, coastal: true, dune: true, cold: -4, flam: 1.2, soilBuild: 0.7,
+  { id: 'shorepine', height: 12, label: 'Shore pine', color: [0.20, 0.33, 0.22], mapColor: [0.62, 0.84, 0.62], temp: [-2, 18], moist: [0.05, 1.1], age: 0.2, ageW: 0.4, soil: 'any', slope: 1.3, chem: -0.3, chemW: 2.5, coastal: true, dune: true, cold: -4, flam: 1.2, soilBuild: 0.7, fireSeeding: 0.75,
     help: 'Salt- and wind-tolerant pine of the coast: the first tree on stabilised dunes and coastal bogs, often stunted and wind-twisted.' },
   { id: 'sitka', height: 70, label: 'Sitka spruce', color: [0.07, 0.24, 0.18], mapColor: [0.12, 0.52, 0.46], temp: [2, 16], moist: [0.55, 1.1], age: 0.8, ageW: 0.5, soil: 'any', slope: 1.3, chem: -0.2, chemW: 2, coastal: true, cold: 0, flam: 0.8, soilBuild: 1.0,
     help: 'Giant spruce of the foggy, salt-sprayed coastal strip (the Pacific coast rainforests); thrives on sea fog and spray that other trees cannot take.' },
@@ -190,6 +191,9 @@ function suitability(world, i, out) {
     // their competitors didn't, and the ash is their seedbed)
     // (without fire they grow slowly and lose out to faster neighbours)
     if (s.fireproof) f *= 0.4 + 2.6 * fireRecent * s.fireproof;
+    // Fire-adapted trees (sealed cones that open in a fire): the stand they leave after a burn is
+    // theirs, thick and even-aged; long without fire, the shade-tolerant trees overtake them
+    if (s.fireSeeding && vegetationParams.fireAdapted !== false) f *= 0.55 + 2.4 * fireRecent * s.fireSeeding;
     // (hot, steaming, acid ground in a volcanic zone, sim/vzones.js: only the hardiest grow near the
     // vents: pines, above all lodgepole/shore pine as in Yellowstone's geyser basins, then juniper and
     // a little pioneer birch; every other tree fades out as the ground gets hotter)
@@ -247,6 +251,8 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
   const TR = world.treeRichness, EC = world.ectoShare;
   fireYears = world.fireLog && world.fireLog.length ? new Map(world.fireLog.map((f) => [f.id, f.endYear ?? f.year])) : null;
   nowYear = seasonParams.year || 1;
+  if (!world.fireAdapted || world.fireAdapted.length !== n) world.fireAdapted = new Float32Array(n); // (share of trees whose cones open in fire)
+  const FAD = world.fireAdapted;
   const FPR = world.fireproof, GI = world.giants, CHT = world.canopyHeight;
   const CF = world.conifer;
   const PS = world.pineShare;
@@ -259,7 +265,7 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
     CH[i] = world.rocksEnabled ? ROCK_CHEM[world.rockAt(H[i], i)] : 0;
     // (sulfur left in the soil by volcanic vents and springs, sim/vzones.js: sour, acid ground)
     if (SF.soilSulfur && SF.soilSulfur[i] > 0) CH[i] = Math.max(-1, CH[i] - 1.6 * SF.soilSulfur[i]);
-    FPR[i] = 0; GI[i] = 0; CHT[i] = 0; TR[i] = 0; EC[i] = 0;
+    FPR[i] = 0; FAD[i] = 0; GI[i] = 0; CHT[i] = 0; TR[i] = 0; EC[i] = 0;
     DS[i] = 0; PS[i] = 0; CF[i] = 0; DC[i * 3] = DC[i * 3 + 1] = DC[i * 3 + 2] = 0; AC[i * 3] = AC[i * 3 + 1] = AC[i * 3 + 2] = 0;
     if (V[i] < 0.3) { D[i] = -1; F[i] = 1; B[i] = 1; continue; }
     const total = suitability(world, i, scratch);
@@ -275,6 +281,7 @@ export function updateForestComposition(world, stride = 1, phase = 0) {
         flam += s.flam * share; build += s.soilBuild * share;
         if (k === PINE) PS[i] = share;
         if (s.fireproof) FPR[i] += (s.fireproof * share) / tc;
+        if (s.fireSeeding) FAD[i] += (s.fireSeeding * share) / tc;
         if (s.giant) GI[i] += share / tc;
         CHT[i] += ((s.height || 25) * share) / tc;
         if (ECTO[k]) EC[i] += share / tc;

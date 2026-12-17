@@ -77,7 +77,8 @@ export const vegetationParams = {
   weathering: 0.0009, // how fast fresh lava/ash breaks down into soil per step (×(0.4 + soil))
   anchor: 2.5,        // how much faster soil washes off a slope with no roots left to hold it
   succession: 1,      // how fast cleared ground climbs back up the ladder (1 = normal)
-  krummholz: 1,       // how far the belt of wind-stunted trees reaches below the tree line (0 = none)
+  krummholz: 1,
+  fireAdapted: true, // fire-adapted trees: cones sealed until a fire opens them, so burns reseed thick and even-aged       // how far the belt of wind-stunted trees reaches below the tree line (0 = none)
   uptake: 0.2,        // how much full plant cover draws down soil moisture
   soilMemory: 0.04,   // how fast soil moisture moves toward its supply each step
 };
@@ -91,7 +92,7 @@ export const vegetationParams = {
  * than on growing anything. (Grids the step creates or writes stay on the world.)
  */
 let G = null;
-const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
+const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'beaverPond', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
 function cacheFields(world) {
   if (!G) { G = {}; for (const k of G_KEYS) G[k] = null; }
   for (let k = 0; k < G_KEYS.length; k++) G[G_KEYS[k]] = world[G_KEYS[k]];
@@ -428,6 +429,17 @@ export function vegetationStep(world) {
   const invOn = !!civParams.invasiveWeeds;
   if (invOn && (!world.invWeed || world.invWeed.length !== V.length)) world.invWeed = new Float32Array(V.length);
   const IW = world.invWeed || null, LU = G.landUse, RSEED = G.roadSeed, OF = G.oldField, NN = G.N;
+  if (!world.riparian || world.riparian.length !== V.length) world.riparian = new Float32Array(V.length);
+  const RIP = world.riparian, RIVIN = world.riverInflow;
+  // Snags and nurse logs: dead trees stand for some years as snags (world.deadWood), then fall and
+  // lie as logs (world.logs) that rot for decades. A rotting log holds water and moss, and in wet,
+  // cool forest that is where the seedlings come up: regrowth runs faster where logs lie.
+  if (!world.logs || world.logs.length !== V.length) world.logs = new Float32Array(V.length);
+  const LOGS = world.logs;
+  // Fire-adapted trees: some pines keep their seed sealed in their cones until a fire opens them,
+  // so a burnt stand of them seeds itself thickly at once. world.fireSeed is how much of that seed
+  // a burn has released (set where fire takes such a stand; sim/species.js says which kinds).
+  const FSEED = p.fireAdapted !== false ? world.fireSeed || null : null;
   const SB = world.sinceBare, KR = world.krummholz, AL = world.alpine, TILL = world.till, CAP = world.capped;
   const dYear = yearsSinceLastStep(world); // (how far the ladder climbs this step)
   // Seawater: land the sea has flooded (below mean sea level) or that the high tide reaches is
@@ -504,9 +516,24 @@ export function vegetationStep(world) {
       const bs = G.beachSand ? G.beachSand[i] : 0;
       if (bs > 0) target = Math.min(target, 0.06 + 0.6 * (1 - bs) * (1 - (G.beachSalt ? G.beachSalt[i] : 0)));
     }
+    // Riparian corridors: a stream keeps the ground beside it wet whatever the climate, so even
+    // through grassland and desert a strip of willow, alder and cottonwood follows the water.
+    // (only where the stream actually runs, and warm enough for trees; the strip's own species,
+    // alder and willow, are favoured there by sim/species.js)
+    {
+      const rip = smoothstep(0.45, 0.85, W[i]) * (RIVIN && RIVIN[i] > 0 ? 1 : 0.6 * smoothstep(0.7, 1, W[i]));
+      if (RIP) RIP[i] = rip * (VT[i] > treeLineTemp() + 1 ? 1 : 0);
+      if (RIP && RIP[i] > 0.2 && salt === 0 && !(G.landUse && G.landUse[i])) target = Math.max(target, Math.min(0.78, 0.55 + 0.25 * RIP[i]));
+    }
     // (a peat bog: sour, waterlogged moss with dwarf shrubs and a few stunted trees, never forest;
     // drained, heath shrubland until the peat has rotted away)
     if (G.peat && G.peat[i] > 0.2 && (G.peat[i] > 0.8 || (G.drained && G.drained[i]))) target = Math.min(target, 0.6);
+    // An avalanche track: snow runs down it most winters, snapping anything that grows tall. Alder,
+    // willow and the like bend under it and spring back, so the track is shrubs, not forest.
+    if (world.avalanche && world.avalanche[i] > 0.12) target = Math.min(target, 0.62 - 0.1 * Math.min(1, world.avalanche[i]));
+    // A drained beaver pond: a flat, wet meadow of grasses and sedges on the silt, which the trees
+    // take decades to win back (waterlogged, and the grass sod keeps their seedlings out)
+    if (G.beaverPond && G.beaverPond[i] > 0.15 && G.water[i] < 0.15) target = Math.min(target, 0.62 - 0.1 * G.beaverPond[i]);
     // (volcanic zones, sim/vzones.js: nothing grows in a scalding pool or on a sulfur vent, and the
     // steaming ground around them carries only sparse, hardy cover: the pines that tolerate it)
     if (G.hotSpring && (G.hotSpring[i] > 0 || (G.fumarole && G.fumarole[i] > 0))) target = Math.min(target, 0.03);
@@ -576,9 +603,20 @@ export function vegetationStep(world) {
       const warm = Math.min(1, Math.max(0.2, (G.temperature[i] + 2) / 16));
       // (the decomposer fungi do the work: faster where the soil's fungal life is rich)
       const fu = G.fungi ? G.fungi[i] : 0.4;
-      const rot = Math.min(G.deadWood[i], (0.006 + 0.014 * Math.min(1, S[i] * 1.6) * warm) * (0.6 + fu));
+      // (snags stand for some years before they come down: woodpeckers and beetles live in them)
+      const rot = Math.min(G.deadWood[i], 0.4 * (0.006 + 0.014 * Math.min(1, S[i] * 1.6) * warm) * (0.6 + fu));
+      // (most of what the snags lose is not rot but the snags coming down: onto the ground as logs)
       G.deadWood[i] -= rot;
-      SO[i] = Math.min(1, SO[i] + rot * 0.3);
+      SO[i] = Math.min(1, SO[i] + rot * 0.3 * 0.3);
+      LOGS[i] = Math.min(1, LOGS[i] + rot * 0.7);
+    }
+    if (LOGS[i] > 0) {
+      // Logs on the ground rot far more slowly than the snags came down (decades), into the soil
+      const warmL = Math.min(1, Math.max(0.2, (G.temperature[i] + 2) / 16));
+      const fuL = G.fungi ? G.fungi[i] : 0.4;
+      const rotL = Math.min(LOGS[i], (0.001 + 0.0025 * Math.min(1, S[i] * 1.6) * warmL) * (0.6 + fuL));
+      LOGS[i] -= rotL; SO[i] = Math.min(1, SO[i] + rotL * 0.3);
+      if (LOGS[i] < 0.002) LOGS[i] = 0;
     }
     // Forest health: are young trees coming up to replace the old ones as they die? Seedlings need
     // seed trees nearby, a climate and soil that suit trees, and moisture; browsing animals eat
@@ -605,7 +643,15 @@ export function vegetationStep(world) {
     }
     // Open ground that could grow forest: next to (healthy) forest the seeds rain in and it fills
     // with trees fast; on plains far from any forest only a few stray seeds arrive, so it's slow
-    if (target > v && target > 0.62 && v < 0.66 && salt === 0) rate *= 0.15 + 4 * Math.min(1, f.forestSeed[i] * 1.6);
+    if (target > v && target > 0.62 && v < 0.66 && salt === 0) {
+      rate *= 0.15 + 4 * Math.min(1, f.forestSeed[i] * 1.6);
+      // Nurse logs: in wet, cool forest seedlings take on the rotting logs (moist, above the moss
+      // and the competition), so a stand comes back faster where logs lie
+      if (LOGS[i] > 0.05) rate *= 1 + 2 * Math.min(1, LOGS[i] * 2) * smoothstep(0.45, 0.75, S[i]) * (1 - smoothstep(14, 22, VT[i]));
+      // Fire-adapted trees: a burnt stand of them reseeds itself at once, thick and even-aged
+      if (FSEED && FSEED[i] > 0.05) rate *= 1 + 5 * FSEED[i];
+    }
+    if (FSEED && FSEED[i] > 0) FSEED[i] = v > 0.66 ? 0 : Math.max(0, FSEED[i] - 0.02 * dYear);
     // A forest gap the wind cleared (sim/weather.js) grows back to forest: the seedlings and saplings
     // that were growing under the old trees come up in the light, even where new forest couldn't
     // start from scratch
@@ -701,6 +747,8 @@ export function vegetationStep(world) {
       IW[i] = inv < 0.002 ? 0 : Math.min(1, inv);
     }
     SB[i] = V[i] < 0.08 ? 0 : Math.min(4000, SB[i] + climb);
+    // A beaver meadow fades over the decades as the trees creep back in from its edges
+    if (G.beaverPond && G.beaverPond[i] > 0 && G.water[i] < 0.15) G.beaverPond[i] = Math.max(0, G.beaverPond[i] - 0.004 * dYear);
     // Till turns into soil in the end: roots, litter and frost work it down over centuries
     if (TILL && TILL[i] > 0) TILL[i] = Math.max(0, TILL[i] - 0.0006 * (0.3 + SO[i]) * (0.4 + V[i]));
   }

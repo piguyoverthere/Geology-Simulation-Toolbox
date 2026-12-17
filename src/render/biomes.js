@@ -12,6 +12,7 @@ const forestBiomes = Object.fromEntries(FOREST_TYPES.map((f) => [f.id, { label: 
 /** Colours are sRGB 0..1. Order is the legend order. */
 export const BIOMES = {
   ...forestBiomes,
+  fen:       { label: 'Fen (filling pond)', color: [0.50, 0.58, 0.36], help: 'A pond or wet hollow filling in: a mat of sedges and bog moss creeps out over the still water from the shore, floating at first, and the peat it lays down fills the pond. In time the peat lifts the surface out of reach of the ground water and it becomes a bog.' },
   bog:       { label: 'Peat bog',  color: [0.55, 0.47, 0.33], help: 'A raised bog: metres of peat built up from sphagnum moss over thousands of years on cool, flat, waterlogged ground, with dwarf shrubs, cotton grass and a few stunted trees. It holds its own water, so it lasts, and it stores huge amounts of carbon. Drained, it dries out, rots away (giving its carbon off) and turns to heath shrubland.' },
   wetland:   { label: 'Wetland',   color: [0.27, 0.40, 0.31], help: 'Flat, waterlogged ground beside rivers and lakes: marsh and swamp.' },
   grassland: { label: 'Grassland', color: [0.52, 0.66, 0.30], help: 'Moderately moist ground, or slopes too steep for forest.' },
@@ -23,6 +24,11 @@ export const BIOMES = {
   barren:    { label: 'Barren',    color: [0.55, 0.43, 0.30], help: 'Bare soil and rock: recently eroded, buried or too steep to grow on.' },
   krummholz: { label: 'Krummholz', color: [0.19, 0.29, 0.20], help: 'The crooked wood: the last trees below the tree line, stunted by wind and cold. Every shoot that climbs above the winter snow is killed by frost and blown grit, so they grow outward instead of upward \u2014 knee-high thickets flagged downwind, bent flat over the rock, often centuries old. They give way upward to alpine meadow and tundra, and downward to ordinary forest in the sheltered gullies.' },
   alpine:    { label: 'Alpine meadow', color: [0.49, 0.63, 0.39], help: 'Treeless herb and grass meadow above the forest, and on the raw ground a glacier has left \u2014 moraine and outwash gravel, stony and free-draining with no soil in it yet. Grasses, sedges, cushion plants and dwarf willow live on it; trees cannot root in it for a very long time.' },
+  oxbow:     { label: 'Oxbow lake', color: [0.20, 0.42, 0.52], help: 'A loop of river the river has left: its bends grew until the neck between two of them was cut through, and the river took the short way, leaving the old loop as a curved lake of still water. It slowly silts up and grows over into marsh.' },
+  avalancheChute: { label: 'Avalanche chute', color: [0.47, 0.60, 0.30], help: 'A strip down a mountainside where snow avalanches run most winters, snapping any tree that grows tall: alder, willow and avalanche lilies, which bend under the snow and spring back, between walls of old forest. Each run makes the next more likely, so the tracks last.' },
+  riparian:  { label: 'Riparian woodland', color: [0.30, 0.55, 0.30], help: 'A strip of willow, alder and cottonwood along a stream, kept green by the water even where the country round is too dry for trees: it shades and cools the water and is where most of the wildlife of dry country lives.' },
+  snags:     { label: 'Snag forest', color: [0.50, 0.46, 0.40], help: 'Standing dead trees, killed by fire, beetles or drowning. Snags are full of life: woodpeckers nest in them and insects feed in them. They come down over the years and lie as logs, which hold water and moss, and in wet forest the seedlings come up on them (nurse logs).' },
+  beaverMeadow: { label: 'Beaver meadow', color: [0.52, 0.70, 0.36], help: 'The bed of a drained beaver pond: when the beavers have eaten out the trees round them they move on, the dam breaks and the pond drains, leaving flat, wet, silt-rich ground that grows lush grasses and sedges for decades before the forest wins it back.' },
   invweeds:  { label: 'Invasive weedland', color: [0.70, 0.58, 0.36], help: 'Bared ground taken over by exotic weeds and grasses \u2014 cheatgrass, knapweed, thistles \u2014 escaped from the fields, roadsides and towns nearby (Civilization: Invasive weeds). Unlike native weeds they don\u2019t give way to a meadow after a season: they hold the ground, burn often and keep the natives out, until trees seed in from a forest or along a road and shade them out. With no trees near, it can stay weedland for good.' },
   weeds:     { label: 'Annual weedland', color: [0.69, 0.71, 0.35], help: 'The first season after the ground was stripped bare: annual weeds, up in weeks from the seed in the soil and the seed on the wind, flowering, seeding and dying by autumn. They hold nothing \u2014 bare soil between them washes straight off a slope.' },
   perennial: { label: 'Perennial meadow', color: [0.56, 0.68, 0.33], help: 'A few years on from bare ground: perennial herbs and grasses have taken over from the annual weeds, their roots knitting a sward through the top few centimetres of soil. It holds the surface, but nothing deeper.' },
@@ -107,6 +113,11 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   }
   if (world.dune && world.dune[i] > 0.3 && v <= 0.66) return 'dunes';
   // Ground on its way back from bare: weeds, perennials, heather, then brush (or dwarf mats high up)
+  if (world.deadWood && world.deadWood[i] > 0.4 && v > 0.15) return 'snags';
+  if (world.riparian && world.riparian[i] > 0.35 && v > 0.5 && (world.moisture ? world.moisture[i] < 0.45 : soil < 0.5)) return 'riparian';
+  if (world.oldChannel && world.oldChannel[i] > 0.35 && world.water[i] > 0.25 && world.flowAvg && world.flowAvg[i] < 0.1) return 'oxbow';
+  if (world.avalanche && world.avalanche[i] > 0.2 && v > 0.2 && v < 0.66) return 'avalancheChute';
+  if (world.beaverPond && world.beaverPond[i] > 0.25 && v > 0.25 && v < 0.7 && world.water[i] < 0.15) return 'beaverMeadow';
   if (world.invWeed && world.invWeed[i] > 0.4 && v > 0.1 && v < 0.62) return 'invweeds';
   const st = successionStage(world, i);
   if (st >= 0 && st < SUCCESSION.length - 1) {
@@ -117,6 +128,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (v > 0.66) return FOREST_TYPES[forestTypeAt(world, i)].id;
   const peat = world.peat ? world.peat[i] : 0;
   if (peat > 0.8 && !(world.drained && world.drained[i]) && v > 0.25) return 'bog';
+  if (peat > 0.15 && !(world.drained && world.drained[i]) && v > 0.15 && world.soil && world.soil[i] > 0.7) return 'fen';
   if (peat > 0.2 && world.drained && world.drained[i] && v > 0.25) return 'shrubland'; // (a drained bog: heath)
   if (near > 0.5 && soil > 0.7 && slope < 0.25 && v > 0.4) return 'wetland';
   // (dry scrub where the winters are cold is sagebrush, not the hot-country scrub)

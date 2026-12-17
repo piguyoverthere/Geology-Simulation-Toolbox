@@ -147,6 +147,11 @@ export function fireStep(world, dt) {
           if (V[i] > 0.03) BD[i] *= 0.25;
           if (V[i] <= 0.03) {
             // litter and topsoil burn: the deeper it burnt, the less soil, seed and fungus is left
+            // (fire-adapted trees: the heat opens their sealed cones, and the seed falls on the ash)
+            if (world.fireAdapted && world.fireAdapted[i] > 0.05) {
+              if (!world.fireSeed || world.fireSeed.length !== world.vegetation.length) world.fireSeed = new Float32Array(world.vegetation.length);
+              world.fireSeed[i] = Math.max(world.fireSeed[i], Math.min(1, world.fireAdapted[i] * 1.4));
+            }
             B[i] = 1; V[i] = 0; world.forestAge[i] = 0;
             const d = BD[i];
             world.humus[i] *= 0.62 - 0.52 * d;

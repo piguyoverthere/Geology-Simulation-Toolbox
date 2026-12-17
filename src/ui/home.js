@@ -293,6 +293,7 @@ export class Home {
     const civ = check('Civilization', true, 'Towns can be founded and grow.');
     const erosion = check('Erosion', true, 'Rain and rivers wear the land down.');
     const wildlife = check('Deer & wolves', true, 'Start with a food web: deer that graze and browse, and wolves that hunt them.');
+    const beavers = check('Beavers', true, 'Beavers on the streams: they dam them, and leave meadows where their ponds drain.');
     const btns = el('div', 'home-form-buttons');
     const cancel = btn('Cancel', (e) => { e.preventDefault(); back.remove(); });
     const create = el('button', 'home-btn primary', 'Create');
@@ -304,7 +305,7 @@ export class Home {
       autoFullscreen(); // (while it is still the click that made it)
       const meta = newSimMeta({
         name: name.value.trim() || 'New simulation', N: +size.value, preset: preset.value, seed: +seed.value || 1,
-        settings: { sea: sea.value, seaLevel: +level.value, seasons: seasons.checked, civ: civ.checked, erosion: erosion.checked, wildlife: wildlife.checked },
+        settings: { sea: sea.value, seaLevel: +level.value, seasons: seasons.checked, civ: civ.checked, erosion: erosion.checked, wildlife: wildlife.checked, beavers: beavers.checked },
       });
       await addSim(meta);
       back.remove();

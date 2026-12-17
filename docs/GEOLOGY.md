@@ -3934,3 +3934,56 @@ scale of a map cell, and more so on a 512 or 1024 map. Now:
 
 On a test map hit by six large storms at once, the share of land showing water off the stream
 network went from 7.5% to 4.5%. With only the usual weather on the same map it is about 3.5%.
+
+## Things that form on their own (2.0)
+
+None of these is placed on the map. Each comes out of conditions the simulation already tracks, and
+each has a setting to turn it up, down or off.
+
+### Beavers and beaver meadows
+**Beavers** are a preset animal, like Deer & wolves: **+ Beavers** in Life › Wildlife, and ticked by
+default for a new simulation. Damming is the **Builds dams** habit, which any animal you design can
+have. Beavers live on streams and ponds in wooded country and eat broadleaf trees. Even thinly
+spread, they put a dam on a stream every so often. The still water held up behind a dam
+(`world.beaverPond`) drowns the trees and traps silt and rotting leaves. When the beavers leave,
+the dam washes out and the pond drains to a **Beaver meadow**: flat, wet and rich, holding grasses
+and sedges for decades while the forest creeps back from the edges.
+
+### Avalanche chutes (Climate events › Avalanches, Avalanche frequency)
+`sim/avalanche.js` samples slopes. Where the snow is deep (over 1.2) on a steep slope and a thick
+forest is not anchoring it, the snow may let go. It runs down the fall line, picking up snow,
+snapping the trees and piling up where the slope eases. A track that has run (`world.avalanche`)
+has lost its trees, so it lets go more easily next time, and the gullies the snow funnels into run
+most often. Tracks fade over decades if nothing comes down. While a track lasts it grows back only
+as shrubs (alder, willow), the **Avalanche chute** biome.
+
+### Meanders and oxbow lakes (Land events › Meandering rivers, Meander rate)
+River bends on flat ground already grew. The new **Meander rate** setting speeds them up or slows
+them down. The map now remembers where a river has run (`world.oldChannel`). When a growing bend
+cuts through the neck of a loop and the river takes the short way, the old loop is left holding
+still water in a former channel: an **Oxbow lake**. It silts up and grows over, and the mark fades
+with it.
+
+### Snags and nurse logs
+Dead trees (`world.deadWood`, from fire, beetles, drowning or avalanches) now stand for some years
+as snags (the **Snag forest** biome), then come down as logs (`world.logs`). The logs rot far more
+slowly, over decades, into the soil. In wet, cool forest seedlings come up on the rotting logs, so a
+stand regrows up to three times faster where logs lie.
+
+### Riparian corridors (Life › Ecosystem changes › Riparian growth)
+A running stream keeps the ground beside it wet whatever the climate. Along streams warm enough for
+trees, the cover holds at woodland (`world.riparian`), and the alder and willow already favoured
+beside water grow there. Through dry country that shows as **Riparian woodland**: green strips
+following the water through grassland and desert.
+
+### Fire-adapted trees (Life › Ecosystem changes)
+Pines and shore pine keep their seed sealed in their cones until a fire opens them. Each cell's
+share of such trees is `world.fireAdapted`. When a fire takes the stand, the seed falls on the ash
+(`world.fireSeed`), and the burn regrows fast, thick and even-aged. They also do better where fire
+has been through recently, so where fires come often they take over the forest. Long without fire,
+shade-tolerant trees overtake them.
+
+### Ponds filling in to fen and bog (Ecosystem changes › Pond infill rate)
+In cool, wet climates a mat of sedge and bog moss creeps out over still ponds from the shore. Its
+peat fills the pond, first as a **Fen (filling pond)**, then, once the peat is thick, a **Peat
+bog**: dwarf shrubs and stunted spruce, as before.

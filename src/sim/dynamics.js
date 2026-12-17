@@ -28,6 +28,7 @@ export const dynParams = {
   floods: true, floodRate: 1,     // river floods in storms and wet seasons
   levees: true,                   // towns build levees along rivers (which can fail)
   meanders: true,                 // rivers on flat ground swing side to side
+  meanderRate: 1,                 // how fast the bends grow and walk (and so how soon loops are cut off as oxbow lakes)
   debrisFlows: true,              // heavy rain on fresh burn scars sends mud and rock down
   starvedBeaches: true,           // dams and sea walls starve the beaches of sand
   earthquakes: true, quakeRate: 1,// earthquakes (and tsunamis from undersea ones)
@@ -39,6 +40,7 @@ export const dynParams = {
   seedBanks: true,                // seed in the soil: starved ground grows back slowly, with few species (sim/seedBank.js)
   seedCarriers: 1,                // how much seed roads and plant-eating animals carry into new ground (× the usual)
   bogs: true,                     // peat bogs build up on cool, flat, waterlogged ground
+  bogRate: 1,                     // how fast ponds fill in with moss and peat (pond, fen, then bog)
   invasiveAnimals: true,          // feral pigs and goats, ship rats
   cropPests: true,                // pests and blights in the fields
   cropRotation: false,            // towns rotate crops: pests spread less and die out sooner
@@ -148,6 +150,17 @@ function floodStep(world, news) {
  */
 function meanderStep(world) {
   const N = world.N, H = world.height, D = world.water, sea = seaOf(world), LU = world.landUse;
+  const rate = dynParams.meanderRate ?? 1;
+  // Where the river has run (world.oldChannel): a loop the river has abandoned still holds water
+  // in its old bed, standing still, and that is an oxbow lake (biomes.js); it silts up and grows
+  // over into marsh as the years go by, and the mark fades with it
+  if (!world.oldChannel || world.oldChannel.length !== N * N) world.oldChannel = new Float32Array(N * N);
+  const OC = world.oldChannel;
+  for (let i = 0; i < N * N; i++) {
+    if (isRiver(world, i, sea) && world.flowAvg && world.flowAvg[i] > 0.25) OC[i] = Math.min(1, OC[i] + 0.05);
+    else if (OC[i] > 0) OC[i] = Math.max(0, OC[i] - (D[i] > 0.2 ? 0.0004 : 0.003));
+  }
+  if (!(rate > 0)) return;
   for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
     const i = z * N + x;
     if (!isRiver(world, i, sea)) continue;
@@ -166,7 +179,7 @@ function meanderStep(world) {
     const ox = Math.round(x - s * uz * 1.5), oz = Math.round(z + s * ux * 1.5);
     const ix = Math.round(x + s * uz * 1.5), iz = Math.round(z - s * ux * 1.5);
     const o = oz * N + ox, n2 = iz * N + ix;
-    const k = 0.004 * Math.min(1, Math.abs(turn) * 2) * Math.min(1.5, sp * 4);
+    const k = 0.004 * rate * Math.min(1, Math.abs(turn) * 2) * Math.min(1.5, sp * 4);
     if (o >= 0 && o < N * N && D[o] < 0.05 && H[o] > H[i] && !(LU && LU[o] && LU[o] !== 1)) { H[o] -= k; world.prevHeight[o] = H[o]; }
     if (n2 >= 0 && n2 < N * N && H[n2] < H[i] + D[i] && !(LU && LU[n2])) { H[n2] += k * 0.5; world.prevHeight[n2] = H[n2]; }
   }
@@ -509,6 +522,21 @@ function bogStep(world) {
     const wet = Math.min(1, Math.max(0, (soil[i] - 0.62 + edge) / 0.25)) * Math.min(1, pr / 0.45 + (pt > 1 ? 0.5 : 0));
     const cond = cool * flat * wet;
     if (fresh) { if (cond > 0.55) PT[i] = 3 * (cond - 0.45); continue; }
+    // A pond filling in: in a cool, wet climate a mat of sedge and bog moss creeps out over still
+    // open water from its shores, floating at first, and the dead moss under it fills the pond
+    // with peat. Open water, then a quaking fen mat, then (once the peat is thick and lifts the
+    // surface out of reach of the ground water) a bog with dwarf shrubs and stunted spruce.
+    const Dw = world.water[i];
+    if (Dw > 0.05 && cool > 0.3 && (!world.flowAvg || world.flowAvg[i] < 0.1)) {
+      const shore = Math.max(PT[i - 1], PT[i + 1], PT[i - N], PT[i + N]) > 0.25
+        || Math.max(world.vegetation[i - 1], world.vegetation[i + 1], world.vegetation[i - N], world.vegetation[i + N]) > 0.4;
+      if (shore || pt > 0.05) {
+        const grow = 0.0012 * cool * Math.min(1, pr / 0.5) * (dynParams.bogRate ?? 1);
+        PT[i] = Math.min(5, pt + grow);
+        H[i] += grow * 0.8; world.prevHeight[i] = H[i]; // (the pond fills)
+      }
+      continue;
+    }
     if (cond > 0.3) {
       const grow = 0.0005 * cond;
       PT[i] = Math.min(5, pt + grow);

@@ -319,12 +319,15 @@ function stepAnimal(world, a, M, sea, k) {
         world.treeKill[i] = Math.min(1, world.treeKill[i] + kill * 20);
       }
     }
-    if (hb.dams && p > 0.4) {
-      if ((M.stream[i] || world.dam[i] > 0.05) && world.dam[i] < 1.4) {
+    // (a family of beavers is few animals over a long stretch of stream: even thinly spread
+    // they dam it, a dam every so often rather than everywhere)
+    if (hb.dams && p > 0.04) {
+      const pp = Math.min(1, p * 5);
+      if ((M.stream[i] || world.dam[i] > 0.05) && world.dam[i] < 1.4 && (world.dam[i] > 0.02 || ((i * 2654435761) >>> 0) % 9 === 0)) {
         const gx = (H[Math.min(n - 1, i + 1)] - H[Math.max(0, i - 1)]) * 0.5, gz = (H[Math.min(n - 1, i + N)] - H[Math.max(0, i - N)]) * 0.5;
-        if (gx * gx + gz * gz < 0.36) { const inc = 0.004 * p * k; H[i] += inc; world.dam[i] += inc; }
+        if (gx * gx + gz * gz < 0.36) { const inc = 0.004 * pp * k; H[i] += inc; world.dam[i] += inc; }
       }
-      if (world.decid && world.decid[i] > 0.2) V[i] = Math.max(0, V[i] - 0.001 * p * k); // (fells the trees)
+      if (world.decid && world.decid[i] > 0.2) V[i] = Math.max(0, V[i] - 0.001 * pp * k); // (fells the trees)
     }
     if (hb.roots && p > 0.15 && M.land[i]) {
       world.humus[i] = Math.max(0, world.humus[i] - 0.0012 * p * k);
@@ -345,7 +348,25 @@ function stepAnimal(world, a, M, sea, k) {
     for (let i = 0; i < n; i++) if (BSU[i] > 0.3 && allow[i] && P[i] < 0.05 * K[i] + 0.02) P[i] += 0.003 * k * BSU[i];
   }
   // Abandoned dams wash out
-  if (hb.dams) for (let i = 0; i < n; i++) if (world.dam[i] > 0 && P[i] < 0.05) { const d = Math.min(world.dam[i], 0.002 * k); H[i] -= d; world.dam[i] -= d; }
+  if (hb.dams) for (let i = 0; i < n; i++) if (world.dam[i] > 0 && P[i] < 0.02) { const d = Math.min(world.dam[i], 0.002 * k); H[i] -= d; world.dam[i] -= d; }
+  // Beaver ponds: still water held up behind a dam traps the silt and drowns the trees. Every such
+  // pond leaves its mark (world.beaverPond), and once it drains the bed is a beaver meadow: flat,
+  // wet, rich in silt and humus, grassy for decades (sim/vegetation.js holds the forest back there)
+  if (hb.dams) {
+    if (!world.beaverPond || world.beaverPond.length !== n) world.beaverPond = new Float32Array(n);
+    const BP = world.beaverPond, D = world.water, FA = world.flowAvg;
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+      const i = z * N + x;
+      if (D[i] < 0.2 || (FA && FA[i] > 0.25) || H[i] < sea) continue;
+      // (ponded: a dam within a couple of cells downstream holds it up)
+      let held = 0;
+      for (let dz = -2; dz <= 2 && !held; dz++) for (let dx = -2; dx <= 2; dx++) if (world.dam[i + dz * N + dx] > 0.15) { held = 1; break; }
+      if (!held) continue;
+      BP[i] = Math.min(1, BP[i] + 0.01 * k);
+      V[i] = Math.max(0, V[i] - 0.004 * k); world.forestAge[i] = Math.max(0, world.forestAge[i] - 0.01 * k); // (drowned)
+      world.humus[i] = Math.min(1, world.humus[i] + 0.002 * k); // (silt and rotting leaves)
+    }
+  }
   // (land animals shun the noisy band either side of a busy road, except at a wildlife crossing: a
   // band they won't settle in, which few get across)
   if (ecoParams.roadkill !== false && ['land', 'forest', 'meadow', 'mountains', 'burn'].includes(a.habitat)) {
@@ -539,6 +560,22 @@ export function addStarterFoodWeb(world) {
     W[i] = 0.05 + 0.03 * Math.random();
   }
   return [deer, wolf];
+}
+
+/**
+ * Beavers: they live on streams and ponds in wooded country, eat the bark of willow, aspen and
+ * other broadleaf trees, and dam the streams (the Builds dams habit, which any animal can have).
+ * The ponds behind the dams drown the trees and trap silt; when the beavers have eaten out the
+ * trees round them they move on, the dam breaks, and the pond drains to a flat, rich, wet beaver
+ * meadow that stays grassy for decades before the forest comes back.
+ */
+export function addBeavers(world) {
+  ensureEcology(world);
+  const beaver = newAnimal({ name: 'Beaver', color: [0.45, 0.30, 0.18], habitat: 'stream', eats: { decid: true, young: true }, breed: 0.8, roam: 4, habits: { dams: true }, tempMin: -20, tempMax: 28 });
+  world.animals.push(beaver);
+  const n = world.N * world.N, P = animalField(world, beaver);
+  for (let i = 0; i < n; i++) if (canLive(world, beaver, i) && Math.random() < 0.35) P[i] = 0.15 + 0.1 * Math.random();
+  return [beaver];
 }
 
 /** Fire followers that live on recent small burns: wood-boring beetles drawn to the smoke, the
