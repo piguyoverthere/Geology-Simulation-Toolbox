@@ -74,6 +74,7 @@ export const vegetationParams = {
   forestSoilBoost: 3,    // forests build soil this many times faster than grassland
   soilDecay: 0.0015,     // bare soil slowly washes/blows away where nothing grows
   soilErosion: 1.5,      // soil lost per unit of ground eroded or buried
+  lavaColonisers: 1,  // how readily lichens and mosses crust over new lava (and so break it down into soil); 0 = none
   weathering: 0.0009, // how fast fresh lava/ash breaks down into soil per step (×(0.4 + soil))
   anchor: 2.5,        // how much faster soil washes off a slope with no roots left to hold it
   succession: 1,      // how fast cleared ground climbs back up the ladder (1 = normal)
@@ -602,8 +603,14 @@ export function vegetationStep(world) {
       const exposed = G.surfaceRock[i] >= 0 && H[i] > G.surfaceBase[i] + 1e-3;
       if (!exposed) F[i] = 0; // eroded away: the old ground (and its soil) is back
       else {
-        target = Math.min(target, 1 - fresh);
-        if (target > v) rate *= (1 - fresh) * (1 - fresh);
+        // Specialists first: lichens and mosses need no soil, only the rock and some moisture, so
+        // they crust over a basalt flow within years (grey-green against the black rock). Their
+        // acids and the moisture they hold rot the rock's surface, and the dust and dead moss they
+        // trap are the first soil; ferns and grasses root in the cracks after them
+        const wetL = smoothstep(0.08, 0.5, G.moisture ? G.moisture[i] : 0.4) * (VT[i] > -12 ? 1 : 0.3);
+        const lichen = Math.min(0.3, 0.3 * wetL * Math.min(2, p.lavaColonisers ?? 1));
+        target = Math.max(Math.min(target, 1 - fresh), Math.min(target, lichen));
+        if (target > v) rate *= v < lichen ? 0.35 : (1 - fresh) * (1 - fresh);
         // Roots of the pioneers here and of the forest nearby break the rock down faster
         F[i] = Math.max(0, fresh - p.weathering * (0.4 + S[i]) * (1 + 3 * v + 4 * f.standCover[i]));
       }

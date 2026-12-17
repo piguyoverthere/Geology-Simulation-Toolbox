@@ -27,6 +27,8 @@ export const BIOMES = {
   oxbow:     { label: 'Oxbow lake', color: [0.20, 0.42, 0.52], help: 'A loop of river the river has left: its bends grew until the neck between two of them was cut through, and the river took the short way, leaving the old loop as a curved lake of still water. It slowly silts up and grows over into marsh.' },
   avalancheChute: { label: 'Avalanche chute', color: [0.47, 0.60, 0.30], help: 'A strip down a mountainside where snow avalanches run most winters, snapping any tree that grows tall: alder, willow and avalanche lilies, which bend under the snow and spring back, between walls of old forest. Each run makes the next more likely, so the tracks last.' },
   riparian:  { label: 'Riparian woodland', color: [0.30, 0.55, 0.30], help: 'A strip of willow, alder and cottonwood along a stream, kept green by the water even where the country round is too dry for trees: it shades and cools the water and is where most of the wildlife of dry country lives.' },
+  lavaFlow:  { label: 'Basalt lava flow', color: [0.14, 0.13, 0.13], help: 'New lava, cooled to black basalt: bare rock with no soil, rough and cracked. Nothing can root in it yet; only lichens and mosses can live on it.' },
+  lavaLichen: { label: 'Lichen lava field', color: [0.50, 0.54, 0.46], help: 'A lava flow crusted over by lichens and mosses, the specialists that need no soil. They rot the rock and trap dust, making the first soil in its cracks; ferns and grasses follow, then, as the basalt weathers, ordinary grassland.' },
   snags:     { label: 'Snag forest', color: [0.50, 0.46, 0.40], help: 'Standing dead trees, killed by fire, beetles or drowning. Snags are full of life: woodpeckers nest in them and insects feed in them. They come down over the years and lie as logs, which hold water and moss, and in wet forest the seedlings come up on them (nurse logs).' },
   beaverMeadow: { label: 'Beaver meadow', color: [0.52, 0.70, 0.36], help: 'The bed of a drained beaver pond: when the beavers have eaten out the trees round them they move on, the dam breaks and the pond drains, leaving flat, wet, silt-rich ground that grows lush grasses and sedges for decades before the forest wins it back.' },
   invweeds:  { label: 'Invasive weedland', color: [0.70, 0.58, 0.36], help: 'Bared ground taken over by exotic weeds and grasses \u2014 cheatgrass, knapweed, thistles \u2014 escaped from the fields, roadsides and towns nearby (Civilization: Invasive weeds). Unlike native weeds they don\u2019t give way to a meadow after a season: they hold the ground, burn often and keep the natives out, until trees seed in from a forest or along a road and shade them out. With no trees near, it can stay weedland for good.' },
@@ -90,6 +92,9 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (!noSnow && snowAt(world, i, slope) > 0.5) return 'snow';
   // The tree line: stunted krummholz where there are still trees, treeless meadow on the glacier's
   // leavings, then tundra
+  // New lava: black basalt, then lichen-crusted, until it has weathered into soil
+  const fr = world.freshRock ? world.freshRock[i] : 0;
+  if (fr > 0.12 && v < 0.45) return fr > 0.5 && v < 0.1 ? 'lavaFlow' : 'lavaLichen';
   if (world.krummholz && world.krummholz[i] > 0.3 && v > 0.2) return 'krummholz';
   if (world.alpine && world.alpine[i] > 0.4 && v > 0.18) return 'alpine';
   if (T < treeLineTemp() - 0.5 && v > 0.12 && v <= 0.66) return 'tundra'; // (high fir forest stays forest)
