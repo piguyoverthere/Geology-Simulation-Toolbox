@@ -34,6 +34,7 @@ export const dynParams = {
   earthquakes: true, quakeRate: 1,// earthquakes (and tsunamis from undersea ones)
   permafrost: true,               // frozen ground thaws as it warms
   barkBeetles: true,              // native bark beetle outbreaks
+  beetleYears: 1,                 // how long an outbreak lasts in a stand (years)
   wetlandDrainage: true,          // towns drain wetlands for farmland
   rewetWetlands: false,           // towns block the ditches: drained wetlands fill back up
   seedDispersal: true,            // trees spread from where they grow (sim/species.js)
@@ -415,14 +416,36 @@ function beetleStep(world, news) {
     world.beetleYear = year;
     if (!drought) for (let i = 0; i < n; i++) if (BB[i] > 0) BB[i] *= winterMin(i) < -25 ? 0.2 : 0.6;
   }
+  // How long they've been in each stand (world.beetleAge, years) and how long a stand they've
+  // been through stays clear of them (world.beetleRest): an outbreak in a stand runs its course in
+  // about a year (the trees they could kill are dead, the survivors are the ones that fought them
+  // off, and their predators and parasites have caught up), and they don't come straight back
+  const now = (seasonParams.year || 1) + (seasonParams.phase || 0);
+  const dY = seasonParams.enabled && world.beetleDate !== undefined ? Math.max(0, Math.min(2, now - world.beetleDate)) : 1 / 40;
+  world.beetleDate = seasonParams.enabled ? now : undefined;
+  const AGE = field(world, 'beetleAge'), REST = field(world, 'beetleRest');
+  const LIFE = dynParams.beetleYears ?? 1;
+  // (and the outbreak as a whole: once it has run that long, it stops spreading to new stands and
+  // collapses everywhere at once, as an outbreak does when its predators and a bad winter catch up)
+  let anyBeetles = false;
+  for (let i = 0; i < n; i++) if (BB[i] > 0.003) { anyBeetles = true; break; }
+  world.beetleClock = anyBeetles ? (world.beetleClock || 0) + dY : 0;
+  const over = world.beetleClock > LIFE;
   const next = BB.slice();
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
-    const host = V[i] > 0.5 ? CF[i] * (0.3 + 0.7 * A[i]) * (drought ? 1.4 : 1) : 0;
+    if (REST[i] > 0) REST[i] = Math.max(0, REST[i] - dY);
+    // (a stand they've thinned: once the trees stand too far apart, the beetles can't find enough
+    // hosts close together to mass-attack them, and they die out there)
+    const stand = (V[i] + 0.5 * (V[i - 1] + V[i + 1] + V[i - N] + V[i + N]) * 0.25) / 1.5;
+    const dense = stand > 0.6;
+    const host = V[i] > 0.5 && dense && REST[i] <= 0 ? CF[i] * (0.3 + 0.7 * A[i]) * (drought ? 1.4 : 1) : 0;
     let b = next[i];
     const near = (BB[i - 1] + BB[i + 1] + BB[i - N] + BB[i + N]) * 0.25;
-    if (host > 0.1) { b += 0.3 * near * host * (1 - b) + 0.12 * b * (1 - b) * (host - 0.3); }
-    else b -= 0.1 * b;
+    if (host > 0.1 && AGE[i] < LIFE && !over) { b += 0.3 * near * host * (1 - b) + 0.12 * b * (1 - b) * (host - 0.3); }
+    else b -= b * Math.min(1, (AGE[i] >= LIFE || over ? 8 : 4) * Math.max(dY, 1 / 40));
+    if (b > 0.003) AGE[i] += dY;
+    else if (AGE[i] > 0) { AGE[i] = 0; REST[i] = 4 * LIFE; } // (over here: the stand rests)
     next[i] = b < 0.003 ? 0 : b > 1 ? 1 : b;
     // they kill the conifers they're in
     if (BB[i] > 0.3 && V[i] > 0.35) {

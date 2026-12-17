@@ -351,13 +351,13 @@ class App {
       }
       if (t.editsTerrain) this.history.push(this.world);
       if (t.click) {
-        t.apply(this.brushCtx(hit, 0));
+        this.applyBrush(t, this.brushCtx(hit, 0));
         this.world.dirty = true; // (the view redraws even while paused)
         return;
       }
       this.painting = true;
       this.stroke = {};
-      t.apply(this.brushCtx(hit, 1 / 60)); // first dab, so a quick click still does something
+      this.applyBrush(t, this.brushCtx(hit, 1 / 60)); // first dab, so a quick click still does something
       this.world.dirty = true;
       canvas.setPointerCapture(e.pointerId);
     });
@@ -432,6 +432,21 @@ class App {
       prevT = t;
     }
     return null;
+  }
+
+  /**
+   * Use a brush. While paused, reshaping the land (raise, lower, smooth, flatten, roughen) is
+   * shaping the map rather than something happening in it: the plants are moved with the ground,
+   * so when the simulation runs again they aren't counted as buried or scoured away.
+   */
+  applyBrush(t, ctx) {
+    const w = this.world;
+    if (this.sim.running || t.group !== 'Sculpt' || !w.prevHeight) { t.apply(ctx); return; }
+    const N = w.N, r = Math.ceil(ctx.radius) + 2;
+    const x0 = Math.max(0, Math.floor(ctx.x) - r), x1 = Math.min(N - 1, Math.ceil(ctx.x) + r);
+    const z0 = Math.max(0, Math.floor(ctx.z) - r), z1 = Math.min(N - 1, Math.ceil(ctx.z) + r);
+    t.apply(ctx);
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * N + x; w.prevHeight[i] = w.height[i]; }
   }
 
   brushCtx(hit, dt) {
@@ -992,7 +1007,7 @@ class App {
     else if (this.tool !== 'inspect') this.inspector.update(null);
     // Your own drawing always shows at once: the brushes mark the view for redrawing themselves, so
     // a stroke appears as you make it even with the simulation paused.
-    if (this.painting && hit) { TOOLS[this.tool].apply(this.brushCtx(hit, dt)); this.world.dirty = true; }
+    if (this.painting && hit) { this.applyBrush(TOOLS[this.tool], this.brushCtx(hit, dt)); this.world.dirty = true; }
 
     if (this.sim.running) {
       advanceSeason(dt);

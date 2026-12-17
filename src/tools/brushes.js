@@ -160,6 +160,36 @@ export const TOOLS = {
       });
     },
   },
+  broadSmooth: {
+    label: 'Broad smooth', group: 'Sculpt', icon: '◡', editsTerrain: true,
+    help: 'Smooth away whole hills and hollows (about a third of the brush across) while keeping the lie of the land: a slope stays a slope at the same grade, and nothing is levelled. Smooth only softens small bumps; Flatten levels to one height.',
+    apply({ world, x, z, radius, strength, dt }) {
+      const N = world.N, H = world.height;
+      // (a wide blur: a straight slope comes through it unchanged, while anything narrower than
+      // the blur, a hill, a knoll, a hollow, is spread out into the slope around it)
+      const R = Math.max(2, Math.round(radius * 0.35));
+      const x0 = Math.max(0, Math.floor(x - radius) - 2 * R), x1 = Math.min(N - 1, Math.ceil(x + radius) + 2 * R);
+      const z0 = Math.max(0, Math.floor(z - radius) - 2 * R), z1 = Math.min(N - 1, Math.ceil(z + radius) + 2 * R);
+      const W = x1 - x0 + 1, D = z1 - z0 + 1;
+      let a = new Float32Array(W * D), b = new Float32Array(W * D);
+      for (let zz = 0; zz < D; zz++) for (let xx = 0; xx < W; xx++) a[zz * W + xx] = H[(z0 + zz) * N + x0 + xx];
+      // (two box passes each way, about a Gaussian; near the edge of the window the box shrinks
+      // symmetrically, so a slope there isn't bent)
+      const pass = (src, dst, horiz) => {
+        for (let zz = 0; zz < D; zz++) for (let xx = 0; xx < W; xx++) {
+          const c = horiz ? xx : zz, len = horiz ? W : D, r = Math.min(R, c, len - 1 - c);
+          let sum = 0;
+          for (let k = -r; k <= r; k++) sum += horiz ? src[zz * W + xx + k] : src[(zz + k) * W + xx];
+          dst[zz * W + xx] = sum / (2 * r + 1);
+        }
+      };
+      pass(a, b, true); pass(b, a, false); pass(a, b, true); pass(b, a, false);
+      const k = Math.min(1, strength * 4 * dt);
+      forEachCell(world, x, z, radius, (i, w, cx, cz) => {
+        H[i] += (a[(cz - z0) * W + cx - x0] - H[i]) * k * w;
+      });
+    },
+  },
   flatten: {
     label: 'Flatten', group: 'Sculpt', icon: '▬', editsTerrain: true,
     help: 'Level the ground to the height where you started the stroke, like a wave-cut terrace.',

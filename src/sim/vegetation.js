@@ -430,7 +430,12 @@ export function vegetationStep(world) {
   if (invOn && (!world.invWeed || world.invWeed.length !== V.length)) world.invWeed = new Float32Array(V.length);
   const IW = world.invWeed || null, LU = G.landUse, RSEED = G.roadSeed, OF = G.oldField, NN = G.N;
   if (!world.riparian || world.riparian.length !== V.length) world.riparian = new Float32Array(V.length);
-  const RIP = world.riparian, RIVIN = world.riverInflow;
+  const RIP = world.riparian, RIVIN = world.riverInflow, FLOW = world.flowAvg;
+  // Hillside seeps: on a saturated slope the water running down through and over the soil (too
+  // thin to see at the map's scale) keeps a line of ground wet, and the trees that like wet feet
+  // follow it down the hill, just as they follow a stream (world.seep)
+  if (!world.seep || world.seep.length !== V.length) world.seep = new Float32Array(V.length);
+  const SEEP = world.seep;
   // Snags and nurse logs: dead trees stand for some years as snags (world.deadWood), then fall and
   // lie as logs (world.logs) that rot for decades. A rotting log holds water and moss, and in wet,
   // cool forest that is where the seedlings come up: regrowth runs faster where logs lie.
@@ -521,7 +526,14 @@ export function vegetationStep(world) {
     // (only where the stream actually runs, and warm enough for trees; the strip's own species,
     // alder and willow, are favoured there by sim/species.js)
     {
-      const rip = smoothstep(0.45, 0.85, W[i]) * (RIVIN && RIVIN[i] > 0 ? 1 : 0.6 * smoothstep(0.7, 1, W[i]));
+      let rip = smoothstep(0.45, 0.85, W[i]) * (RIVIN && RIVIN[i] > 0 ? 1 : 0.6 * smoothstep(0.7, 1, W[i]));
+      const NS = G.N, xs = i % NS;
+      if (FLOW && xs > 0 && xs < NS - 1 && i >= NS && i < V.length - NS) {
+        const fall = Math.max(H[i] - H[i - 1], H[i] - H[i + 1], H[i] - H[i - NS], H[i] - H[i + NS]);
+        const seep = smoothstep(0.6, 0.9, G.moisture ? G.moisture[i] : W[i]) * smoothstep(0.005, 0.05, FLOW[i]) * smoothstep(0.03, 0.2, fall);
+        SEEP[i] = seep;
+        rip = Math.max(rip, 0.8 * seep);
+      }
       if (RIP) RIP[i] = rip * (VT[i] > treeLineTemp() + 1 ? 1 : 0);
       if (RIP && RIP[i] > 0.2 && salt === 0 && !(G.landUse && G.landUse[i])) target = Math.max(target, Math.min(0.78, 0.55 + 0.25 * RIP[i]));
     }

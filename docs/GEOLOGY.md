@@ -3999,3 +3999,21 @@ The Climate timeline's month-by-month bars (temperature, overcast, rain, snowfal
 Fires that have been out for more than 30 years are dropped from the fire list and the Historic wildfires map, so the map shows the recent burns rather than piling up. **Forget fires after** (Wildfire → Fire history, 0–200 years, 0 = keep all) sets how long. Hovering a named fire in the list lights up the ground it burnt, in any map view.
 
 Every fire also gets an **intensity index** from 0 to 10, shown in the list. Half of it is how hot its flames ran on average. The other half is the share of it that burnt as a crown fire. It is labelled low (under 3), moderate (under 5.5), high (under 8) or extreme. Surface fires through light fuel stay low. Crown fires through heavy fuel, dead wood or beetle-killed stands rate high to extreme.
+
+### Water on hillsides, seeps, tree parasites, and sculpting while paused
+
+**Water you can't see.** Water running down a slope, whether a headwater brook, a seep or storm runoff, is far too narrow to see at the scale of the map. It is no longer drawn on steep ground. On the default map, visible water on land dropped from about 116 cells to about 21. Only real rivers, with a large catchment behind them (more on bigger maps), and still water such as lakes, ponds and pools still show on slopes. The water is still simulated; it is only not drawn.
+
+**Hillside seeps.** Where a slope's soil is saturated and water runs down through it, a line of ground stays wet. Trees that like wet ground (alder, willow) follow it down the hill as they would a stream (`world.seep`, counted with the riparian corridors).
+
+**Tree parasites.** The **Tree parasites** map shows the following:
+- bark beetles in orange-red
+- tree disease in yellow
+- honey-fungus root rot in purple
+- the stands they've killed in grey
+
+A bark beetle outbreak in a stand lasts about a year (**Outbreak length**, 0.25–5 years). After that, the stand stays clear of beetles for about four times as long. The outbreak as a whole also stops spreading after that time and collapses everywhere. It stops sooner where it has thinned the trees, because once the stand is too open the beetles can't reach the next trees and die out there.
+
+**Sculpting while paused.** Raising, lowering, smoothing, flattening and roughening while the simulation is paused counts as shaping the map rather than something happening in it. The plants move with the ground and aren't killed as buried or eroded when the simulation runs again. Steep new slopes can still slump once it runs.
+
+**Broad smooth** (Sculpt) smooths away whole hills and hollows about a third of the brush across. It keeps the lie of the land: a slope stays a slope at the same grade, and nothing is levelled.

@@ -89,6 +89,7 @@ export const OVERLAYS = {
   air: 'Air pollution',
   invasive: 'Invasive trees',
   disease: 'Tree disease',
+  parasites: 'Tree parasites',
   fires: 'Historic wildfires',
   fuel: 'Fire fuel',
   decid: 'Deciduous trees',
@@ -246,7 +247,7 @@ export class TerrainRenderer {
     const w = this.world;
     if (!w.dirty && !force) return;
     const F = this.syncFields(w);
-    const RIN = w.riverInflow, visK = Math.max(1.5, 1.5 * Math.sqrt(w.N / 256)); // (the grids, gathered once: see syncFields)
+    const RIN = w.riverInflow, visK = Math.max(1.5, 1.5 * Math.sqrt(w.N / 256)), riverMin = 900 * Math.max(1, w.N / 256); // (the grids, gathered once: see syncFields)
     if (force) { this.dispD = null; this.wVis = null; } // (a new or reloaded map: draw its water as it is)
     w.dirty = false;
     const N = F.N, H = F.height, D = F.water, S = F.sediment, BASE = F.baseline;
@@ -448,6 +449,18 @@ export class TerrainRenderer {
           const fid = F.fireScar ? F.fireScar[i] : 0;
           col = mix(FIRE_BG_LO, FIRE_BG_HI, Math.min(1, F.vegetation[i]), S3);
           if (fid) mix(col, fireColor(w, fid, FIRE_TMP), 0.85, col);
+          shade(col, 0.72 + 0.28 * ny, col);
+        } else if (mode === 'parasites') {
+          // Tree parasites: forest pale green; bark beetles orange-red (stronger = heavier attack),
+          // tree diseases yellow, honey-fungus root rot purple; the stands they've killed grey
+          const v = F.vegetation[i];
+          col = v < 0.4 ? INV_OPEN.slice() : DIS_HEALTHY.slice();
+          const dw = F.deadWood ? F.deadWood[i] : 0;
+          if (dw > 0.05) mix(col, PAR_DEAD, Math.min(0.85, dw * 1.6), col);
+          const rr = F.rootRot ? F.rootRot[i] : 0, dl = F.diseaseLoad ? F.diseaseLoad[i] : 0, bb = F.barkBeetle ? F.barkBeetle[i] : 0;
+          if (rr > 0.03) mix(col, PAR_ROT, Math.min(0.85, 0.3 + rr), col);
+          if (dl > 0.03) mix(col, PAR_DISEASE, Math.min(0.85, 0.3 + dl), col);
+          if (bb > 0.01) mix(col, PAR_BEETLE, Math.min(0.95, 0.35 + bb), col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'disease') {
           // Tree diseases: forest pale green, each disease in its own colour, stronger where heavier
@@ -723,7 +736,13 @@ export class TerrainRenderer {
         // (on land off the stream network, a sheet of storm water has to be deeper to show, and the
         // more so the bigger the map: at the scale of a 512 map a film of runoff over the hillside
         // is far too thin to see, and only the streams and pools it gathers into would be)
-        const sheetK = h >= sea && !(RIN && RIN[i] > 0) ? visK : 1;
+        // Water running down a slope (a headwater brook, a seep, storm runoff off the hillside) is
+        // likewise too narrow to see at the map's scale; only real rivers, with a big catchment
+        // behind them, and still water (lakes, pools, ponds) show on steep ground
+        const DA = F.drainArea, bigRiver = DA && DA[i] > riverMin;
+        const still = !F.flowAvg || F.flowAvg[i] < 0.05;
+        const sheetK = h < sea || bigRiver ? 1
+          : (RIN && RIN[i] > 0 ? 1 : visK) * (still ? 1 : 1 + 9 * smooth(0.04, 0.2, tan));
         this.wVis[i] = d > 0.1 * sheetK ? 1 : d < 0.06 * sheetK ? 0 : this.wVis[i];
         if ((this.wVis[i] || dirtyStream) && ice < 0.2 && (this.showSea || !(h < sea))) { // (meltwater under a glacier stays hidden)
           this.wPos[i3 + 1] = h + d;
@@ -1167,6 +1186,7 @@ export class TerrainRenderer {
       invWeed: null,
       flour: null,
       flowAvg: null,
+      drainArea: null,
       sinter: null,
       snow: null,
       soil: null,
@@ -1289,6 +1309,7 @@ export class TerrainRenderer {
     F.invWeed = w.invWeed;
     F.flour = w.flour;
     F.flowAvg = w.flowAvg;
+    F.drainArea = w.drainArea;
     F.sinter = w.sinter;
     F.snow = w.snow;
     F.soil = w.soil;
@@ -1446,7 +1467,7 @@ const LU_CORE = [0.55, 0.10, 0.12];
 const CORE_STREET = [0.34, 0.34, 0.36], CORE_BLOCK = [0.52, 0.51, 0.50], CORE_ROOF = [0.42, 0.36, 0.34];
 const FU_NONE = [0.86, 0.84, 0.78], FU_SOME = [0.45, 0.66, 0.40], FU_RICH = [0.40, 0.22, 0.55], FU_ROT = [0.95, 0.62, 0.20], FU_KILL = [0.80, 0.18, 0.12];
 const FF_BG = [0.74, 0.78, 0.70], FF_ASH = [0.62, 0.58, 0.54], FF_BIG = [0.30, 0.29, 0.29], FF_FIRE = [0.95, 0.35, 0.10], FF_WEED = [0.85, 0.20, 0.62], FF_POPPY = [0.98, 0.58, 0.10];
-const FISH_LAND = [0.70, 0.70, 0.68], FISH_GONE = [0.80, 0.20, 0.15], FISH_LOW = [0.95, 0.80, 0.30], FISH_FULL = [0.10, 0.30, 0.65], FISH_RESERVE = [0.20, 0.80, 0.50], POL_NONE = [0.55, 0.55, 0.57], POL_FULL = [1.0, 0.80, 0.15], POL_FIELD = [0.35, 0.22, 0.10], FUEL_NONE = [0.80, 0.80, 0.78], FUEL_LOW = [0.35, 0.65, 0.35], FUEL_MID = [0.95, 0.80, 0.25], FUEL_HIGH = [0.80, 0.15, 0.10], FUEL_GUARD = [0.20, 0.40, 0.90], CARB_LOW = [0.90, 0.88, 0.80], CARB_MID = [0.55, 0.70, 0.35], CARB_HIGH = [0.05, 0.22, 0.12], GW_DRY = [0.86, 0.76, 0.55], GW_MID = [0.55, 0.72, 0.80], GW_FULL = [0.10, 0.28, 0.62], GW_SAME = [0.84, 0.86, 0.88], GW_DOWN = [0.80, 0.15, 0.12], GW_SUNK = [0.25, 0.10, 0.08], POP_BG = [0.55, 0.56, 0.58], POP_HEAT = [[0.25, 0.10, 0.45], [0.80, 0.15, 0.25], [0.98, 0.55, 0.10], [1.0, 0.95, 0.60]], ONE_LIGHT = [0.86, 0.86, 0.88], ONE_DARK = [0.26, 0.27, 0.30], FOOTPATH = [0.80, 0.68, 0.48], INVASIVE = [0.10, 0.26, 0.28], INV_OPEN = [0.86, 0.85, 0.80], INV_NATIVE = [0.30, 0.62, 0.30], INV_FULL = [0.66, 0.16, 0.38], MINE_A = [0.30, 0.27, 0.25], MINE_B = [0.38, 0.33, 0.29], SPOIL = [0.70, 0.48, 0.26], DEGRADED = [0.82, 0.72, 0.52], AIR_CLEAN = [0.86, 0.90, 0.92], DIS_HEALTHY = [0.55, 0.70, 0.52], FIRE_BG_LO = [0.86, 0.84, 0.80], FIRE_BG_HI = [0.70, 0.78, 0.68], FIRE_TMP = [0, 0, 0], FIRE_HL = [1.0, 0.85, 0.2], AIR_DIRTY = [0.35, 0.28, 0.22];
+const FISH_LAND = [0.70, 0.70, 0.68], FISH_GONE = [0.80, 0.20, 0.15], FISH_LOW = [0.95, 0.80, 0.30], FISH_FULL = [0.10, 0.30, 0.65], FISH_RESERVE = [0.20, 0.80, 0.50], POL_NONE = [0.55, 0.55, 0.57], POL_FULL = [1.0, 0.80, 0.15], POL_FIELD = [0.35, 0.22, 0.10], FUEL_NONE = [0.80, 0.80, 0.78], FUEL_LOW = [0.35, 0.65, 0.35], FUEL_MID = [0.95, 0.80, 0.25], FUEL_HIGH = [0.80, 0.15, 0.10], FUEL_GUARD = [0.20, 0.40, 0.90], CARB_LOW = [0.90, 0.88, 0.80], CARB_MID = [0.55, 0.70, 0.35], CARB_HIGH = [0.05, 0.22, 0.12], GW_DRY = [0.86, 0.76, 0.55], GW_MID = [0.55, 0.72, 0.80], GW_FULL = [0.10, 0.28, 0.62], GW_SAME = [0.84, 0.86, 0.88], GW_DOWN = [0.80, 0.15, 0.12], GW_SUNK = [0.25, 0.10, 0.08], POP_BG = [0.55, 0.56, 0.58], POP_HEAT = [[0.25, 0.10, 0.45], [0.80, 0.15, 0.25], [0.98, 0.55, 0.10], [1.0, 0.95, 0.60]], ONE_LIGHT = [0.86, 0.86, 0.88], ONE_DARK = [0.26, 0.27, 0.30], FOOTPATH = [0.80, 0.68, 0.48], INVASIVE = [0.10, 0.26, 0.28], INV_OPEN = [0.86, 0.85, 0.80], INV_NATIVE = [0.30, 0.62, 0.30], INV_FULL = [0.66, 0.16, 0.38], MINE_A = [0.30, 0.27, 0.25], MINE_B = [0.38, 0.33, 0.29], SPOIL = [0.70, 0.48, 0.26], DEGRADED = [0.82, 0.72, 0.52], AIR_CLEAN = [0.86, 0.90, 0.92], DIS_HEALTHY = [0.55, 0.70, 0.52], FIRE_BG_LO = [0.86, 0.84, 0.80], FIRE_BG_HI = [0.70, 0.78, 0.68], FIRE_TMP = [0, 0, 0], FIRE_HL = [1.0, 0.85, 0.2], PAR_DEAD = [0.55, 0.50, 0.46], PAR_ROT = [0.52, 0.30, 0.62], PAR_DISEASE = [0.88, 0.78, 0.25], PAR_BEETLE = [0.90, 0.30, 0.12], AIR_DIRTY = [0.35, 0.28, 0.22];
 const LU_OPEN = [0.86, 0.85, 0.80], LU_WILD = [0.62, 0.70, 0.56], LU_IRRIGATED = [0.55, 0.80, 0.45], LU_FELLED = [0.70, 0.60, 0.36], LU_EDGE = [0.02, 0.18, 0.06], LU_RESTING = [0.56, 0.80, 0.56];
 const BOULDER = [0.56, 0.55, 0.52];
 const INTERSTATE = [0.16, 0.16, 0.18], INTERSTATE_LINE = [0.82, 0.78, 0.48];
