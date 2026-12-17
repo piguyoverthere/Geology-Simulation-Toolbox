@@ -391,5 +391,11 @@
     "date": "2026-12-16",
     "notes": "Climate timeline bars now save with the level; dead and parasite-killed forest (snags, logs, dropped needles) carries the biggest wildfires, with a Dead forest fuel setting; fire history forgets fires over 30 years old, lights up a fire's ground on hover, and gives each fire an intensity index.",
     "prerelease": true
+  },
+  {
+    "version": "2.0.0-beta.5",
+    "date": "2026-12-16",
+    "notes": "Hillside water hidden at map scale; trees follow wet hillside seeps; Tree parasites map and year-long beetle outbreaks that die out in thinned stands; sculpting while paused spares plants; Broad smooth brush; rocky coasts with sloping ledges and rocky points instead of uniform sheer cliffs.",
+    "prerelease": true
   }
 ]
