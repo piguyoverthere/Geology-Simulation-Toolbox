@@ -54,7 +54,7 @@ export function snapshot(app) {
     if (!app[k]) continue;
     const now = plain(app[k]), def = DEFAULTS && DEFAULTS[k];
     const diff = {};
-    for (const [key, v] of Object.entries(now)) if (!def || def[key] !== v) diff[key] = v;
+    for (const [key, v] of Object.entries(now)) if (!def || !same(def[key], v)) diff[key] = v;
     // The level's identity always travels with it
     if (k === 'gen') Object.assign(diff, { preset: now.preset, seed: now.seed });
     if (k === 'seasonParams') Object.assign(diff, { enabled: now.enabled, phase: now.phase });
@@ -219,12 +219,25 @@ export async function deleteLevel(key) {
   db.close();
 }
 
+// Plain values: numbers, on/offs, text, and lists of numbers (such as the Climate timeline's
+// month-by-month bars, where null means "automatic")
+const numList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'number');
 function plain(o) {
   const out = {};
-  for (const [k, v] of Object.entries(o)) if (['number', 'boolean', 'string'].includes(typeof v)) out[k] = v;
+  for (const [k, v] of Object.entries(o)) {
+    if (['number', 'boolean', 'string'].includes(typeof v) || v === null) out[k] = v;
+    else if (numList(v)) out[k] = v.slice();
+  }
   return out;
 }
+const same = (a, b) => (numList(a) && numList(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
 
 function mergePlain(target, src) {
-  for (const [k, v] of Object.entries(src)) if (k in target && typeof target[k] === typeof v) target[k] = v;
+  for (const [k, v] of Object.entries(src)) {
+    if (!(k in target)) continue;
+    const t = target[k];
+    if (numList(v) && (t === null || numList(t))) target[k] = v.slice();
+    else if (v === null && (t === null || numList(t))) target[k] = null;
+    else if (v !== null && typeof t === typeof v && !Array.isArray(t)) target[k] = v;
+  }
 }
