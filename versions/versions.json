@@ -373,5 +373,11 @@
     "date": "2026-12-16",
     "notes": "Beta of 2.0: drawn temperature and snowfall for the year, more snow with height, a Tree hardiness setting, krummholz and alpine meadows on glacial till, succession from weeds to forest with roots holding the soil, rocky deserts with rare sand seas and cold sagebrush steppe, a Tree pests graph, graphs that no longer reset, faster frames with a Smoothness setting, a settings Search tab and tighter controls.",
     "prerelease": true
+  },
+  {
+    "version": "2.0.0-beta.2",
+    "date": "2026-12-16",
+    "notes": "Invasive weedland (Civilization: Invasive weeds, off by default): exotic weeds escape from fields, roads and towns onto bared ground and hold it until trees shade them out; its own biome and graph.",
+    "prerelease": true
   }
 ]
