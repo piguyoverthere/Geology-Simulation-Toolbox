@@ -3854,3 +3854,20 @@ recolouring of the map — so that is where the work went:
 
 On a 256 × 256 test map with the simulation running that took the frame rate from about 17 to about
 21 fps at the old budget, and to 25–31 fps with Smoothness turned down.
+
+## Deserts that look like deserts (2.0)
+
+Every patch of dry, flat, bare ground used to be painted as yellow dune sand, so "desert" came out as
+the commonest thing on many maps. Real dry country is mostly not like that:
+
+- **Rocky desert** (hamada and reg) is the ordinary desert: bare rock, and pavements of wind-polished
+  gravel left once the fine dust blew away. It is now what dry, flat, bare ground is, coloured
+  grey-brown with a fine speckle of stones.
+- **Sand seas** (ergs) are rare — about a fifth of the hot deserts — and only where the wind has
+  gathered the sand: a few big patches (`ergAt`, a fixed low-frequency field, so they stay put)
+  over the flattest ground for that map and the driest soil. Only there is it dune sand.
+- **Sagebrush steppe** is cold desert: dry country with cold winters (yearly mean below about
+  8–14 °C) carries grey-green sagebrush and saltbush rather than hot-country scrub, both as a biome
+  and in the natural colours.
+
+Mesas and badlands on dry, steep ground are as before.

@@ -4,6 +4,7 @@
 import { FOREST_TYPES, forestTypeAt } from '../sim/forests.js';
 import { climateParams, snowAt, treeLineTemp } from '../sim/climate.js';
 import { SUCCESSION, successionStage } from '../sim/vegetation.js';
+import { ergAt, coldDesertAt } from '../sim/deserts.js';
 import { coastParams, SHORE } from '../sim/coast.js';
 
 const forestBiomes = Object.fromEntries(FOREST_TYPES.map((f) => [f.id, { label: f.label, color: f.color, help: f.help }]));
@@ -15,7 +16,9 @@ export const BIOMES = {
   wetland:   { label: 'Wetland',   color: [0.27, 0.40, 0.31], help: 'Flat, waterlogged ground beside rivers and lakes: marsh and swamp.' },
   grassland: { label: 'Grassland', color: [0.52, 0.66, 0.30], help: 'Moderately moist ground, or slopes too steep for forest.' },
   shrubland: { label: 'Shrubland', color: [0.67, 0.62, 0.37], help: 'Semi-arid scrub and savanna: sparse cover on drying soil.' },
-  desert:    { label: 'Desert',    color: [0.88, 0.78, 0.48], help: 'Dry, flat ground: loose sand with almost no plants. Erodes easily.' },
+  desert:    { label: 'Sand sea (dunes)', color: [0.88, 0.78, 0.48], help: 'An erg: dunes of loose, wind-blown sand with almost nothing growing. Much rarer than the picture of a desert suggests \u2014 only about a fifth of the hot deserts \u2014 and only on the flattest, driest, lowest ground, where the wind has gathered the sand. Erodes and drifts easily.' },
+  rockdesert: { label: 'Rocky desert', color: [0.64, 0.55, 0.43], help: 'The usual desert: hamada and reg \u2014 bare rock, and pavements of wind-polished gravel and stones left behind once the fine dust and sand blew away, with a few hardy shrubs in the washes. Most hot desert looks like this, not like dunes.' },
+  sagebrush: { label: 'Sagebrush steppe', color: [0.60, 0.64, 0.52], help: 'Cold desert and semi-desert: grey-green sagebrush and saltbush with bunchgrass between, on dry ground with cold, often snowy winters \u2014 the Great Basin, the high plateaus and the steppes of continental interiors. Burns readily in dry summers; cheatgrass makes that worse.' },
   mesa:      { label: 'Mesa',      color: [0.78, 0.42, 0.24], help: 'Dry, steep ground: bare banded red rock, like mesas and badlands.' },
   barren:    { label: 'Barren',    color: [0.55, 0.43, 0.30], help: 'Bare soil and rock: recently eroded, buried or too steep to grow on.' },
   krummholz: { label: 'Krummholz', color: [0.19, 0.29, 0.20], help: 'The crooked wood: the last trees below the tree line, stunted by wind and cold. Every shoot that climbs above the winter snow is killed by frost and blown grit, so they grow outward instead of upward \u2014 knee-high thickets flagged downwind, bent flat over the rock, often centuries old. They give way upward to alpine meadow and tundra, and downward to ordinary forest in the sheltered gullies.' },
@@ -114,10 +117,18 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (peat > 0.8 && !(world.drained && world.drained[i]) && v > 0.25) return 'bog';
   if (peat > 0.2 && world.drained && world.drained[i] && v > 0.25) return 'shrubland'; // (a drained bog: heath)
   if (near > 0.5 && soil > 0.7 && slope < 0.25 && v > 0.4) return 'wetland';
-  if (v > 0.42) return soil < 0.36 ? 'shrubland' : 'grassland';
-  if (v > 0.25 && soil >= DRY_SOIL) return 'shrubland';
+  // (dry scrub where the winters are cold is sagebrush, not the hot-country scrub)
+  const cold = coldDesertAt(world, i);
+  if (v > 0.42) return soil < 0.36 ? (cold > 0.5 ? 'sagebrush' : 'shrubland') : 'grassland';
+  if (v > 0.25 && soil >= DRY_SOIL) return cold > 0.5 ? 'sagebrush' : 'shrubland';
   // Desert vs mesa is decided by the lie of the land around, not one cell, so each forms whole regions
   const stand = world.standSlope ? world.standSlope[i] : slope;
-  if (soil < DRY_SOIL) return stand < world.gentleSlope * 1.1 ? 'desert' : 'mesa';
+  if (soil < DRY_SOIL) {
+    if (stand >= world.gentleSlope * 1.1) return 'mesa';
+    // Cold dry country is sagebrush wherever anything grows at all
+    if (cold > 0.5 && v > 0.08) return 'sagebrush';
+    // Dunes only where the sand has gathered; everywhere else, rock and gravel
+    return ergAt(world, i) > 0.45 ? 'desert' : 'rockdesert';
+  }
   return 'barren';
 }

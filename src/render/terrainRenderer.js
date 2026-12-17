@@ -13,6 +13,7 @@ import { carbonAt } from '../sim/forestCarbon.js';
 import { fireColor } from '../sim/fireHistory.js';
 import { climateParams, snowAt, seasonalAt, treeLineTemp } from '../sim/climate.js';
 import { successionStage } from '../sim/vegetation.js';
+import { ergAt, coldDesertAt } from '../sim/deserts.js';
 
 // Colour palette (linear-ish RGB 0..1)
 const C = {
@@ -912,12 +913,21 @@ export class TerrainRenderer {
     const g = F.gentleSlope;
     const steep = smooth(g * 0.95, g * 1.25, F.standSlope ? F.standSlope[i] : tan);
 
-    // Bare ground: brown soil, yellow desert sand where dry and flat, banded red mesa rock where dry and steep
-    const bare = mix(C.barren, C.desert, dry * (1 - steep), S1);
+    // Bare ground: brown soil; where dry and flat, the rock and gravel of an ordinary desert, and
+    // yellow dune sand only where a sand sea has gathered; banded red mesa rock where dry and steep
+    const flatDry = dry * (1 - steep);
+    const erg = flatDry > 0.05 ? ergAt(this.world, i) : 0;
+    const bare = mix(C.barren, ROCK_DESERT, flatDry * (1 - erg), S1);
+    if (erg > 0.01) mix(bare, C.desert, flatDry * erg, bare);
+    // (desert pavement: the stones catch the light in a fine speckle)
+    if (flatDry * (1 - erg) > 0.2) shade(bare, 0.94 + 0.08 * Math.sin(i * 12.9898) * Math.sin(i * 0.7123), bare);
     const mesa = dry * steep;
     if (mesa > 0) shade(mix(bare, C.mesa, mesa, bare), 1 - 0.14 * mesa * (0.5 + 0.5 * Math.sin(h * 1.7)), bare);
-    // Sparse cover: green grass on moist ground, olive scrub as it dries
+    // Sparse cover: green grass on moist ground, olive scrub as it dries — grey-green sagebrush
+    // where the dry country has cold winters
     const low = mix(C.grass, C.shrub, 1 - smooth(0.28, 0.42, soil), S2);
+    const sage = (1 - smooth(0.3, 0.45, soil)) * coldDesertAt(this.world, i);
+    if (sage > 0.02) mix(low, SAGEBRUSH, sage * 0.85, low);
     // Seasons: grass goes dormant (straw) in the cold and greens up brightly in spring
     if (F.leafOn) {
       const L = F.leafOn[i];
@@ -1334,6 +1344,8 @@ const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [
 /** The stunted wood of the tree line, the meadow above it, and the first rungs of the succession. */
 const KRUMMHOLZ = [0.17, 0.26, 0.18], ALPINE_MEADOW = [0.50, 0.66, 0.38];
 const WEEDLAND = [0.72, 0.74, 0.34], HEATHER = [0.55, 0.36, 0.45];
+/** Dry country: the gravel and rock of an ordinary desert, and cold-winter sagebrush. */
+const ROCK_DESERT = [0.62, 0.53, 0.42], SAGEBRUSH = [0.58, 0.63, 0.52];
 
 /** The contour lines' ink: dark over pale ground, pale over dark ground. */
 const CONTOUR_DARK = [0.20, 0.13, 0.06], CONTOUR_PALE = [0.97, 0.93, 0.80];
