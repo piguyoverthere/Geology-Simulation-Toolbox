@@ -367,5 +367,11 @@
     "version": "1.9.1g",
     "date": "2026-12-12",
     "notes": "On steep ground the topographic map keeps only its bold contours, so the lines no longer close into hatching on the high ground"
+  },
+  {
+    "version": "2.0.0-beta.1",
+    "date": "2026-12-16",
+    "notes": "Beta of 2.0: drawn temperature and snowfall for the year, more snow with height, a Tree hardiness setting, krummholz and alpine meadows on glacial till, succession from weeds to forest with roots holding the soil, rocky deserts with rare sand seas and cold sagebrush steppe, a Tree pests graph, graphs that no longer reset, faster frames with a Smoothness setting, a settings Search tab and tighter controls.",
+    "prerelease": true
   }
 ]
