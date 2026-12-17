@@ -1,5 +1,11 @@
 # The geology behind the simulation
 
+> **A toy, not a scientific instrument.** This page explains the ideas the simulation is *inspired
+> by*, not what it faithfully computes. Every constant in the code was chosen because it looked
+> right on screen; the processes are caricatures of the real ones, run on a coarse grid at a speed
+> no real landscape moves at. Read it as the reasoning behind a sandbox, and don't take any of its
+> numbers, rates or results as geology.
+
 Erosion is the process of breaking rock down and moving the pieces somewhere else. It has three
 parts that this sandbox models:
 
@@ -3713,3 +3719,116 @@ Every bold contour is always drawn, at every altitude, however steep the ground.
 The altitude labels follow the same rule, so a number is never written on a line that isn't drawn;
 and each block of the map now labels whichever contour runs nearest its middle, a bold one given a
 head start, rather than always the bold one, so the numbers vary across the map.
+
+## Shaping the year yourself: temperature and snowfall (1.9.2)
+
+The Climate timeline had two rows, overcast and rain. It now has four.
+
+**Temperature** is the shape of the year in °C from the annual mean, drawn from a zero line with the
+cold months hanging below it. Until you touch it, it follows the Summer/winter swing as a sine wave
+peaking a few weeks after the solstice (`autoTemp`). Drag it and you can give a place a long mild
+autumn, a short vicious winter, two warm seasons, or no seasons at all in the middle of a swinging
+year. Whatever shape you draw is what `seasonOffset()` returns, so everything downstream — snow or
+rain at the cloud base, melt, the growing season, leaf-out and leaf-fall, the fire season — follows
+it. This year's own anomaly (a drought year, a mild one) is still added on top.
+
+**Snowfall** scales how much of an average month's snow falls, month by month. It does not decide
+*whether* precipitation falls as snow — the cold at the cloud base still does that — only how much
+comes down when it does.
+
+### Snow with height
+
+Air forced up over a range cools as it rises, and cold air holds much less water, so it drops far
+more of its load on the high ground than on the flats upwind. That is why a range can be white to
+the ridgeline with brown valleys a few kilometres away, and why the mountains build a snowpack in
+months the lowlands see nothing at all.
+
+`snowLift` (Climate → Snow with height) puts that in: snowfall is multiplied by a factor that is 1
+at the lowest ground of the map and climbs with the square of relative height, up to about 2.5× at
+the summits at the default setting of 1. It applies to storm snow and to the background snowfall
+alike. At 0 the same snow falls everywhere and only the cold decides where it lies.
+
+## Tree hardiness, and the crooked wood at the tree line (1.9.2)
+
+### One setting for all the trees
+
+Every species already had its own cold limit — larch and spruce taking the bitterest cold, pine and
+birch the middle, the tropical hardwoods dying at the first frost. **Tree hardiness** (Climate)
+shifts the whole table at once, in °C, and moves the tree line with it (`treeLineTemp()`, which
+everything that asks where trees stop now goes through). Raise it and forest climbs the mountains
+and reaches further into the cold; lower it and the trees fall back down the slopes, leaving tundra
+and rock. The species keep their order relative to each other either way.
+
+### Krummholz
+
+*Krummholz* — crooked wood — is what trees become in the last belt below the tree line. They are not
+a different species: they are spruce and fir and pine, growing where every shoot that climbs above
+the depth of the winter snow is killed by frost, wind and blown ice crystals. So they grow outward
+instead of upward: knee-high thickets, flagged downwind, bent flat over the rock, often centuries
+old and a metre tall.
+
+What decides where the belt starts is exposure, not altitude alone. In a sheltered gully forest runs
+straight up through it; on a bare crest in the teeth of the gales it starts hundreds of metres
+lower. `exposure()` combines the wind field, the convexity of the ground (crest or hollow) and the
+valley-shelter map; the krummholz belt reaches up to 4.5 °C below the tree line on the most exposed
+ground and much less where it is sheltered. Inside it, cover is capped below the closed-forest
+threshold and the stand never ages into tall old growth.
+
+### Alpine meadow on the glacier's leavings
+
+Ground a glacier has recently left is not soil. It is moraine and outwash: stones, gravel and rock
+flour, free-draining, with no organic matter and nothing to hold water. Grasses, sedges, cushion
+plants and dwarf willow live on it perfectly well; trees cannot root in it for a very long time.
+
+`world.till` records it. Ground under ice is scoured to it, melting ice drops its debris as it, and
+meltwater spreads it over the flats just below the snout. On till, cover is capped below forest and
+the cell reads as **Alpine meadow** where it is cold enough. It weathers down into soil only slowly,
+faster where there are plants and some soil already.
+
+## Succession: what grows back, and in what order (1.9.2)
+
+Ground stripped bare does not come back as forest. It climbs a ladder, and each rung builds the
+soil and the shelter the next one needs:
+
+| from | what grows | cover ceiling |
+| --- | --- | --- |
+| the first season | annual weeds — up in weeks, seeding and dying by autumn | 0.34 |
+| 1.5 years | perennial herbs and grasses, a sward of shallow roots | 0.50 |
+| 6 years | heather and the other dwarf shrubs: woody, low, slow | 0.58 |
+| 20 years | brush in the lowlands; mats of dwarf willow, crowberry and prostrate juniper up high | 0.64 |
+| 55 years | forest, where the site can hold one at all | — |
+
+Each rung holds its ceiling for most of its span and gives way over the last third of it, so the
+stages read as stages rather than as one long ramp. The clock is the calendar: with Seasons on it
+counts the years you watch going past, at whatever speed you run them.
+
+The ceiling is a ceiling, not a floor. A dry, steep or cold site still stops wherever its own limits
+stop it, and `world.capped` records whether the ladder or the site is what holds a cell back — so
+semi-arid scrub that will never be anything else is not labelled "heather on its way to forest".
+Ground that was already grown when the ladder was added starts partway up it, so standing forest on
+an older map stays standing.
+
+### Soil needs roots
+
+Soil on a hillside stays there because something is holding it. Tree roots bind it metres down and
+the canopy breaks the rain before it lands; grass holds the top few centimetres; annual weeds and
+bare ground hold nothing. Strip the trees off a steep slope and the soil goes with the first heavy
+rains, and keeps going until something gets its roots back into it.
+
+Soil loss now carries an anchoring term: `anchor × soilDecay × soil × steepness × (1 − rooted)`,
+where `rooted` comes from the plant cover, the tree density and the age of the stand, and the rate
+rises with the local rainfall. Measured on 600 matched steep cells, bare ground lost 0.04 of its
+soil in the time forested ground beside it lost none. It is why clearing a hillside is not something
+the hillside forgets.
+
+## The graphs no longer reset themselves (1.9.2)
+
+The Biomes and Trees graphs keep their history against the date, and threw the whole record away if
+the date ever went backwards — which it did. The year ticked over by watching the season phase wrap
+round (`phase < before − 0.5`), and a long frame or a high Season speed can carry the clock through
+half a year or more in one step. When it did, the wrap went unseen, the year failed to tick over,
+the date jumped back to spring, and the graphs started again from nothing.
+
+The year is now counted from the years actually crossed, not from a wrap test, so no step can lose
+one however long the frame or however fast the seasons run. The graphs also only clear on a real
+jump back in time — a different simulation loaded — and otherwise carry on from where they were.

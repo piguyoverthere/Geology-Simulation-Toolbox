@@ -16,6 +16,7 @@ export const climateParams = {
   lapse: 0.4,         // °C lost per unit of height
   sunEffect: 3,       // °C warmer on a slope facing the sun (colder facing away)
   treeLineTemp: 2.5,  // trees cannot grow below this temperature (tundra above)
+  hardiness: 0,       // °C of extra cold every tree takes (+ = hardier: the tree line and every species climb; − = tender)
   windAngle: 20,      // direction the prevailing wind blows toward (degrees; 0 = +x)
   humidity: 1,        // moisture of the air arriving at the upwind edge
   cloudLift: 6,       // height of the clouds above the ground (their temperature decides snow vs rain)
@@ -38,6 +39,12 @@ export const climateParams = {
   aerosol: 0,         // °C a giant eruption's sulfur veil is cooling the climate by (sim/vzones.js; fades over 0.1–2 years)
   warming: 0,         // °C the climate has warmed (climate change, see sim/climateChange.js): every temperature includes it
 };
+
+/**
+ * The temperature the tree line sits at, with the overall Tree hardiness setting in it: hardier
+ * trees take more cold, so the line climbs. Everything that asks where trees stop asks this.
+ */
+export function treeLineTemp() { return climateParams.treeLineTemp - climateParams.hardiness; }
 
 /**
  * Seasons. The year is a phase 0..1 (0 = start of spring, 0.25 summer, 0.5 autumn, 0.75 winter).
@@ -215,10 +222,19 @@ export function seasonTrend() {
 /** Advance the year by `seconds` of real time. */
 export function advanceSeason(seconds) {
   if (!seasonParams.enabled) return;
-  const before = seasonParams.phase;
-  seasonParams.phase = (seasonParams.phase + (seconds * seasonParams.speed) / 60) % 1;
-  // A new year begins at the end of winter (phase wraps round): what kind of year will it be?
-  if (seasonParams.phase < before - 0.5) rollYear();
+  const adv = (seconds * seasonParams.speed) / 60;
+  if (!(adv > 0)) return;
+  // Count the years crossed instead of watching for the phase to wrap round. A long frame (a slow
+  // computer, a big eruption, the window in the background) or a high Season speed can carry the
+  // clock through half a year or more at once, and a wrap test misses those: the year then fails
+  // to tick over while the phase goes back to spring, so the date runs backwards and anything
+  // keeping a history by date — the Biomes and Trees graphs — throws the lot away and starts again.
+  const total = seasonParams.phase + adv;
+  let years = Math.floor(total);
+  seasonParams.phase = total - years;
+  // A new year begins at the end of winter: what kind of year will it be?
+  if (years > 60) { seasonParams.year = (seasonParams.year || 1) + (years - 1); years = 1; } // (a huge jump: don't roll the dice hundreds of times)
+  for (let k = 0; k < years; k++) rollYear();
 }
 /** 'Early spring' … 'Late winter'. */
 export function seasonName(phase = seasonParams.phase) {

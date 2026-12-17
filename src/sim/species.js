@@ -22,7 +22,7 @@
 // canopy is thin. The mix sets the forest's colour, how readily it burns and how fast it builds soil.
 
 import { ROCK_CHEM } from '../core/rocks.js';
-import { seasonParams } from './climate.js';
+import { seasonParams, climateParams } from './climate.js';
 
 /** color: natural canopy colour; mapColor: distinct colour for the Tree species overlay.
  * temp/moist: comfortable range [lo, hi] (°C, soil moisture 0..1). age: preferred forest age
@@ -142,6 +142,9 @@ function suitability(world, i, out) {
   const px = i % world.N, pz = (i / world.N) | 0;
   const patch = 1.5 * Math.sin(px * 0.21 + pz * 0.13) * Math.cos(pz * 0.17 - px * 0.08);
   const season = growingSeason(world, i, T);
+  // Tree hardiness: the whole table shifted at once, so every species takes this many more degrees
+  // of cold (+) or fewer (−). The tree line moves with it (climate.treeLineTemp).
+  const hardy = climateParams.hardiness || 0;
   // (how recently fire went through here: 1 this year, fading over about 30 years)
   let fireRecent = 0;
   if (fireYears && world.fireScar && world.fireScar[i]) {
@@ -156,10 +159,10 @@ function suitability(world, i, out) {
     // Cold hardiness: every species has its own limit, from larch and spruce (which take the
     // bitterest cold) through pine and birch to the tropical trees that die at the first frost.
     // The limit wanders up and down the slopes with shelter and aspect, so no species ends at a line.
-    if (f > 0 && s.cold !== undefined) f *= smooth(s.cold, s.cold + 5, T + patch);
+    if (f > 0 && s.cold !== undefined) f *= smooth(s.cold - hardy, s.cold - hardy + 5, T + patch);
     // Deciduous trees also need a long enough warm season to pay for a new canopy
     if (f > 0 && s.decid) f *= smooth(s.season - 0.07, s.season + 0.07, season + patch * 0.012);
-    if (f > 0 && BROAD_COLD[k] !== null) f *= smooth(BROAD_COLD[k], BROAD_COLD[k] + 6, T + patch);
+    if (f > 0 && BROAD_COLD[k] !== null) f *= smooth(BROAD_COLD[k] - hardy, BROAD_COLD[k] - hardy + 6, T + patch);
     if (f <= 0) { out[k] = 0; continue; }
     f *= Math.max(0.1, 1 - s.ageW * Math.abs(age - s.age));
     if (s.youngBoost) f *= 1 + s.youngBoost * Math.max(0, 1 - age / 0.4); // thrives in young stands
@@ -329,7 +332,11 @@ export function hardinessText(sp) {
   if (sp.cold === undefined) return '';
   const rank = SPECIES.filter((s) => s.cold !== undefined && s.cold < sp.cold).length;
   const how = rank === 0 ? 'the hardiest tree there is' : rank < 4 ? 'one of the hardiest' : sp.cold > 12 ? 'no frost at all' : sp.cold > 4 ? 'little cold' : 'moderate cold';
-  const t = `Cold hardiness: ${how} — it holds where the year averages about ${sp.cold}\u2009°C and fades out over the 5\u2009°C below that.`;
+  // (the Tree hardiness setting shifts the whole table, so quote what it actually comes to here)
+  const hardy = climateParams.hardiness || 0;
+  const limit = +(sp.cold - hardy).toFixed(1);
+  const shift = hardy ? ` (${sp.cold}\u2009°C by nature, ${hardy > 0 ? 'hardier' : 'more tender'} by the Tree hardiness setting)` : '';
+  const t = `Cold hardiness: ${how} — it holds where the year averages about ${limit}\u2009°C${shift} and fades out over the 5\u2009°C below that.`;
   if (!sp.decid) return `${t} Evergreen: it keeps its leaves, so it can grow on any mild day, however short the season.`;
   return `${t} Deciduous: it builds a new canopy every spring, so it needs at least about ${Math.round(sp.season * 100)}% of the year above 5\u2009°C to pay for it, and gives way to evergreens where the season is shorter (higher up, or colder country).`;
 }

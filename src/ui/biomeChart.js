@@ -157,12 +157,17 @@ export class BiomeChart {
   /** Record the shares now (always), and redraw if open. */
   update() {
     const w = this.app.world;
-    const time = +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(3);
+    let time = +((seasonParams.year || 1) + (seasonParams.phase || 0)).toFixed(3);
     w.biomeHistory ||= { t: [], s: {} };
     w.treeHistory ||= { t: [], s: {} };
     w.snowHistory ||= { t: [], s: {} };
-    // (a time earlier than the last point means a different level was loaded or the year reset)
-    for (const h of [w.biomeHistory, w.treeHistory, w.snowHistory]) if (h.t.length && time < h.t[h.t.length - 1] - 0.01) { h.t = []; h.s = {}; }
+    // Only a real jump back in time — a different level loaded, or the year itself reset — empties
+    // the history. A date a little earlier than the last point is the clock itself stumbling (a long
+    // frame), and the graph just carries on from where it was rather than throwing away its record.
+    const prev = w.biomeHistory.t.length ? w.biomeHistory.t[w.biomeHistory.t.length - 1] : null;
+    if (prev !== null && time < prev - 2) {
+      for (const h of [w.biomeHistory, w.treeHistory, w.snowHistory]) { h.t = []; h.s = {}; }
+    } else if (prev !== null && time < prev) time = prev;
     if (w.biomeHistory.s.snow) delete w.biomeHistory.s.snow; // (snow has its own graph now)
     const b = biomeShares(w);
     this.sea = b.sea;

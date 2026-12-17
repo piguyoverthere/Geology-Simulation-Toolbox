@@ -31,6 +31,10 @@ export function ensureIce(world) {
   const n = world.N * world.N;
   if (!world.ice || world.ice.length !== n) world.ice = new Float32Array(n);
   if (!world.iceDebris || world.iceDebris.length !== n) world.iceDebris = new Float32Array(n);
+  // Till and outwash: the raw, stony ground the ice leaves behind — moraine ridges, the gravel
+  // flats its meltwater spreads below the snout. It holds no water and has no soil in it, so for a
+  // long while it carries alpine meadow and dwarf shrubs rather than trees (sim/vegetation.js).
+  if (!world.till || world.till.length !== n) world.till = new Float32Array(n);
   if (!world.iceFlow || world.iceFlow.length !== n) world.iceFlow = new Float32Array(n);
 }
 
@@ -127,12 +131,25 @@ export function glacierBalance(world) {
       if (DB[i] > 0) {
         const drop = DB[i] * Math.min(1, p.moraine * (m / Math.max(I[i] + m, 0.05)) + (I[i] < 0.05 ? 1 : 0));
         H[i] += drop; DB[i] -= drop;
+        world.till[i] = Math.min(1, world.till[i] + drop * 1.5); // (raw moraine: stones, no soil)
+      }
+      // Meltwater spreads sand and gravel over the flats just below the ice: outwash
+      if (m > 0.004) {
+        const N2 = world.N, x = i % N2, z = (i / N2) | 0;
+        let low = i, lh = H[i];
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, nz = z + dz;
+          if (nx < 0 || nz < 0 || nx >= N2 || nz >= N2) continue;
+          const j = nz * N2 + nx;
+          if (H[j] < lh) { lh = H[j]; low = j; }
+        }
+        if (low !== i && world.ice[low] < 0.02) world.till[low] = Math.min(1, world.till[low] + m * 0.5);
       }
     }
     if (I[i] < 0.005) {
-      if (DB[i] > 0) { H[i] += DB[i]; DB[i] = 0; }
+      if (DB[i] > 0) { H[i] += DB[i]; world.till[i] = Math.min(1, world.till[i] + DB[i] * 1.5); DB[i] = 0; }
       I[i] = 0;
-    }
+    } else world.till[i] = Math.min(1, Math.max(world.till[i], 0.5)); // ground under the ice is scoured to rock and rubble
   }
 }
 

@@ -233,6 +233,8 @@ export class Toolbox {
         'How much colder it gets per unit of height (and warmer going down). Real air cools about 6.5 °C per km. Raise it for sharp climate zones: snowy, treeless peaks above warm valleys; lower it for mountains that are barely colder than the lowlands. Plants follow the new temperatures gradually.', this, () => app.climateChanged()),
       slider('Climate wetness', app.vegetationParams, 'climate', 0, 1.5, 0.05,
         'Long-term rainfall of the region. Dry it out and forests retreat to grassland, then to bare ground, holding on longest along rivers and lakes.', this),
+      slider('Tree hardiness °C', app.climateParams, 'hardiness', -8, 8, 0.5,
+        'How much cold the trees of this world take, all of them at once. Every species keeps its own limit — larch and spruce the bitterest cold, the tropical hardwoods dying at the first frost — but the whole table shifts by this much, and the tree line with it. Raise it and forest climbs the mountains and reaches further into the cold, the belt of krummholz and alpine meadow above it pushed up with it; lower it and the trees fall back down the slopes, leaving tundra and bare rock. Plants take a while to follow.', this, () => app.climateChanged()),
       slider('Wind direction °', app.climateParams, 'windAngle', 0, 360, 5,
         'Direction the moist prevailing wind blows toward. Slopes facing into it get the most rain and snow; air sinking beyond the crest stops raining and stays dry far downwind, so the far side of a range sits in a deep rain shadow. The climate itself follows: over the years each place drifts toward the weather the land actually brings it, so a rain shadow forms wherever a range stands across the wind, and moves if the land changes. See the Precipitation overlay.', this, () => app.climateChanged()),
       slider('Wind strength', app.windParams, 'strength', 0, 3, 0.1,
@@ -1138,7 +1140,7 @@ export class Toolbox {
     else if (['beetles', 'cropPests', 'soilSalt', 'ruins', 'wetlands', 'heat', 'beaches', 'seeds'].includes(mode)) {
       const D = this.app.dynParams;
       const K = {
-        beetles: ['Bark beetles', 'few', 'outbreak', [[0.86, 0.62, 0.30], [0.62, 0.18, 0.10]], 'Native bark beetles in the conifers (green: conifer forest they could reach). They erupt in drought years and after mild winters, and kill the stands they are in.', 'barkBeetles'],
+        beetles: ['Tree pests (bark beetles)', 'few', 'outbreak', [[0.86, 0.62, 0.30], [0.62, 0.18, 0.10]], 'Native bark beetles in the conifers (green: conifer forest they could reach). They erupt in drought years and after mild winters, and kill the stands they are in.', 'barkBeetles'],
         cropPests: ['Crop pests and blight in the fields', 'clean field', 'blighted', [[0.92, 0.80, 0.40], [0.52, 0.32, 0.12]], 'Every field, coloured by its pests: a blighted field yields up to 60% less. Hedgerows and Crop rotation hold them back.', 'cropPests'],
         soilSalt: ['Salt in the soil', 'a little', 'salted up', [[0.86, 0.82, 0.62], [0.98, 0.98, 0.96]], 'Salt left behind by irrigation in dry, hot country (blue: irrigated fields). The crop falls as it builds up, and a field too salty to farm is abandoned.', 'salinisation'],
         ruins: ['Ruins of abandoned towns', 'crumbled', 'standing', [[0.62, 0.58, 0.52], [0.30, 0.28, 0.26]], 'Streets and buildings of towns that were abandoned, and old roads, crumbling over the decades as the forest grows up through them.', 'ruins'],
@@ -1413,7 +1415,7 @@ export class Toolbox {
       toggle('Earthquakes', D, 'earthquakes', 'Now and then a fault slips: landslides on the steep slopes near it, towns damaged, the ground along the rupture lifted. An undersea quake sends a tsunami flooding the coasts nearby.', this),
       slider('Earthquake frequency', D, 'quakeRate', 0, 5, 0.1, 'How often earthquakes come.', this),
       toggle('Permafrost', D, 'permafrost', 'Ground frozen all year where it is cold enough. As the climate warms it thaws: the ground slumps, ponds form, and its rotting peat gives off greenhouse gas.', this),
-      toggle('Bark beetle outbreaks', D, 'barkBeetles', 'Native bark beetles erupt in drought years and after mild winters, killing stands of stressed conifers, then crash after a few years or in a hard winter.', this),
+      toggle('Tree pests & parasites', D, 'barkBeetles', 'The insects that live on trees and kill them. The native bark beetles are the ones at work here: they erupt in drought years and after mild winters, killing stands of stressed conifers, then crash after a few years or in a hard winter, leaving dead wood that burns fiercely. Their share of the forest is on the Tree pests graph.', this),
     );
     const eco = this.section('Ecosystem changes');
     eco.append(

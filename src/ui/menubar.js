@@ -121,7 +121,7 @@ export class MenuBar {
         { label: 'Guide', action: () => window.open(`${SITE_ROOT}docs.html`, '_blank') },
         { label: 'How the simulation works', action: () => window.open(`${SITE_ROOT}docs.html?doc=docs/GEOLOGY.md`, '_blank') },
         '-',
-        { label: `About · version ${APP_VERSION}`, action: () => alert(`Geology Simulation Toolbox\nVersion ${APP_VERSION}\n\nOlder versions can be run from the home screen.`) },
+        { label: `About · version ${APP_VERSION}`, action: () => alert(`Geology Simulation Toolbox\nVersion ${APP_VERSION}\n\nA toy, not a scientific instrument: it is built to behave the way landscapes, weather and forests look like they behave, not to model them accurately. Every number in it is invented and the physics is simplified far past what a geologist would accept, so nothing it shows should be used for real geology, hazard assessment, land management or study.\n\nOlder versions can be run from the home screen.`) },
       ],
     };
   }

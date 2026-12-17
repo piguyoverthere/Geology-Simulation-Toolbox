@@ -2,7 +2,8 @@
 // The Natural view blends between them smoothly; the Biomes view shows the hard categories.
 
 import { FOREST_TYPES, forestTypeAt } from '../sim/forests.js';
-import { climateParams, snowAt } from '../sim/climate.js';
+import { climateParams, snowAt, treeLineTemp } from '../sim/climate.js';
+import { SUCCESSION, successionStage } from '../sim/vegetation.js';
 import { coastParams, SHORE } from '../sim/coast.js';
 
 const forestBiomes = Object.fromEntries(FOREST_TYPES.map((f) => [f.id, { label: f.label, color: f.color, help: f.help }]));
@@ -17,6 +18,13 @@ export const BIOMES = {
   desert:    { label: 'Desert',    color: [0.88, 0.78, 0.48], help: 'Dry, flat ground: loose sand with almost no plants. Erodes easily.' },
   mesa:      { label: 'Mesa',      color: [0.78, 0.42, 0.24], help: 'Dry, steep ground: bare banded red rock, like mesas and badlands.' },
   barren:    { label: 'Barren',    color: [0.55, 0.43, 0.30], help: 'Bare soil and rock: recently eroded, buried or too steep to grow on.' },
+  krummholz: { label: 'Krummholz', color: [0.19, 0.29, 0.20], help: 'The crooked wood: the last trees below the tree line, stunted by wind and cold. Every shoot that climbs above the winter snow is killed by frost and blown grit, so they grow outward instead of upward \u2014 knee-high thickets flagged downwind, bent flat over the rock, often centuries old. They give way upward to alpine meadow and tundra, and downward to ordinary forest in the sheltered gullies.' },
+  alpine:    { label: 'Alpine meadow', color: [0.49, 0.63, 0.39], help: 'Treeless herb and grass meadow above the forest, and on the raw ground a glacier has left \u2014 moraine and outwash gravel, stony and free-draining with no soil in it yet. Grasses, sedges, cushion plants and dwarf willow live on it; trees cannot root in it for a very long time.' },
+  weeds:     { label: 'Annual weedland', color: [0.69, 0.71, 0.35], help: 'The first season after the ground was stripped bare: annual weeds, up in weeks from the seed in the soil and the seed on the wind, flowering, seeding and dying by autumn. They hold nothing \u2014 bare soil between them washes straight off a slope.' },
+  perennial: { label: 'Perennial meadow', color: [0.56, 0.68, 0.33], help: 'A few years on from bare ground: perennial herbs and grasses have taken over from the annual weeds, their roots knitting a sward through the top few centimetres of soil. It holds the surface, but nothing deeper.' },
+  heath:     { label: 'Heather', color: [0.52, 0.40, 0.47], help: 'Heather and the other low woody shrubs, a decade or two after the ground was cleared: slow, evergreen, acid-littered, shading out the grasses. On poor or exposed ground the succession can stop here for a very long time.' },
+  brush:     { label: 'Brush', color: [0.40, 0.51, 0.26], help: 'Thickets of willow, birch scrub, bramble and young broadleaves \u2014 decades after clearance and well on the way to forest, which closes over them once the trees are tall enough to shade them out.' },
+  dwarfscrub: { label: 'Dwarf shrub mat', color: [0.45, 0.49, 0.35], help: 'What brush becomes up where wind and cold keep anything tall down: mats of dwarf willow, crowberry and prostrate juniper lying flat along the ground, inches high and decades old.' },
   tundra:    { label: 'Tundra',    color: [0.56, 0.58, 0.48], help: 'Too cold for trees: low alpine grasses and lichen thinning to rock.' },
   mangrove:  { label: 'Mangrove forest', color: [0.13, 0.33, 0.18], help: 'Salt-tolerant forest standing in the tide on warm, sheltered mudflats.' },
   dunes:     { label: 'Coastal dunes', color: [0.86, 0.82, 0.62], help: 'Wind-blown sand behind sand beaches: dune grass, with shore pine on the stabilised dunes.' },
@@ -70,7 +78,11 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (world.landUse && world.landUse[i] === 2 && world.paved[i] > 0.5) return 'town';
   if (world.landUse && world.landUse[i] === 1) return 'farmland';
   if (!noSnow && snowAt(world, i, slope) > 0.5) return 'snow';
-  if (T < climateParams.treeLineTemp - 0.5 && v > 0.12 && v <= 0.66) return 'tundra'; // (high fir forest stays forest)
+  // The tree line: stunted krummholz where there are still trees, treeless meadow on the glacier's
+  // leavings, then tundra
+  if (world.krummholz && world.krummholz[i] > 0.3 && v > 0.2) return 'krummholz';
+  if (world.alpine && world.alpine[i] > 0.4 && v > 0.18) return 'alpine';
+  if (T < treeLineTemp() - 0.5 && v > 0.12 && v <= 0.66) return 'tundra'; // (high fir forest stays forest)
   if (world.mangrove && world.mangrove[i] > 0.3) return 'mangrove';
   // (land the sea once covered: beach of the kind it became, until plants take it back)
   if (world.beachSand && world.beachSand[i] > 0.35 && v <= 0.66) {
@@ -90,6 +102,13 @@ export function classifyBiome(world, i, slope, noSnow = false) {
     }
   }
   if (world.dune && world.dune[i] > 0.3 && v <= 0.66) return 'dunes';
+  // Ground on its way back from bare: weeds, perennials, heather, then brush (or dwarf mats high up)
+  const st = successionStage(world, i);
+  if (st >= 0 && st < SUCCESSION.length - 1) {
+    const id = SUCCESSION[st].id;
+    if (id === 'brush') return T > treeLineTemp() + 4 ? 'brush' : 'dwarfscrub';
+    return id;
+  }
   if (v > 0.66) return FOREST_TYPES[forestTypeAt(world, i)].id;
   const peat = world.peat ? world.peat[i] : 0;
   if (peat > 0.8 && !(world.drained && world.drained[i]) && v > 0.25) return 'bog';

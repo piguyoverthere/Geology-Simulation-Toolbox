@@ -31,7 +31,8 @@ export class Home {
     root.hidden = true;
     const box = el('div', 'home-box');
     const head = el('div', 'home-head');
-    head.append(el('h1', '', 'Geology Simulation Toolbox'), el('div', 'home-sub', 'Your simulations are kept in this browser. Export one to a file to keep it safe or move it to another computer.'));
+    head.append(el('h1', '', 'Geology Simulation Toolbox'), el('div', 'home-sub', 'Your simulations are kept in this browser. Export one to a file to keep it safe or move it to another computer.'),
+      el('div', 'home-disclaimer', 'A toy, not a scientific instrument. It is built to behave the way landscapes, weather and forests look like they behave, not to model them accurately: every number in it is invented, the physics is simplified past the point a geologist would accept, and nothing it shows you should be used for real geology, hazard assessment, land management or study. Enjoy it as a sandbox.'));
     const actions = el('div', 'home-actions');
     const guide = btn('Guide', () => { location.href = `${SITE_ROOT}docs.html`; });
     guide.title = 'How to use the toolbox, and how each part of the simulation works';

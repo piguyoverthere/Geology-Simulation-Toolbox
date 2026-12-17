@@ -45,7 +45,7 @@
 import { createNoise2D, fbm } from '../core/noise.js';
 import { boxBlur } from '../core/grid.js';
 import { FOREST, FOREST_TYPES, forestTypeAt } from './forests.js';
-import { climateParams, seasonParams, updateTemperature, updatePrecip, updateSnow, seasonalAt } from './climate.js';
+import { climateParams, seasonParams, treeLineTemp, updateTemperature, updatePrecip, updateSnow, seasonalAt } from './climate.js';
 import { updateForestComposition } from './species.js';
 import { seedFactor } from './seedBank.js';
 import { waterParams } from './water.js';
@@ -74,6 +74,9 @@ export const vegetationParams = {
   soilDecay: 0.0015,     // bare soil slowly washes/blows away where nothing grows
   soilErosion: 1.5,      // soil lost per unit of ground eroded or buried
   weathering: 0.0009, // how fast fresh lava/ash breaks down into soil per step (×(0.4 + soil))
+  anchor: 2.5,        // how much faster soil washes off a slope with no roots left to hold it
+  succession: 1,      // how fast cleared ground climbs back up the ladder (1 = normal)
+  krummholz: 1,       // how far the belt of wind-stunted trees reaches below the tree line (0 = none)
   uptake: 0.2,        // how much full plant cover draws down soil moisture
   soilMemory: 0.04,   // how fast soil moisture moves toward its supply each step
 };
@@ -212,6 +215,94 @@ function forestSeedRain(world, N) {
 }
 
 /** The cover a cell can support (0..1), given the neighbourhood fields `f`. */
+/**
+ * Succession. Ground stripped bare — by fire, flood, a landslide, a glacier pulling back, an axe —
+ * does not come back as forest. It climbs a ladder, and each rung has to build the soil and the
+ * shelter the next one needs:
+ *
+ *   first season   annual weeds — fireweed, thistles, whatever the seed rain brings, up in weeks
+ *                  and gone by autumn, holding nothing
+ *   a few years    perennial herbs and grasses, a sward of roots in the top few centimetres
+ *   a decade or two  heather and the other dwarf shrubs: woody, low, slow, acid litter
+ *   decades        brush down in the lowlands (willow, birch scrub, bramble, young broadleaves);
+ *                  up high, where wind and cold keep anything tall down, mats of dwarf shrubs
+ *                  instead — dwarf willow, crowberry, juniper lying flat along the ground
+ *   half a century  forest, where the site can hold one at all
+ *
+ * The rungs are a ceiling on cover, not a floor: a dry or steep or cold site stops wherever its own
+ * limits stop it, and open country that has been open for ages is not climbing anything.
+ */
+const STEPS_PER_YEAR = 3.3; // (how fast the ladder climbs with Seasons off, which has no calendar)
+/** The ladder, in years since the ground was last bare, with the most cover each rung can carry. */
+export const SUCCESSION = [
+  { id: 'weeds', year: 0, cap: 0.34, label: 'Annual weeds' },
+  { id: 'perennial', year: 1.5, cap: 0.50, label: 'Perennial meadow' },
+  { id: 'heath', year: 6, cap: 0.58, label: 'Heather' },
+  { id: 'brush', year: 20, cap: 0.64, label: 'Brush' },
+  { id: 'forest', year: 55, cap: 1, label: 'Forest' },
+];
+/** A rung holds its own ceiling most of its span, then gives way to the next over the last third. */
+const HANDOVER = 0.65;
+/** Years since cell i was last stripped bare (a big number where it never was). */
+export function successionYears(world, i) {
+  return world.sinceBare ? world.sinceBare[i] : 999;
+}
+/**
+ * How much of a year has gone by since the last vegetation step. With Seasons on it comes off the
+ * calendar, so the ladder keeps step with the years you watch going past however fast you run them;
+ * with Seasons off there is no calendar, so it runs at a fixed rate per step.
+ */
+function yearsSinceLastStep(world) {
+  if (!seasonParams.enabled) { world.vegDate = undefined; return 1 / STEPS_PER_YEAR; }
+  const now = (seasonParams.year || 1) + (seasonParams.phase || 0);
+  const was = world.vegDate;
+  world.vegDate = now;
+  if (was === undefined) return 1 / STEPS_PER_YEAR;
+  return Math.max(0, Math.min(5, now - was)); // (a pause or a jump in time doesn't age it by centuries)
+}
+/** The most cover the ladder lets cell i carry yet (1 once it is old enough for forest). */
+export function successionCap(world, i) {
+  const yr = successionYears(world, i);
+  if (yr >= SUCCESSION[SUCCESSION.length - 1].year) return 1;
+  let cap = SUCCESSION[0].cap;
+  for (let k = 1; k < SUCCESSION.length; k++) {
+    const a = SUCCESSION[k - 1], b = SUCCESSION[k];
+    cap = a.cap + (b.cap - a.cap) * smoothstep(a.year + HANDOVER * (b.year - a.year), b.year, yr);
+    if (yr < b.year) break;
+  }
+  return Math.min(1, cap);
+}
+/** Which rung cell i is on (an index into SUCCESSION), or -1 where the ladder isn't holding it back. */
+export function successionStage(world, i) {
+  const v = world.vegetation[i];
+  const cap = successionCap(world, i);
+  // (closed canopy is forest, whatever the clock says; so is ground the ladder has let go of, and
+  // ground held back by its own site rather than by its age)
+  if (cap > 0.97 || v > 0.66 || v < 0.12 || v < cap * 0.55) return -1;
+  if (!world.capped || !world.capped[i]) return -1; // (the site's own limits hold it here, not its age)
+  const yr = successionYears(world, i);
+  let k = 0;
+  while (k + 1 < SUCCESSION.length && yr >= SUCCESSION[k + 1].year) k++;
+  return k;
+}
+
+/**
+ * How exposed cell i is to the wind: 1 on a bare crest or a ridge in the teeth of the gales, 0 deep
+ * in a sheltered gully. What decides whether the trees at the tree line stand up or lie down.
+ */
+export function exposure(world, i) {
+  const wind = world.wind ? Math.min(1.5, world.wind[i]) / 1.5 : 0.5;
+  const valley = world.valley ? world.valley[i] : 0;
+  const N = world.N, H = world.height;
+  const x = i % N, z = (i / N) | 0;
+  let convex = 0;
+  if (x > 0 && z > 0 && x < N - 1 && z < N - 1) {
+    convex = H[i] - (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25; // + on a crest, − in a hollow
+  }
+  const crest = smoothstep(-0.05, 0.35, convex);
+  return Math.max(0, Math.min(1, (0.25 + 0.75 * wind) * (0.35 + 0.65 * crest) * (1 - 0.75 * valley)));
+}
+
 function potential(world, i, f) {
   const h = world.height[i];
   if (h < world.seaLevel) return world.mangrove && world.mangrove[i] > 0 ? 0.92 * world.mangrove[i] : 0;
@@ -231,7 +322,7 @@ function potential(world, i, f) {
   // (seed years, avalanche paths, old fires, soil), climbs higher in sheltered gullies and stops
   // lower on wind-blasted ridges and crests
   const valley = world.valley ? world.valley[i] : 0;
-  const tl = climateParams.treeLineTemp - 2.5 * smoothstep(0.3, 0.5, soil)
+  const tl = treeLineTemp() - 2.5 * smoothstep(0.3, 0.5, soil)
     - 2.4 * treeLinePatch(world, i) - 1.6 * valley;
   const T = (world.vegTemp || world.temperature)[i];
   const alpine = 1 - 0.95 * smoothstep(tl, tl - 7, T);
@@ -291,6 +382,25 @@ export function vegetationStep(world) {
   const f = neighbourhood(world);
   if (!world.forestHealth || world.forestHealth.length !== V.length) world.forestHealth = new Float32Array(V.length).fill(0.8);
   if (!world.treeDensity || world.treeDensity.length !== V.length) world.treeDensity = new Float32Array(V.length);
+  // Steps since the ground was last stripped bare: the rung of the succession ladder it is on.
+  // Ground that is already grown starts where its cover says it is, so standing forest on a map
+  // made before any of this doesn't suddenly find itself back at the bottom of the ladder.
+  if (!world.sinceBare || world.sinceBare.length !== V.length) {
+    world.sinceBare = new Float32Array(V.length);
+    for (let i = 0; i < V.length; i++) {
+      const v0 = V[i];
+      world.sinceBare[i] = v0 > 0.66 ? 400 : v0 > 0.52 ? 80 : v0 > 0.34 ? 25 : v0 > 0.15 ? 7 : 0; // years
+    }
+  }
+  // Krummholz: the wind-stunted trees of the tree line, and the treeless alpine meadow above and
+  // on the glacier's leavings. Both are cover with no forest in it.
+  if (!world.krummholz || world.krummholz.length !== V.length) world.krummholz = new Float32Array(V.length);
+  // Is the ladder what is holding this cell back, or its own site? Dry scrub that will never be
+  // anything else isn't "heather on its way to forest", and shouldn't be shown as it.
+  if (!world.capped || world.capped.length !== V.length) world.capped = new Uint8Array(V.length);
+  if (!world.alpine || world.alpine.length !== V.length) world.alpine = new Float32Array(V.length);
+  const SB = world.sinceBare, KR = world.krummholz, AL = world.alpine, TILL = world.till, CAP = world.capped;
+  const dYear = yearsSinceLastStep(world); // (how far the ladder climbs this step)
   // Seawater: land the sea has flooded (below mean sea level) or that the high tide reaches is
   // salted. Ordinary trees and shrubs can't take salt in their roots and die within a season or
   // two (the "ghost forests" left where the land sinks or the sea rises); only mangroves, and swamp
@@ -309,6 +419,31 @@ export function vegetationStep(world) {
     const age = world.forestAge[i];
     let v = V[i] - change * p.disturbance * (1 - 0.6 * age); // old stands shrug off disturbance
     let target = potential(world, i, f);
+    // The succession ladder: cleared ground comes back as weeds, then perennials, then heather,
+    // then brush (or dwarf mats high up), and only then forest
+    const cap = successionCap(world, i);
+    CAP[i] = cap < 1 && target > cap + 0.03 ? 1 : 0;
+    if (cap < 1) target = Math.min(target, cap);
+    // Krummholz — the stunted, wind-flagged trees of the tree line. In the belt below and above it
+    // the trees are there, but the wind shears off every shoot that climbs above the winter snow,
+    // so they grow outward instead of upward: knee-high thickets, flagged downwind, centuries old.
+    // The more exposed the ground, the lower the belt reaches; in a sheltered gully forest runs
+    // straight through it.
+    const tlHere = treeLineTemp();
+    const expo = exposure(world, i);
+    const kr = p.krummholz <= 0 ? 0
+      : smoothstep(tlHere + 4.5 * p.krummholz * (0.4 + 0.6 * expo), tlHere - 1.5, VT[i]) * (0.25 + 0.75 * expo);
+    if (kr > 0.02) {
+      // Stunted trees never close into forest and never become tall old growth
+      target = Math.min(target, 0.72 - 0.16 * kr);
+      KR[i] = kr * smoothstep(0.12, 0.45, v);
+    } else KR[i] = 0;
+    // Glacial outwash and moraine: raw stony gravel the ice left, no soil in it and no water held
+    // in it. Herbs and grasses can live on it — alpine meadow, dwarf willow in the hollows — but
+    // trees cannot root in it for a very long time.
+    const till = TILL ? TILL[i] : 0;
+    if (till > 0.03) target = Math.min(target, 0.66 - 0.3 * till);
+    AL[i] = Math.min(1, Math.max(till * 1.4, kr * 0.3) * smoothstep(0.1, 0.4, v) * smoothstep(tlHere + 7, tlHere, VT[i]));
     // (land degraded by overgrazing, sim/civilization.js: little grows back until it recovers)
     if (world.degraded) target *= 1 - 0.85 * world.degraded[i];
     // Salt: 0 dry land, 1 tidal fringe, 2 under the sea
@@ -456,7 +591,7 @@ export function vegetationStep(world) {
       else if (salt === 0) {
         // (the forest around seeds it: with forest near enough, it grows back to forest, not grass)
         const seed = Math.min(1, f.forestSeed[i] * 1.6);
-        if (seed > 0.15 && world.temperature[i] > climateParams.treeLineTemp) target = Math.max(target, 0.62 + 0.25 * seed);
+        if (seed > 0.15 && world.temperature[i] > treeLineTemp()) target = Math.max(target, 0.62 + 0.25 * seed);
         if (target > v) rate *= 2;
       }
       if (v > 0.7) world.oldField[i] = 0;
@@ -474,7 +609,14 @@ export function vegetationStep(world) {
     // and brash hauled off with the timber)
     const plantation = world.landUse && world.landUse[i] === 10;
     // (soil is built from decaying litter: faster where the decomposer fungi are rich)
-    soil += p.soilBuild * v * v * build * (plantation ? 0.1 : 1) * (world.fungi ? 0.6 + 0.8 * world.fungi[i] : 1) * (1 - soil) - p.soilDecay * soil * (1 - v) - change * p.soilErosion;
+    // Roots are what keeps soil on a hillside. Trees bind it metres down and break the rain before
+    // it lands; grass holds the top few centimetres; weeds and bare ground hold nothing at all. So
+    // a slope that loses its trees loses its soil too, washed off in the first heavy rains, and
+    // keeps losing it until something gets its roots back into it.
+    const rooted = Math.min(1, 0.45 * smoothstep(0.05, 0.6, v) + 0.75 * Math.min(1, (world.treeDensity[i] || 0) + 0.5 * age));
+    const steepness = smoothstep(0.08, 0.85, f.slope[i]);
+    const wash = p.anchor * p.soilDecay * soil * steepness * (1 - rooted) * (1 + 1.5 * (world.precip ? world.precip[i] : 0.5));
+    soil += p.soilBuild * v * v * build * (plantation ? 0.1 : 1) * (world.fungi ? 0.6 + 0.8 * world.fungi[i] : 1) * (1 - soil) - p.soilDecay * soil * (1 - v) - change * p.soilErosion - wash;
     if (F[i] > 0) soil = Math.min(soil, 1 - F[i]);
     SO[i] = soil < 0 ? 0 : soil > 1 ? 1 : soil;
 
@@ -491,6 +633,15 @@ export function vegetationStep(world) {
     // old forest, opened up by dead trees
     // (root rot thins the stand: infected trees lose roots and crown, and the worst fall)
     world.treeDensity[i] = (world.landUse && world.landUse[i] && world.landUse[i] !== 10) ? 0 : smoothstep(0.45, 0.95, V[i]) * (0.6 + 0.4 * world.forestAge[i]) * (1 - 0.7 * (world.deadWood ? world.deadWood[i] : 0)) * (world.rootRot ? 1 - 0.65 * Math.min(1, world.rootRot[i] * 1.3) : 1);
+    // Stunted trees stay stunted: a krummholz thicket is old but never tall, and it stands open
+    if (KR[i] > 0.25) {
+      world.forestAge[i] = Math.min(world.forestAge[i], 0.3);
+      world.treeDensity[i] *= 1 - 0.55 * KR[i];
+    }
+    // The ladder: bare ground goes back to the bottom rung, grown ground climbs
+    SB[i] = V[i] < 0.08 ? 0 : Math.min(4000, SB[i] + dYear * p.succession);
+    // Till turns into soil in the end: roots, litter and frost work it down over centuries
+    if (TILL && TILL[i] > 0) TILL[i] = Math.max(0, TILL[i] - 0.0006 * (0.3 + SO[i]) * (0.4 + V[i]));
   }
   P.set(H);
   world.dirty = true;

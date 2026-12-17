@@ -440,6 +440,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 @media (max-width: 800px) { .home-box { flex-direction: column; } .home-side { width: auto; position: static; } }
 .home-head h1 { margin: 0 0 6px; font-size: 28px; font-weight: 600; }
 .home-sub { color: #b4b9c0; font-size: 14px; }
+/* "Not a real geology simulator": quieter than the blurb above it, but always on the home screen */
+.home-disclaimer { color: #9aa0a8; font-size: 12px; line-height: 1.5; margin-top: 8px; max-width: 760px; font-style: italic; }
 .home-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .home-btn { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 2px; border: 1px solid #5a5f67; background: #4a4e55; color: #eef0f2; cursor: pointer; }
 .home-btn:hover { background: #565b63; }

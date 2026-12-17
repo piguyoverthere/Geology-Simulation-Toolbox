@@ -3,6 +3,11 @@
 A 3D sandbox where you sculpt a landscape and watch geological processes reshape it. The first
 process is **erosion**: rain, rivers, landslides and the sediment they move around.
 
+> **This is a toy, not a scientific instrument.** It is built to behave the way landscapes, weather
+> and forests *look* like they behave, not to model them accurately. Every number in it is invented,
+> the physics is simplified far past what a geologist would accept, and nothing it shows should be
+> used for real geology, hazard assessment, land management or study.
+
 ## Run it
 
 You don't need to install or build anything. The files are plain JavaScript modules served as-is.

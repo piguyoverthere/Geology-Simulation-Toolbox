@@ -11,7 +11,8 @@ import { SPECIES, OPEN, steadyCover, canopyHeightAt } from '../sim/species.js';
 import { DISEASE_BY_ID } from '../sim/disease.js';
 import { carbonAt } from '../sim/forestCarbon.js';
 import { fireColor } from '../sim/fireHistory.js';
-import { climateParams, snowAt, seasonalAt } from '../sim/climate.js';
+import { climateParams, snowAt, seasonalAt, treeLineTemp } from '../sim/climate.js';
+import { successionStage } from '../sim/vegetation.js';
 
 // Colour palette (linear-ish RGB 0..1)
 const C = {
@@ -61,7 +62,7 @@ export const OVERLAYS = {
   wind: 'Wind speed',
   wildlife: 'Wildlife',
   pollinators: 'Pollinators (bees)',
-  beetles: 'Bark beetles',
+  beetles: 'Tree pests',
   cropPests: 'Crop pests',
   soilSalt: 'Soil salt',
   ruins: 'Ruins',
@@ -938,8 +939,22 @@ export class TerrainRenderer {
       }
     }
     // Tundra where it's too cold for trees
-    const T = (w.vegTemp || w.temperature)[i], tl = climateParams.treeLineTemp;
+    const T = (w.vegTemp || w.temperature)[i], tl = treeLineTemp();
     if (T < tl + 1) mix(col, C.tundra, smooth(tl + 1, tl - 3, T) * smooth(0.08, 0.3, v) * (1 - smooth(0.6, 0.8, v)) * 0.85, col); // not over forest
+    // Krummholz: the stunted, wind-flagged trees of the tree line, darker and bronzier than the
+    // forest below, and thin enough that the rock shows through them
+    const kr = w.krummholz ? w.krummholz[i] : 0;
+    if (kr > 0.04) mix(col, KRUMMHOLZ, kr * 0.8 * smooth(0.1, 0.4, v), col);
+    // Treeless alpine meadow, on the raw ground a glacier left
+    const al = w.alpine ? w.alpine[i] : 0;
+    if (al > 0.04) mix(col, ALPINE_MEADOW, al * 0.6 * smooth(0.1, 0.45, v), col);
+    // Ground on its way back from bare: the first weedy season is yellow-green, the heather years
+    // purple-brown (the perennial and brush years are simply greener, which the cover gives already)
+    if (w.sinceBare) {
+      const st = successionStage(w, i);
+      if (st === 0) mix(col, WEEDLAND, 0.5 * smooth(0.08, 0.3, v), col);
+      else if (st === 2) mix(col, HEATHER, 0.55 * smooth(0.2, 0.5, v), col);
+    }
     // Wetlands on flat, waterlogged ground beside rivers and lakes
     const marsh = smooth(0.4, 0.8, near) * smooth(0.65, 0.85, soil) * (1 - smooth(0.15, 0.35, tan)) * smooth(0.3, 0.5, v);
     if (marsh > 0) mix(col, C.marsh, marsh * 0.8, col);
@@ -1061,6 +1076,10 @@ const CHEM_ACID = [0.55, 0.30, 0.62], CHEM_NEUTRAL = [0.88, 0.86, 0.80], CHEM_AL
 const HARD_SOFT = [0.98, 0.84, 0.36], HARD_MID = [0.86, 0.45, 0.24], HARD_HARD = [0.16, 0.20, 0.44];
 const PRECIP_DRY = [0.86, 0.74, 0.52], PRECIP_WET = [0.12, 0.35, 0.75];
 const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [0.55, 0.72, 0.95], SNOW_DEEP = [0.18, 0.30, 0.75];
+/** The stunted wood of the tree line, the meadow above it, and the first rungs of the succession. */
+const KRUMMHOLZ = [0.17, 0.26, 0.18], ALPINE_MEADOW = [0.50, 0.66, 0.38];
+const WEEDLAND = [0.72, 0.74, 0.34], HEATHER = [0.55, 0.36, 0.45];
+
 /** The contour lines' ink: dark over pale ground, pale over dark ground. */
 const CONTOUR_DARK = [0.20, 0.13, 0.06], CONTOUR_PALE = [0.97, 0.93, 0.80];
 /** Lines per cell past which only the bold contours are drawn (they would otherwise merge). */
