@@ -385,6 +385,7 @@ function potential(world, i, f) {
 export function vegetationStep(world) {
   cacheFields(world); // (the grids, gathered once: see cacheFields)
   const V = G.vegetation, H = G.height, P = G.prevHeight, S = G.soil;
+  if (!V || !S || !H) return; // (a world still being built or loaded: nothing to grow yet)
   const p = vegetationParams;
   updateNearWater(world);
   updateTemperature(world);

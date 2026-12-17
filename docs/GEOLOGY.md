@@ -3871,3 +3871,14 @@ the commonest thing on many maps. Real dry country is mostly not like that:
   and in the natural colours.
 
 Mesas and badlands on dry, steep ground are as before.
+
+## Finding your way round the settings (2.0)
+
+The settings panel has a **Search** tab: type a setting's name, or what you want to change ("snow",
+"tree line", "lakes"), and each match comes up as a tile naming the setting and where it lives.
+Clicking a tile opens that tab, scrolls to the setting and flashes it. Names match first, then
+sections, then descriptions. The controls themselves are packed tighter, and the map keys and notes
+say what they need to and no more (hover a control for its full description, as before).
+
+One bad frame no longer stops the app: an error thrown in the main loop is logged once and the
+next frame runs, where before it froze the simulation until the page was reloaded.

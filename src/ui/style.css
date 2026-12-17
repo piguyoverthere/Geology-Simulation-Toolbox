@@ -100,7 +100,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); user-select: none;
 }
 .tb-section > summary:hover { color: var(--text); }
-.tb-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.tb-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 3px; }
 
 .tb-group-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .tb-group { display: flex; flex-direction: column; gap: 6px; transition: opacity 0.15s; }
@@ -110,7 +110,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .tb-tool-list { display: flex; flex-direction: column; gap: 4px; }
 .tb-tool, .tb-control {
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px;
-  padding: 6px 10px; min-height: 34px;
+  padding: 3px 8px; min-height: 26px;
 }
 .tb-tool {
   display: flex; align-items: center; gap: 8px;
@@ -122,7 +122,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .tb-icon { font-size: 16px; line-height: 1; width: 20px; text-align: center; }
 .tb-tool kbd { font-size: 10px; color: var(--muted); font-family: inherit; min-width: 8px; }
 
-.tb-control { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 8px; }
+.tb-control { display: grid; grid-template-columns: 112px 1fr 36px; align-items: center; gap: 6px; font-size: 12px; }
 /* Checkboxes sit on the right, like the tool icons */
 .tb-control.tb-toggle { grid-template-columns: 1fr auto; cursor: pointer; }
 .tb-control.tb-toggle input { order: 2; }
@@ -284,7 +284,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .mb-mild { background: rgba(79, 163, 217, 0.22); color: #a9d6f2; }
 
 /* Sidebar: topic tabs, plain (always open) sections, switches two to a row */
-.tb-tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.tb-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; background: var(--panel); }
 .tb-tab { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 4px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 10.5px; cursor: pointer; }
 .tb-tab:hover { color: var(--text); background: var(--panel-2); }
 .tb-tab.active { color: var(--text); background: var(--panel-2); border-color: var(--accent); }
@@ -564,3 +564,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* The version, faintly in the map's top-left corner */
 .version-tag { position: absolute; left: 8px; top: 4px; z-index: 6; pointer-events: none; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.5); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+
+/* Settings search: a box and a list of tiles, each a setting that jumps to its tab when clicked */
+.tb-search { padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tb-search-input { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font: inherit; }
+.tb-search-input:focus { outline: none; border-color: var(--accent); }
+.tb-search-results { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.tb-search-tile { text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
+.tb-search-tile:hover { border-color: var(--accent); }
+.tb-search-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-search-where { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-search-empty { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 4px 2px; }
+@keyframes tbFlash { 0%, 60% { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.tb-flash { animation: tbFlash 2s ease-out; }

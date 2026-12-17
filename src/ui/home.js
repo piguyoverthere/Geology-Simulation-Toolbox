@@ -170,7 +170,7 @@ export class Home {
     }
     // (pinned simulations stay at the top)
     const pin = btn(s.pinned ? '★' : '☆', async () => { await updateSim(s.id, { pinned: !s.pinned }); await this.render(); }, s.pinned ? 'pinned' : '');
-    pin.title = s.pinned ? 'Unpin (stop keeping it at the top)' : 'Pin to the top of the list';
+    pin.title = s.pinned ? 'Unpin' : 'Pin to the top of the list';
     row.append(
       btn('Copy', async () => {
         const n = prompt('Copy this simulation into a new one, to try things on without touching the original. Name the copy:', `${s.name} (test copy)`);

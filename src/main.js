@@ -171,7 +171,16 @@ class App {
     this.clock = new THREE.Clock();
     this.frame = 0;
     this.fps = 60;
-    this.gl.setAnimationLoop(() => this.loop());
+    // (one bad frame must not stop the app: three.js only asks for the next frame after this one
+    // returns, so an error thrown out of the loop would freeze everything for good. Log it, once
+    // per kind, and carry on.)
+    this.loopErrors = new Set();
+    this.gl.setAnimationLoop(() => {
+      try { this.loop(); } catch (e) {
+        const key = String(e && e.stack || e).split('\n').slice(0, 2).join(' ');
+        if (!this.loopErrors.has(key)) { this.loopErrors.add(key); console.error(e); }
+      }
+    });
   }
 
   // --- Scene -----------------------------------------------------------------------------------

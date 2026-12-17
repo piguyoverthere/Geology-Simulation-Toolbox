@@ -75,7 +75,29 @@ export class Toolbox {
       this.tabBar.append(b);
       this.tabButtons[id] = b;
     }
+    // Search: find any setting by name or by what it does, and jump to it
+    {
+      const b = el('button', 'tb-tab tb-tab-search');
+      b.append(el('span', '', 'Search'));
+      b.addEventListener('click', () => this.showTab('search'));
+      this.helpOn(b, '<b>Search</b> \u2014 Find a setting by its name or by what it does, and jump straight to it.');
+      this.tabBar.append(b);
+      this.tabButtons.search = b;
+    }
     r.append(this.tabBar);
+    this.searchPanel = el('div', 'tb-search');
+    this.searchInput = el('input', 'tb-search-input');
+    Object.assign(this.searchInput, { type: 'search', placeholder: 'Search settings\u2026', spellcheck: false });
+    this.searchResults = el('div', 'tb-search-results');
+    this.searchInput.addEventListener('input', () => this.runSearch());
+    this.searchInput.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // (typing here mustn't fire the tool shortcuts)
+      if (e.key === 'Enter') this.searchResults.querySelector('.tb-search-tile')?.click();
+      if (e.key === 'Escape') { this.searchInput.value = ''; this.runSearch(); }
+    });
+    this.searchPanel.append(this.searchInput, this.searchResults);
+    this.searchPanel.hidden = true;
+    r.append(this.searchPanel);
 
     // --- Overlays ----------------------------------------------------------------------------
     const ov = this.section('Overlays', true);
@@ -129,7 +151,7 @@ export class Toolbox {
         `What kind of magma erupts.${helps(ERUPTION_TYPES)}`, this),
       slider('Size', app.volcanoSettings, 'size', 0.3, 2.5, 0.1,
         'Volume of lava and ash, and how long the eruption lasts.', this),
-      select('Sideways blast', { auto: 'Sometimes (by chance)', always: 'Always', never: 'Never' }, app.volcanoSettings, 'lateral',
+      select('Sideways blast', { auto: 'Sometimes', always: 'Always', never: 'Never' }, app.volcanoSettings, 'lateral',
         'Whether an explosive eruption you start blasts out sideways, as at Mount St Helens: a whole flank of the volcano gives way in a giant landslide, leaving a horseshoe crater, and the blast bursts out through the gap, at full force that way and far beyond, weak elsewhere (at VEI 6 the rest of the mountain is stripped down too). Sometimes: by chance, more likely the bigger it is (8% at VEI 4, 25% at VEI 5, 40% at VEI 6, × the chance below). Not for basaltic eruptions, nor giant ones (those bring the whole mountain down).', this),
       select('Blast direction', Object.assign({ auto: 'Down the steepest flank' }, Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => ['a' + d, `Towards ${d}°`]))), app.volcanoSettings, 'lateralDir',
         'Which way a sideways blast goes: down the volcano\'s steepest, lowest flank (as it would), or the way you choose, in degrees the same way as the Wind direction setting.', this),
@@ -140,7 +162,7 @@ export class Toolbox {
       select('Type', labels(INTRUSION_TYPES), app.volcanoSettings, 'intrusion',
         `Magma that cools underground.${helps(INTRUSION_TYPES)}`, this),
       el('div', 'tb-group-label', 'Volcanic zones (Volcanic zone tool)'),
-      el('div', 'tb-note', 'Outline a zone with the Volcanic zone tool, like a polygon: it lives on its own over a magma chamber. It shows on the map as a thin orange outline (also listed under Drawings, where ✕ removes it); see its heat and chamber in the Volcanic zones and Underground overlays.'),
+      el('div', 'tb-note', 'Outline a zone with the Volcanic zone tool: it runs on its own over a magma chamber. Remove it under Drawings.'),
       (this.zoneList = el('div', 'vz-list')),
       el('div', 'tb-group-label', 'What volcanic zones do'),
       ...[
@@ -362,7 +384,7 @@ export class Toolbox {
       slider('Storm surge', app.oceanParams, 'surge', 0, 3, 0.1, 'How much storms over the sea raise it (storm surge, flooding low shores for a while) and how big their waves are (they pound and erode the coast and break as surf).', this),
       slider('Plankton blooms', app.oceanParams, 'blooms', 0, 3, 0.1, 'How readily plankton blooms on nutrients (pollutants, river water) in warm, sunny water. Big blooms turn the water green and, rotting in deep, sheltered water, use up its oxygen: dead zones that suffocate sea life.', this),
       slider('Pollutant spread', app.qualityParams, 'spread', 0, 0.6, 0.01, 'How fast pollutants spread out over the water from where they come in: a plume that slowly widens and thins, carried by the tides. 0 keeps them where they are.', this),
-      select('Shoreline type', { auto: 'Auto (by conditions)', mudflat: 'Mudflat', sand: 'Sand beach', shingle: 'Shingle beach', cliff: 'Rock cliff', basalt: 'Basalt boulder beach' },
+      select('Shoreline type', { auto: 'Auto', mudflat: 'Mudflat', sand: 'Sand beach', shingle: 'Shingle beach', cliff: 'Rock cliff', basalt: 'Basalt boulder beach' },
         app.coastParams, 'shoreType', 'What the Shoreline tool (≈, key O) paints.', this, () => app.setTool('shoreline')),
     );
 
@@ -422,7 +444,7 @@ export class Toolbox {
       button('+ Fire followers', async () => { const { addFireFollowers } = await import('../sim/ecology.js'); addFireFollowers(app.world); this.renderAnimals(); this.updateLegend(); }, 'tb-add-animal', 'Animals of recent small burns: fire beetles that home in on the smoke to lay their eggs in the scorched trees, black-backed woodpeckers that follow them, and moths that feed at the fireweed. Between fires they hang on thinly in the forest.', this),
       this.animalForm,
       el('div', 'tb-form-title', 'Tree diseases'),
-      el('div', 'tb-note', 'Pathogens that each attack certain native trees, worst on young ones (killing or stunting them). None is here until you introduce one with the Tree disease brush (Shift cures). Overlay: Tree disease.'),
+      el('div', 'tb-note', 'Each attacks certain native trees, worst on young ones. Paint one in with the Tree disease brush; Shift cures.'),
       (this.diseaseList = el('div', 'tb-animals')),
     );
     this.renderAnimals();
@@ -507,7 +529,7 @@ export class Toolbox {
       if (o) this.drawStats();
     };
     head.addEventListener('click', () => setOpen(!open));
-    graphBody.append(el('div', 'tb-note', 'How the whole map changes over time (sampled every couple of seconds while the simulation runs). Click a row to expand its chart.'));
+    graphBody.append(el('div', 'tb-note', 'How the map changes over time. Click a row for its chart.'));
     this.statRows = [];
     let lastGroup = null;
     for (const st of STATS) {
@@ -575,7 +597,7 @@ export class Toolbox {
       dot.title = 'Change colour';
       dot.addEventListener('click', () => { d.setColor(s.id, colors[(colors.indexOf(s.color) + 1) % colors.length]); this.updateDrawList(); });
       const txt = el('div', 'txt');
-      if (s === d.current) txt.append(el('span', '', `${s.name} (drawing…)`));
+      if (s === d.current) txt.append(el('span', '', `${s.name} – drawing…`));
       else {
         // (the name: click it to give the shape one of your own)
         const nm = el('input', 'draw-name');
@@ -709,7 +731,7 @@ export class Toolbox {
       // A small live population graph; click it to expand a bigger one
       const spark = el('canvas', 'tb-spark');
       spark.width = 64; spark.height = 18;
-      spark.title = 'Population over time (click to expand)';
+      spark.title = 'Population over time';
       row.append(sw, name, spark, paint, edit, del);
       this.helpOn(row, `<b>${escapeHtml(a.name)}</b> — ${escapeHtml(describeAnimal(w, a))}`);
       spotOnHover(row, app, () => animalMask(app.world, a));
@@ -1134,10 +1156,10 @@ export class Toolbox {
       L.append(el('div', 'tb-note', `An overlay from the mod "${o.mod}".`));
     }
     else if (mode === 'rock' || (mode === 'natural' && !this.app.renderer.showVegetation)) items('Rock types', ROCKS);
-    else if (mode === 'bare') items('Exposed rock (pale = under soil)', [{ label: 'Soil-covered', color: [0.86, 0.84, 0.78], help: 'Bedrock buried under soil deep enough to grow on.' }, ...ROCKS]);
+    else if (mode === 'bare') items('Exposed rock', [{ label: 'Soil-covered', color: [0.86, 0.84, 0.78], help: 'Bedrock buried under soil deep enough to grow on.' }, ...ROCKS]);
     else if (mode === 'fish') {
-      ramp('Fish stocks (share of what the sea can hold)', 'collapsed', 'plentiful', [[0.80, 0.20, 0.15], [0.95, 0.80, 0.30], [0.10, 0.30, 0.65]]);
-      L.append(el('div', 'tb-note', 'Fish breed back towards what the sea can feed and drift about; fishing takes them down. Fished below about a fifth, a stock collapses and recovers only slowly. Green hatching: marine reserves (No fishing areas), which restock the water round them.'));
+      ramp('Fish stocks', 'collapsed', 'plentiful', [[0.80, 0.20, 0.15], [0.95, 0.80, 0.30], [0.10, 0.30, 0.65]]);
+      L.append(el('div', 'tb-note', 'Fished below about a fifth, a stock collapses and recovers slowly. Green hatching: marine reserves.'));
     }
     else if (['beetles', 'cropPests', 'soilSalt', 'ruins', 'wetlands', 'heat', 'beaches', 'seeds'].includes(mode)) {
       const D = this.app.dynParams;
@@ -1149,7 +1171,7 @@ export class Toolbox {
         canopy: ['Canopy height', 'low', '70 m+', [[0.86, 0.92, 0.62], [0.05, 0.25, 0.12]], 'How tall the forest canopy stands: set by the tree species (sequoias and redwoods tallest, pines and spruces mid, aspen and scrub low), how old the stand is (young stands are short) and the wind (exposed ridges and coasts: wind-shorn, stunted trees). Grey: no forest.', 'canopy'],
         bogs: ['Peat bogs: depth of peat', 'thin', 'deep (4+)', [[0.78, 0.66, 0.40], [0.30, 0.20, 0.10]], 'Peat built up from bog moss over the ages on cool, flat, waterlogged ground: the deeper, the more carbon it holds (orange: drained bogs drying out and rotting away).', 'bogs'],
         wetlands: ['Drained wetlands', 'drained', 'deep peat', [[0.82, 0.62, 0.34], [0.52, 0.30, 0.14]], 'Wetlands the towns have ditched and drained (teal: wetlands still wet). Darker where there is deep peat to rot away, sink and smoulder if it burns.', 'wetlandDrainage'],
-        heat: ['Urban heat (warmer than the country round)', '+0', '+2.5 °C', [[0.98, 0.86, 0.50], [0.86, 0.16, 0.10]], 'How much warmer the towns are than the land round them: paved streets and buildings soak up the sun. Smog builds up here on still days.', 'urbanHeat'],
+        heat: ['Urban heat', '+0', '+2.5 °C', [[0.98, 0.86, 0.50], [0.86, 0.16, 0.10]], 'How much warmer the towns are than the land round them: paved streets and buildings soak up the sun. Smog builds up here on still days.', 'urbanHeat'],
         beaches: ['Starved beaches and levees', 'losing sand', 'starved', [[0.96, 0.66, 0.40], [0.80, 0.20, 0.14]], 'Beaches losing their sand because a dam or a sea wall cuts off their supply (pale sand: healthy sand beaches; blue: town levees along the rivers).', 'starvedBeaches'],
         soilSulfur: ['Sulfur left in the soil', 'none', 'thick', [[0.96, 0.94, 0.70], [0.86, 0.66, 0.04]], 'Sulfur that volcanic vents, rifts, sulfur crusts and acid hot springs leave in the soil. It weathers out only over decades, so it outlasts the springs; while it lasts the soil is acid, and only the trees that take sour ground (pines, spruce, birch) do well on it.', 'enabled'],
         seedBank: ['Seed bank: seed dormant in the soil', 'starved', 'full', [[0.92, 0.84, 0.66], [0.30, 0.20, 0.06]], 'How much seed lies in the soil, waiting for a gap to grow in. Forest fills it (old growth most of all) and it lasts for decades after the trees are cleared; farmland wears it down; pavement and burial (lava, thick ash, slides) kill it. Starved ground (pale) is colonised slowly, and only by what blows in from the forest nearby or is carried along roads and by plant-eating animals. Pink: invasive pine seed in the soil, brought by traffic.', 'seedBanks'],
@@ -1160,7 +1182,7 @@ export class Toolbox {
       L.append(el('div', 'tb-note', K[4] + (D[K[5]] === false ? ' (Switched off in its settings.)' : '')));
     }
     else if (mode === 'crustAge') {
-      items('Crust age (how long ago the rock formed)', [
+      items('Crust age', [
         { label: 'Formed in this simulation', color: [0.92, 0.18, 0.12], help: 'Lava, ash and pyroclastic deposits, plutons and dikes made since the simulation began: red when fresh, orange after a hundred years.' },
         { label: 'Thousands of years', color: [0.98, 0.80, 0.25], help: 'Very young rock: the upper slopes of a stratovolcano.' },
         { label: 'A million years', color: [0.62, 0.82, 0.30], help: 'Young volcanic rock: the base of a stratovolcano.' },
@@ -1172,7 +1194,7 @@ export class Toolbox {
     }
     else if (mode === 'volcanic') {
       items('Volcanic zones (Volcanic zone tool)', [
-        { label: 'Zone (edge dark red)', color: [0.55, 0.08, 0.06], help: 'A volcanic zone you outlined. Set it up under Volcanism & tectonics.' },
+        { label: 'Zone', color: [0.55, 0.08, 0.06], help: 'A volcanic zone you outlined. Set it up under Volcanism & tectonics.' },
         { label: 'Hot ground', color: [0.95, 0.55, 0.35], help: 'Heated from the magma chamber below: hottest over the chamber, more as it fills.' },
         { label: 'Hot spring', color: [0.20, 0.78, 0.80], help: 'Hot water rising where the groundwater is high; archaea live in the hottest, most acid ones.' },
         { label: 'Geyser', color: [0.97, 0.98, 1.0], help: 'A hot spring that erupts on a cycle: shorter the hotter and fuller the groundwater.' },
@@ -1204,8 +1226,8 @@ export class Toolbox {
       ]);
     }
     else if (mode === 'permafrost') {
-      items('Permafrost (ground frozen all year)', [
-        { label: 'Frozen (deep blue: icier, colder)', color: [0.16, 0.36, 0.72], help: 'Ground frozen all year round, where the mean temperature is below about −3 °C.' },
+      items('Permafrost', [
+        { label: 'Frozen', color: [0.16, 0.36, 0.72], help: 'Ground frozen all year round, where the mean temperature is below about −3 °C.' },
         { label: 'Frozen, close to thawing', color: [0.62, 0.86, 0.92], help: 'Still frozen, but the mean temperature is within about 1.5 °C of where it starts to thaw: the first to go as the climate warms.' },
         { label: 'Thawing now', color: [0.86, 0.24, 0.16], help: 'The ice in the ground is melting: it slumps, ponds form, and its peat rots, giving off greenhouse gas.' },
         { label: 'Thawed', color: [0.56, 0.40, 0.26], help: 'Ground that was frozen and has thawed.' },
@@ -1228,28 +1250,28 @@ export class Toolbox {
       items('Fire followers', [
         { label: 'Fireweed', color: [0.85, 0.20, 0.62], help: 'Wind-blown seed from fireweed nearby: carpets small burns for a few years until shrubs and trees shade it out.' },
         { label: 'Fire poppies', color: [0.98, 0.58, 0.10], help: 'Seeds wait in the soil for years and sprout only after a fire: a summer or two of flowers, which refill the seed bank.' },
-        { label: 'Small burn (fire-follower ground)', color: [0.62, 0.58, 0.54], help: `A burn of up to about ${this.app.ecoParams.smallBurn} cells, recently out.` },
+        { label: 'Small burn', color: [0.62, 0.58, 0.54], help: `A burn of up to about ${this.app.ecoParams.smallBurn} cells, recently out.` },
         { label: 'Burn too big for them', color: [0.30, 0.29, 0.29], help: 'The heart of a big burn is out of reach of seed and wings for years, and its hot fire cooked the seeds in the soil.' },
         { label: 'Burning', color: [0.95, 0.35, 0.10] },
       ]);
-      L.append(el('div', 'tb-note', 'Fire followers only take to the smaller burns (Wildlife: Small burn size). Fire beetles, woodpeckers and fireweed moths (+ Fire followers) live on them too.'));
+      L.append(el('div', 'tb-note', 'Small burns, where fire followers live.'));
     }
     else if (mode === 'pollinators') {
-      ramp('Pollinators (bees and the like)', 'none', 'plenty', [[0.55, 0.55, 0.57], [1.0, 0.80, 0.15]]);
-      L.append(el('div', 'tb-note', 'They live in meadows, scrub, old fields and forest edges and forage a few cells out; few in deep forest, none in towns. Pesticides kill them on the fields and around them. A field yields 70% with none reaching it and 100% with plenty. Farmland is hatched brown.'));
+      ramp('Pollinators', 'none', 'plenty', [[0.55, 0.55, 0.57], [1.0, 0.80, 0.15]]);
+      L.append(el('div', 'tb-note', 'Meadows, scrub and forest edges; none in towns. Fields yield 70% without them. Farmland hatched brown.'));
     }
     else if (mode === 'fuel') {
       ramp('Fuel on the forest floor', 'light (surface fires)', 'heavy (crown fires)', [[0.35, 0.65, 0.35], [0.95, 0.80, 0.25], [0.80, 0.15, 0.10]]);
-      L.append(el('div', 'tb-note', 'Dead wood, litter and undergrowth build up where nothing burns. A fire through light fuel stays on the ground and the trees live; through heavy fuel it climbs into the crowns, runs fast and kills the stand. Blue hatching: where the towns fight fires (Fire suppression).'));
+      L.append(el('div', 'tb-note', 'Fuel builds up where nothing burns; heavy fuel lets fire climb into the crowns. Blue hatching: fire suppression.'));
     }
     else if (mode === 'carbon') {
-      ramp('Carbon in the trees and soil (tonnes a cell)', 'none', '6+', [[0.90, 0.88, 0.80], [0.55, 0.70, 0.35], [0.05, 0.22, 0.12]]);
+      ramp('Carbon, t/cell', 'none', '6+', [[0.90, 0.88, 0.80], [0.55, 0.70, 0.35], [0.05, 0.22, 0.12]]);
       const t = this.app.world.carbonTotal;
       L.append(el('div', 'tb-note', `Old, dense forest holds the most, in its wood and the soil built up beneath it. Felling, clearing and fire release it as greenhouse gas; regrowing forest takes it back up.${t ? ` The land holds about ${Math.round(t).toLocaleString()} tonnes.` : ''}`));
     }
     else if (mode === 'groundwater') {
-      ramp('Groundwater (how full the ground is)', 'dry', 'full', [[0.86, 0.76, 0.55], [0.55, 0.72, 0.80], [0.10, 0.28, 0.62]]);
-      L.append(el('div', 'tb-note', 'Water stored in the ground beneath the soil. Rain refills it, it seeps towards lower ground and out into springs and streams in the valleys, and towns pump it from wells.'));
+      ramp('Groundwater', 'dry', 'full', [[0.86, 0.76, 0.55], [0.55, 0.72, 0.80], [0.10, 0.28, 0.62]]);
+      L.append(el('div', 'tb-note', 'Rain refills it; it seeps out into springs and streams, and towns pump it from wells.'));
     }
     else if (mode === 'gwChange') {
       ramp('Groundwater drawn down by pumping', 'as it would be', 'pumped dry', [[0.84, 0.86, 0.88], [0.80, 0.15, 0.12]]);
@@ -1311,10 +1333,10 @@ export class Toolbox {
         }
       }
     }
-    else if (mode === 'invasive') ramp('Invasive pine (share of the trees)', 'native forest', 'all pine', [[0.30, 0.62, 0.30], [0.66, 0.16, 0.38]]);
+    else if (mode === 'invasive') ramp('Invasive pine', 'native forest', 'all pine', [[0.30, 0.62, 0.30], [0.66, 0.16, 0.38]]);
     else if (mode === 'fires') items('Historic wildfires (the last fire to burn each place)', [{ label: 'Burning now', color: [1.0, 0.35, 0.08], help: 'A fire still going.' }, { label: 'Small fire', color: [0.66, 0.58, 0.50], help: `A fire that burnt fewer than ${NAME_AT} cells: numbered, not named.` }, ...(this.app.world.fireLog || []).filter((f) => f.name).slice(-10).reverse().map((f) => ({ label: `${f.name} (#${f.id}, year ${f.year})`, color: fireColor(this.app.world, f.id, [0, 0, 0]), help: `${f.cells} cells burnt.` })), { label: 'Never burnt', color: [0.78, 0.81, 0.74], help: 'No fire on record here.' }]);
     else if (mode === 'disease') items('Tree diseases (stronger colour = heavier infection)', [{ label: 'Healthy forest', color: [0.55, 0.70, 0.52], help: 'Forest with no disease.' }, ...DISEASES, { label: 'Road carrying spores', color: [0.62, 0.58, 0.48], help: 'A road whose traffic carries a disease (tinted in its colour): the host trees beside it catch it.' }]);
-    else if (mode === 'air') ramp('Air pollution (town smoke, acid rain, wildfire smoke)', 'clean', 'thick smoke', [[0.86, 0.90, 0.92], [0.35, 0.28, 0.22]]);
+    else if (mode === 'air') ramp('Air pollution', 'clean', 'thick smoke', [[0.86, 0.90, 0.92], [0.35, 0.28, 0.22]]);
     else if (mode === 'landuse') items('Land use', [
       { lu: 1, label: 'Fields', color: [0.95, 0.80, 0.30], help: 'Farmland (greener where irrigated).' },
       { lu: 10, label: 'Timber plantation', color: [0.09, 0.48, 0.20], help: 'Outlined in dark green; brown-green where it has just been felled and is regrowing.' },
@@ -1334,12 +1356,12 @@ export class Toolbox {
       { label: 'Wild land', color: [0.62, 0.70, 0.56], help: 'Not used by any town (paler where bare). This view leaves out pollution, murky water, clouds and fog.' },
     ]);
     else if (mode === 'precip') ramp('Precipitation', 'dry (rain shadow)', 'wet (windward)', [[0.86, 0.74, 0.52], [0.12, 0.35, 0.75]]);
-    else if (mode === 'snowDepth') ramp('Snow depth (grey = none)', 'thin', 'deep', [[0.88, 0.92, 0.98], [0.55, 0.72, 0.95], [0.18, 0.30, 0.75]]);
+    else if (mode === 'snowDepth') ramp('Snow depth', 'thin', 'deep', [[0.88, 0.92, 0.98], [0.55, 0.72, 0.95], [0.18, 0.30, 0.75]]);
     else if (mode === 'coast') items('Shores, dunes and ocean biomes', [...SHORES, { label: 'Coastal dunes', color: [0.86, 0.82, 0.62], help: 'Wind-blown sand behind sand beaches.' }, { label: 'Mangrove forest', color: [0.12, 0.30, 0.16], help: 'Forest standing in the tide on warm, sheltered mudflats.' }, ...MARINE]);
-    else if (mode === 'trees') ramp('Forest density (how closely the trees stand)', 'open', 'closed canopy', [[0.78, 0.84, 0.58], [0.36, 0.62, 0.30], [0.06, 0.26, 0.12]]);
-    else if (mode === 'health') ramp('Forest health: young trees replacing the old (pale = no forest)', 'failing', 'renewing', [[0.80, 0.25, 0.18], [0.92, 0.78, 0.30], [0.18, 0.60, 0.28]]);
+    else if (mode === 'trees') ramp('Forest density', 'open', 'closed canopy', [[0.78, 0.84, 0.58], [0.36, 0.62, 0.30], [0.06, 0.26, 0.12]]);
+    else if (mode === 'health') ramp('Forest health', 'failing', 'renewing', [[0.80, 0.25, 0.18], [0.92, 0.78, 0.30], [0.18, 0.60, 0.28]]);
     else if (mode === 'wildlife') items((this.app.world.animals || []).length ? 'Most common animal (stronger colour = more of them)' : 'No animals yet (add them under Wildlife)', (this.app.world.animals || []).map((an) => ({ label: an.name, color: an.color, help: describeAnimal(this.app.world, an) })));
-    else if (mode === 'wind') ramp('Wind speed (land blocks it: calm in its lee)', 'calm', 'gale', [[0.86, 0.90, 0.92], [0.45, 0.72, 0.80], [0.20, 0.38, 0.72], [0.52, 0.20, 0.58]]);
+    else if (mode === 'wind') ramp('Wind speed', 'calm', 'gale', [[0.86, 0.90, 0.92], [0.45, 0.72, 0.80], [0.20, 0.38, 0.72], [0.52, 0.20, 0.58]]);
     else if (mode === 'quality') ramp('Seawater quality', 'foul (silt, pollutants)', 'clear', [[0.45, 0.25, 0.12], [0.78, 0.68, 0.36], [0.20, 0.55, 0.85]]);
     else if (mode === 'topo') {
       const t = this.app.renderer.topo || { lo: 0, hi: 50, interval: 2.5 };
@@ -1347,12 +1369,12 @@ export class Toolbox {
       L.className = 'tb-ramp'; // (plain column, not the three-column grid of swatches)
       L.append(el('div', 'tb-note', `Each line is labelled with its altitude, on the ground that lies on it. Nothing is painted over the land itself — the forest, bare rock, sand, snow, rivers and towns between the lines look just as they do in the natural view. The lines run from ${t.lo.toFixed(0)} up to ${t.hi.toFixed(0)}; the interval follows the relief of the map.`));
     }
-    else if (mode === 'ice') ramp('Glacier ice (grey = none)', 'thin', 'thick', [[0.82, 0.93, 0.98], [0.45, 0.72, 0.92], [0.12, 0.28, 0.62]]);
-    else if (mode === 'decid') ramp('Deciduous share (pale = no forest)', 'evergreen', 'all deciduous', [[0.10, 0.32, 0.22], [0.95, 0.60, 0.12]]);
+    else if (mode === 'ice') ramp('Glacier ice', 'thin', 'thick', [[0.82, 0.93, 0.98], [0.45, 0.72, 0.92], [0.12, 0.28, 0.62]]);
+    else if (mode === 'decid') ramp('Deciduous share', 'evergreen', 'all deciduous', [[0.10, 0.32, 0.22], [0.95, 0.60, 0.12]]);
     else if (mode === 'temp') ramp('Temperature today (land: air · sea: surface water · volcanic zones: the hot ground, springs and vents, magenta to white-hot)', '−15 °C', '95 °C', [[0.15, 0.25, 0.65], [0.92, 0.94, 0.98], [0.35, 0.65, 0.35], [0.95, 0.80, 0.30], [0.80, 0.20, 0.12], [0.62, 0.06, 0.36], [1.0, 0.86, 0.96]]);
     else if (mode === 'species') items('Dominant tree species', [...SPECIES.map((s) => ({ ...s, speciesId: s.id })), OPEN].map((s) => ({ ...s, color: s.mapColor })));
-    else if (mode === 'chem') ramp('Soil chemistry (from the rock below)', 'acidic (granite, sandstone)', 'alkaline (limestone, marble)', [[0.55, 0.30, 0.62], [0.88, 0.86, 0.80], [0.20, 0.62, 0.56]]);
-    else if (mode === 'age') ramp('Forest age (pale = no forest)', 'young', 'old growth', [[0.72, 0.86, 0.42], [0.05, 0.24, 0.10]]);
+    else if (mode === 'chem') ramp('Soil chemistry', 'acidic (granite, sandstone)', 'alkaline (limestone, marble)', [[0.55, 0.30, 0.62], [0.88, 0.86, 0.80], [0.20, 0.62, 0.56]]);
+    else if (mode === 'age') ramp('Forest age', 'young', 'old growth', [[0.72, 0.86, 0.42], [0.05, 0.24, 0.10]]);
     else if (mode === 'soil') ramp('Soil depth', 'bare rock', 'deep soil', [[0.88, 0.85, 0.76], [0.72, 0.48, 0.24], [0.22, 0.13, 0.07]]);
     else if (mode === 'moisture') ramp('Soil wetness', 'dry', 'saturated', [[0.85, 0.72, 0.5], [0.15, 0.4, 0.8]]);
     else if (mode === 'vegetation') items('Plant cover', [BIOMES.barren, BIOMES.grassland, { ...BIOMES.broadleaf, label: 'Forest' }]);
@@ -1511,14 +1533,75 @@ export class Toolbox {
 
   /** Show one topic's settings. */
   showTab(id) {
-    this.tab = TABS[id] ? id : 'map';
-    try { localStorage.setItem('geo.tab', this.tab); } catch { /* storage blocked */ }
+    const search = id === 'search';
+    this.tab = search ? 'search' : TABS[id] ? id : 'map';
+    if (!search) { try { localStorage.setItem('geo.tab', this.tab); } catch { /* storage blocked */ } }
     for (const [k, b] of Object.entries(this.tabButtons)) b.classList.toggle('active', k === this.tab);
-    for (const d of this.root.querySelectorAll(':scope > .tb-section')) d.hidden = d.dataset.tab !== this.tab;
+    for (const d of this.root.querySelectorAll(':scope > .tb-section')) d.hidden = search || d.dataset.tab !== this.tab;
+    if (this.searchPanel) this.searchPanel.hidden = !search;
     this.root.scrollTop = 0;
+    if (search) { this.searchIndex = null; this.runSearch(); setTimeout(() => this.searchInput.focus(), 0); }
+  }
+
+  /** Every setting in the panel, with where it lives and what it does, for the search tab. */
+  buildSearchIndex() {
+    const out = [], seen = new Set();
+    for (const sec of this.root.querySelectorAll(':scope > .tb-section')) {
+      const tab = sec.dataset.tab, section = sec.dataset.title;
+      for (const node of sec.querySelectorAll('.tb-control, .tb-btn')) {
+        const label = (node.querySelector('.tb-label')?.textContent || node.textContent || '').trim();
+        if (!label || label.length > 60) continue;
+        // (one tile per name in a section: lists repeat the same button on every row)
+        const key = `${sec.dataset.title}|${label}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const help = node.dataset.help || '';
+        out.push({ node, tab, section, label, help, hay: `${label} ${section} ${help}`.toLowerCase(), name: label.toLowerCase() });
+      }
+    }
+    return out;
+  }
+
+  runSearch() {
+    const L = this.searchResults;
+    L.replaceChildren();
+    const q = this.searchInput.value.trim().toLowerCase();
+    if (!q) { L.append(el('div', 'tb-search-empty', 'Type a setting\u2019s name, or what you want to change (\u201csnow\u201d, \u201ctree line\u201d, \u201clakes\u201d).')); return; }
+    if (!this.searchIndex) this.searchIndex = this.buildSearchIndex();
+    const words = q.split(/\s+/);
+    const hits = [];
+    for (const e of this.searchIndex) {
+      if (!words.every((w) => e.hay.includes(w))) continue;
+      // Name matches first, then section matches, then matches in the description
+      const score = (e.name.startsWith(q) ? 0 : e.name.includes(q) ? 1 : words.every((w) => e.name.includes(w)) ? 2 : e.section.toLowerCase().includes(q) ? 3 : 4);
+      hits.push([score, e]);
+    }
+    hits.sort((a, b) => a[0] - b[0] || a[1].label.localeCompare(b[1].label));
+    if (!hits.length) { L.append(el('div', 'tb-search-empty', 'No setting matches that.')); return; }
+    for (const [, e] of hits.slice(0, 40)) {
+      const t = el('button', 'tb-search-tile');
+      t.append(el('div', 'tb-search-name', e.label), el('div', 'tb-search-where', `${TABS[e.tab]?.label || ''} \u203a ${e.section}`));
+      if (e.help) t.title = e.help;
+      t.addEventListener('click', () => this.revealSetting(e));
+      L.append(t);
+    }
+  }
+
+  /** Jump to a setting: open its tab, scroll it into view and flash it. */
+  revealSetting(e) {
+    this.showTab(e.tab);
+    const n = e.node;
+    n.scrollIntoView({ block: 'center' });
+    n.classList.remove('tb-flash');
+    void n.offsetWidth; // (restart the animation if it is already running)
+    n.classList.add('tb-flash');
+    setTimeout(() => n.classList.remove('tb-flash'), 2200);
+    if (n.dataset.help) this.setInfo(`<b>${e.label}</b> \u2014 ${n.dataset.help}`);
   }
 
   helpOn(node, html) {
+    // (the description, as plain text, for the settings search)
+    node.dataset.help = String(html).replace(/^<b>[^<]*<\/b>\s*\u2014\s*/, '').replace(/<[^>]+>/g, '');
     node.addEventListener('mouseenter', () => this.setInfo(html));
     node.addEventListener('mouseleave', () => this.setInfo(this.defaultInfo()));
   }
@@ -1569,6 +1652,7 @@ function button(label, onClick, cls = '', help = '', tb = null) {
 function slider(label, obj, key, min, max, step, help, tb, onChange) {
   const row = el('label', 'tb-control');
   const name = el('span', 'tb-label', label);
+  name.title = label;
   const input = el('input');
   Object.assign(input, { type: 'range', min, max, step });
   const val = el('span', 'tb-value');
@@ -1738,7 +1822,7 @@ function drawLine(cv, series, axes, fmt = fmtPop) {
   const range = (d) => { let lo = Infinity, hi = -Infinity; for (const v of d) { if (v === null) continue; lo = Math.min(lo, v); hi = Math.max(hi, v); } if (!isFinite(lo)) return null; lo = Math.min(lo, 0); if (hi - lo < 1e-6) hi = lo + 1; return [lo, hi]; };
   const main = range(series[0].data);
   if (!main) {
-    if (axes) { ctx.fillStyle = '#9aa3ae'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText('No history yet: run the simulation', 10, 50); }
+    if (axes) { ctx.fillStyle = '#9aa3ae'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText('No history yet', 10, 50); }
     return;
   }
   const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;

@@ -88,7 +88,7 @@ function record(h, time, shares) {
 }
 
 const SNOW = {
-  snow: { label: 'Snow cover', color: [0.92, 0.95, 1.0], help: 'Land under lying snow (comes and goes with the seasons).' },
+  snow: { label: 'Snow cover', color: [0.92, 0.95, 1.0], help: 'Land under lying snow.' },
   ice: { label: 'Glacier ice', color: [0.45, 0.70, 0.95], help: 'Land under glacier ice.' },
 };
 const TABS = {
@@ -238,7 +238,7 @@ export class BiomeChart {
     const L = 30, R = 6, T = 6, B = 16, pw = W - L - R, ph = Hh - T - B;
     if (!h || h.t.length < 2) {
       g.fillStyle = '#8a93a0'; g.font = '11px sans-serif';
-      g.fillText('Collecting… (a point every couple of seconds)', L, T + ph / 2);
+      g.fillText('Collecting…', L, T + ph / 2);
       return null;
     }
     const n = h.t.length, t0 = h.t[0], t1 = h.t[n - 1];
