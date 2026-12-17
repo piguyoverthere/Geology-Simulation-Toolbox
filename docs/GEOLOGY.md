@@ -3882,3 +3882,25 @@ say what they need to and no more (hover a control for its full description, as 
 
 One bad frame no longer stops the app: an error thrown in the main loop is logged once and the
 next frame runs, where before it froze the simulation until the page was reloaded.
+
+## Invasive weedland (Civilization: Invasive weeds)
+
+Off by default. When it is on, exotic weeds and grasses (cheatgrass, knapweed, thistles) get out of
+the fields, roadsides, towns and abandoned farms onto ground that has just been stripped bare next
+to them. From there they spread to the bare ground beside it, but only in the first years after the
+ground was cleared, before anything else has taken hold.
+
+Invaded ground does not climb the succession ladder the way native weeds do:
+
+- **With no trees near**, it stays on the bottom rung as weedland. Ground that had already reached
+  the perennial meadow is pushed back down. It can stay weedland for good.
+- **When tree seed is arriving**, from a forest nearby or invasive pine seed carried along a road,
+  the ladder climbs again but at under a third of the usual pace.
+- **When the trees close over it**, they shade the weeds out.
+
+Switch it off and the weeds die back within a couple of years. It shows as the **Invasive weedland**
+biome (dun brown in the natural view) and has its own line in Graphs, **Invasive weeds**.
+
+On a test plot cleared next to an abandoned field, with this off the whole plot had climbed to brush
+and grassland by year 28. With it on, about a third of the plot was still invasive weedland at year
+28, while the rest, nearer the forest, climbed slowly behind it.

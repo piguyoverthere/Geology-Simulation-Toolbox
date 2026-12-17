@@ -968,6 +968,11 @@ export class TerrainRenderer {
       if (st === 0) mix(col, WEEDLAND, 0.5 * smooth(0.08, 0.3, v), col);
       else if (st === 2) mix(col, HEATHER, 0.55 * smooth(0.2, 0.5, v), col);
     }
+    // Invasive weedland: the dun, dry look of cheatgrass and knapweed, browner than native weeds
+    if (F.invWeed) {
+      const iw = F.invWeed[i];
+      if (iw > 0.3 && v < 0.66) mix(col, INV_WEEDS, 0.6 * smooth(0.3, 0.7, iw) * smooth(0.08, 0.25, v), col);
+    }
     // Wetlands on flat, waterlogged ground beside rivers and lakes
     const marsh = smooth(0.4, 0.8, near) * smooth(0.65, 0.85, soil) * (1 - smooth(0.15, 0.35, tan)) * smooth(0.3, 0.5, v);
     if (marsh > 0) mix(col, C.marsh, marsh * 0.8, col);
@@ -1142,6 +1147,7 @@ export class TerrainRenderer {
       shore: null,
       silt: null,
       sinceBare: null,
+      invWeed: null,
       sinter: null,
       snow: null,
       soil: null,
@@ -1261,6 +1267,7 @@ export class TerrainRenderer {
     F.shore = w.shore;
     F.silt = w.silt;
     F.sinceBare = w.sinceBare;
+    F.invWeed = w.invWeed;
     F.sinter = w.sinter;
     F.snow = w.snow;
     F.soil = w.soil;
@@ -1344,6 +1351,7 @@ const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [
 /** The stunted wood of the tree line, the meadow above it, and the first rungs of the succession. */
 const KRUMMHOLZ = [0.17, 0.26, 0.18], ALPINE_MEADOW = [0.50, 0.66, 0.38];
 const WEEDLAND = [0.72, 0.74, 0.34], HEATHER = [0.55, 0.36, 0.45];
+const INV_WEEDS = [0.72, 0.60, 0.36];
 /** Dry country: the gravel and rock of an ordinary desert, and cold-winter sagebrush. */
 const ROCK_DESERT = [0.62, 0.53, 0.42], SAGEBRUSH = [0.58, 0.63, 0.52];
 

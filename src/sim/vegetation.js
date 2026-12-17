@@ -50,6 +50,7 @@ import { updateForestComposition } from './species.js';
 import { seedFactor } from './seedBank.js';
 import { waterParams } from './water.js';
 import { coastParams } from './coast.js';
+import { civParams } from './civilization.js';
 
 export const vegetationParams = {
   growth: 0.03,       // how fast cover moves toward the site's potential per step
@@ -90,7 +91,7 @@ export const vegetationParams = {
  * than on growing anything. (Grids the step creates or writes stay on the world.)
  */
 let G = null;
-const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
+const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
 function cacheFields(world) {
   if (!G) { G = {}; for (const k of G_KEYS) G[k] = null; }
   for (let k = 0; k < G_KEYS.length; k++) G[G_KEYS[k]] = world[G_KEYS[k]];
@@ -419,6 +420,14 @@ export function vegetationStep(world) {
   // anything else isn't "heather on its way to forest", and shouldn't be shown as it.
   if (!world.capped || world.capped.length !== V.length) world.capped = new Uint8Array(V.length);
   if (!world.alpine || world.alpine.length !== V.length) world.alpine = new Float32Array(V.length);
+  // Invasive weedland (Civilization: Invasive weeds): exotic annual weeds and grasses escape from
+  // the fields, roadsides and towns onto any ground that has been stripped bare nearby, and spread
+  // on from there. Once in they hold the ground: they hold the ladder on its bottom rung and keep
+  // the native meadow from coming in, until trees (native or the invasive pine) seed in and shade
+  // them out. With no trees anywhere near, invaded ground can stay weedland indefinitely.
+  const invOn = !!civParams.invasiveWeeds;
+  if (invOn && (!world.invWeed || world.invWeed.length !== V.length)) world.invWeed = new Float32Array(V.length);
+  const IW = world.invWeed || null, LU = G.landUse, RSEED = G.roadSeed, OF = G.oldField, NN = G.N;
   const SB = world.sinceBare, KR = world.krummholz, AL = world.alpine, TILL = world.till, CAP = world.capped;
   const dYear = yearsSinceLastStep(world); // (how far the ladder climbs this step)
   // Seawater: land the sea has flooded (below mean sea level) or that the high tide reaches is
@@ -659,7 +668,39 @@ export function vegetationStep(world) {
       world.treeDensity[i] *= 1 - 0.55 * KR[i];
     }
     // The ladder: bare ground goes back to the bottom rung, grown ground climbs
-    SB[i] = V[i] < 0.08 ? 0 : Math.min(4000, SB[i] + dYear * p.succession);
+    let climb = dYear * p.succession;
+    if (IW) {
+      let inv = IW[i];
+      if (!invOn) inv = Math.max(0, inv - 0.5 * dYear); // (switched off: the weeds die back within a couple of years)
+      else {
+        // Tree seed arriving: from the forest around, or invasive pine carried along the roads
+        const treeSeed = Math.min(1, Math.max(f.forestSeed[i] * 1.6, RSEED ? RSEED[i] : 0));
+        if (V[i] < 0.6 && SB[i] < 6 && !(LU && LU[i])) {
+          // New ground taken: next to fields, roads and towns, on abandoned fields, and from the
+          // weedland beside it
+          const x = i % NN;
+          let src = (OF && OF[i]) ? 0.8 : 0, near = 0;
+          if (RSEED && RSEED[i] > 0.05) src = Math.max(src, 0.6);
+          for (const j of [x > 0 ? i - 1 : -1, x < NN - 1 ? i + 1 : -1, i - NN, i + NN]) {
+            if (j < 0 || j >= V.length) continue;
+            if (LU && LU[j] && LU[j] !== 10) src = 1;
+            if (IW[j] > near) near = IW[j];
+          }
+          inv += dYear * (0.9 * src + 0.7 * near) * (1 - inv);
+        }
+        // Shaded out once the trees close over it
+        const shade = Math.max(world.treeDensity[i] || 0, smoothstep(0.62, 0.75, V[i]));
+        if (shade > 0.2) inv -= dYear * 0.6 * shade * inv;
+        if (inv > 0.35) {
+          // Held on the weed rung with no trees coming; slowed to a crawl even when they are
+          const hold = Math.min(1, (inv - 0.35) / 0.4);
+          if (treeSeed < 0.15) { climb *= 1 - hold; if (SB[i] > 1.2) SB[i] = Math.max(1.2, SB[i] - dYear * hold); }
+          else climb *= 1 - 0.7 * hold;
+        }
+      }
+      IW[i] = inv < 0.002 ? 0 : Math.min(1, inv);
+    }
+    SB[i] = V[i] < 0.08 ? 0 : Math.min(4000, SB[i] + climb);
     // Till turns into soil in the end: roots, litter and frost work it down over centuries
     if (TILL && TILL[i] > 0) TILL[i] = Math.max(0, TILL[i] - 0.0006 * (0.3 + SO[i]) * (0.4 + V[i]));
   }

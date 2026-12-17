@@ -45,6 +45,7 @@ export const civParams = {
   plotSize: 120,  // largest plantation plot a town lays out (cells): smaller plots rotate faster
   epidemics: true, // crowded towns with dirty water suffer outbreaks of disease, spreading along their links
   invasive: true,  // plantations are planted with an invasive exotic pine that escapes into the wild forest
+  invasiveWeeds: false, // exotic weeds (cheatgrass, knapweed…) escape from fields, roads and towns onto bared ground and hold it
   clearInvasive: true, // towns cut the invasive pine out of the wild forest around them (at a cost in people)
   townParks: true,   // towns set aside small parks around a special feature, with a trail loop through each
   nationalForests: true, // each map has one or two large National Forests, where no timber is cut

@@ -23,6 +23,7 @@ export const BIOMES = {
   barren:    { label: 'Barren',    color: [0.55, 0.43, 0.30], help: 'Bare soil and rock: recently eroded, buried or too steep to grow on.' },
   krummholz: { label: 'Krummholz', color: [0.19, 0.29, 0.20], help: 'The crooked wood: the last trees below the tree line, stunted by wind and cold. Every shoot that climbs above the winter snow is killed by frost and blown grit, so they grow outward instead of upward \u2014 knee-high thickets flagged downwind, bent flat over the rock, often centuries old. They give way upward to alpine meadow and tundra, and downward to ordinary forest in the sheltered gullies.' },
   alpine:    { label: 'Alpine meadow', color: [0.49, 0.63, 0.39], help: 'Treeless herb and grass meadow above the forest, and on the raw ground a glacier has left \u2014 moraine and outwash gravel, stony and free-draining with no soil in it yet. Grasses, sedges, cushion plants and dwarf willow live on it; trees cannot root in it for a very long time.' },
+  invweeds:  { label: 'Invasive weedland', color: [0.70, 0.58, 0.36], help: 'Bared ground taken over by exotic weeds and grasses \u2014 cheatgrass, knapweed, thistles \u2014 escaped from the fields, roadsides and towns nearby (Civilization: Invasive weeds). Unlike native weeds they don\u2019t give way to a meadow after a season: they hold the ground, burn often and keep the natives out, until trees seed in from a forest or along a road and shade them out. With no trees near, it can stay weedland for good.' },
   weeds:     { label: 'Annual weedland', color: [0.69, 0.71, 0.35], help: 'The first season after the ground was stripped bare: annual weeds, up in weeks from the seed in the soil and the seed on the wind, flowering, seeding and dying by autumn. They hold nothing \u2014 bare soil between them washes straight off a slope.' },
   perennial: { label: 'Perennial meadow', color: [0.56, 0.68, 0.33], help: 'A few years on from bare ground: perennial herbs and grasses have taken over from the annual weeds, their roots knitting a sward through the top few centimetres of soil. It holds the surface, but nothing deeper.' },
   heath:     { label: 'Heather', color: [0.52, 0.40, 0.47], help: 'Heather and the other low woody shrubs, a decade or two after the ground was cleared: slow, evergreen, acid-littered, shading out the grasses. On poor or exposed ground the succession can stop here for a very long time.' },
@@ -106,6 +107,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   }
   if (world.dune && world.dune[i] > 0.3 && v <= 0.66) return 'dunes';
   // Ground on its way back from bare: weeds, perennials, heather, then brush (or dwarf mats high up)
+  if (world.invWeed && world.invWeed[i] > 0.4 && v > 0.1 && v < 0.62) return 'invweeds';
   const st = successionStage(world, i);
   if (st >= 0 && st < SUCCESSION.length - 1) {
     const id = SUCCESSION[st].id;
