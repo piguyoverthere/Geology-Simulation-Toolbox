@@ -32,6 +32,9 @@ export const climateParams = {
   summerDry: 0,       // 0 = rain all year; 1 = almost all of it from autumn to spring, dry summers
   monthCloud: null,   // month-by-month overcast (12 values 0–1, Jan…Dec), or null: automatic (grey from autumn to spring)
   monthRain: null,    // month-by-month rain (12 multipliers 0–2), or null: automatic (from Dry summers)
+  monthTemp: null,    // month-by-month temperature (12 offsets from the annual mean, °C), or null: automatic (the Summer/winter swing)
+  monthSnow: null,    // month-by-month snowfall (12 multipliers 0–2), or null: automatic (the same all year)
+  snowLift: 1,        // how much more snow falls high up than low down (orographic: 0 = the same everywhere)
   aerosol: 0,         // °C a giant eruption's sulfur veil is cooling the climate by (sim/vzones.js; fades over 0.1–2 years)
   warming: 0,         // °C the climate has warmed (climate change, see sim/climateChange.js): every temperature includes it
 };
@@ -105,7 +108,9 @@ export function seasonOffset() {
   if (!seasonParams.enabled) return 0;
   // (plus this year's summer: up to +5 °C in a heat-wave year, −3 °C in a mild one)
   const a = yearAnomaly();
-  return seasonParams.swing * Math.sin(2 * Math.PI * (seasonParams.phase - LAG)) + (a > 0 ? 5 * a : 3 * a);
+  const t = climateParams.monthTemp;
+  const base = Array.isArray(t) && t.length === 12 ? timelineAt(t) : autoTemp(seasonParams.phase);
+  return base + (a > 0 ? 5 * a : 3 * a);
 }
 /**
  * How stormy today is relative to the yearly average (1 = average), with Seasons on. A
@@ -127,6 +132,37 @@ export function autoRain(phase) {
   const s = Math.max(0.3, climateParams.summerDry);
   return Math.max(0.05, 1 + s * Math.cos(2 * Math.PI * (phase - 0.83)));
 }
+/**
+ * The automatic temperature at a phase: the offset from the annual mean (°C), swinging by the
+ * Summer/winter setting and peaking a few weeks after the solstice. What the timeline shows until
+ * you shape a year of your own.
+ */
+export function autoTemp(phase) {
+  return seasonParams.swing * Math.sin(2 * Math.PI * (phase - LAG));
+}
+/** The automatic snowfall at a phase: the same all year (what falls as snow is decided by the cold). */
+export function autoSnow() { return 1; }
+/** How much of the snow of an average month is falling now (from the Climate timeline). */
+export function seasonalSnow() {
+  if (!seasonParams.enabled) return 1;
+  const sn = climateParams.monthSnow;
+  return Array.isArray(sn) && sn.length === 12 ? Math.max(0, Math.min(2, timelineAt(sn))) : 1;
+}
+/**
+ * How much more snow falls on the high ground than on the low (orographic lift: air forced up over
+ * a range cools, so it drops far more of its water there, and drops it as snow). 1 at the lowest
+ * ground of the map, rising with height; `snowLift` sets how strongly.
+ */
+export function snowLiftAt(world, i) {
+  const k = climateParams.snowLift;
+  if (!(k > 0)) return 1;
+  const lo = world.geoRange ? world.geoRange.lo : 0, hi = world.geoRange ? world.geoRange.hi : lo + 50;
+  const sea = world.meanSea > -999 ? world.meanSea : lo;
+  const base = Math.max(lo, sea);
+  const t = Math.max(0, Math.min(1, (world.height[i] - base) / Math.max(1, hi - base)));
+  return 1 + k * 1.6 * t * t;
+}
+
 /** The automatic overcast (grey skies from autumn into spring) at a phase. */
 export function autoCloud(phase) {
   const sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -416,7 +452,7 @@ export function updateSnow(world, steps = 1, runoff = false) {
   const holdTan = Math.tan((Math.min(85, Math.max(5, p.snowSlope)) * Math.PI) / 180);
   // With storms on, all snow comes from storms (sim/weather.js): snowstorms build the pack. Only with
   // the Storms slider at 0 does a steady background snowfall stand in for them.
-  const background = p.storms > 0 ? 0 : seasonalRain();
+  const background = p.storms > 0 ? 0 : seasonalRain() * seasonalSnow();
   const D = world.water, now = world.time, W = world.lastWet;
   world.meltRate = 0;
   for (let s = 0; s < steps; s++) {
@@ -431,7 +467,7 @@ export function updateSnow(world, steps = 1, runoff = false) {
         const l = x > 0 ? i - 1 : i, r = x < N - 1 ? i + 1 : i, u = z > 0 ? i - N : i, d0 = z < N - 1 ? i + N : i;
         const curv = (H[l] + H[r] + H[u] + H[d0]) * 0.25 - H[i];
         const drift = 1 + Math.max(-0.5, Math.min(0.6, curv * 0.8));
-        const before = S[i] + p.snowfall * background * P[i] * asSnow * drift;
+        const before = S[i] + p.snowfall * background * P[i] * asSnow * drift * snowLiftAt(world, i);
         // Snow melts from above (warm air) and from below (ground still warm from summer), but hardly
         // at all while a snowstorm is falling on it (the falling snow chills the air to freezing)
         const snowing = SNW && now - SNW[i] < 6 ? 0.08 : 1;

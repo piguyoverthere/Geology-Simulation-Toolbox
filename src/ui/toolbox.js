@@ -19,7 +19,7 @@ import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
 import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep } from '../sim/civilization.js';
-import { YEAR_KINDS, autoRain, autoCloud, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
+import { YEAR_KINDS, autoRain, autoCloud, autoTemp, autoSnow, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
 import { HABITATS, PLANT_FOODS, HABITS, MIGRATION, newAnimal, removeAnimal, describeAnimal } from '../sim/ecology.js';
 import { MOD, listMods, addMod, setModEnabled, removeMod } from '../core/mods.js';
 import { spotOnHover, townMask, shapeMask, pathMask, animalMask, speciesMask, biomeMask, landUseMask } from './spotlight.js';
@@ -270,6 +270,8 @@ export class Toolbox {
         'How many snowstorms build over the mountains each year (×1 = normal). They come in waves through fall and winter and are the main source of the mountain snowpack. 0 = none (only the ordinary storms bring snow).', this),
       slider('Lightning', app.weatherParams, 'lightning', 0, 4, 0.1,
         'How often thunderstorms (warm weather only) throw lightning. Strikes can start wildfires, most easily in dry woodland and pine; fires there are also much harder for rain to put out.', this),
+      slider('Snow with height', app.climateParams, 'snowLift', 0, 3, 0.1,
+        'How much more snow falls on the high ground than on the low. Air forced up over a range cools and drops far more of its water there, so the mountains are snowy while the valleys below them get little (orographic lift). At 0 the same snow falls everywhere and only the cold decides where it lies; at 3 the summits take several times the lowland\'s share. The Climate timeline\'s Snowfall row scales the whole map month by month.', this),
       slider('Snow slope limit °', app.climateParams, 'snowSlope', 15, 75, 1,
         'Steepest slope snow builds up on. Steeper faces shed their snow in small slides that pile up below, unless the snowpack around them is already deep. Lower it for bare rocky crags above snowy slopes, raise it to plaster the mountains white.', this, () => app.climateChanged()),
       slider('Ocean fog', app.climateParams, 'oceanFog', 0, 1.5, 0.05,
@@ -1605,13 +1607,17 @@ function climateTimeline(app, tb) {
   const cp = app.climateParams;
   const wrap = el('div', 'tl-wrap');
   const cv = el('canvas', 'tl-canvas');
-  const W = 262, Hh = 132, top = 14, rowH = 46, gap = 18, colW = (W - 30) / 12, x0 = 28;
+  const W = 262, Hh = 268, top = 14, rowH = 42, gap = 20, colW = (W - 30) / 12, x0 = 28;
   const dpr = window.devicePixelRatio || 1;
   cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px';
+  // (a row with a `min` is drawn from a zero line in the middle: temperature goes below it)
   const rows = [
-    { key: 'monthCloud', label: 'Overcast', max: 1, auto: autoCloud, color: '#9aa7b4', fmt: (v) => `${Math.round(v * 100)}%` },
-    { key: 'monthRain', label: 'Rain', max: 2, auto: autoRain, color: '#5aa0e6', fmt: (v) => `×${v.toFixed(2)}` },
+    { key: 'monthTemp', label: 'Temperature', min: () => -SEASONS.swing, max: () => SEASONS.swing, auto: autoTemp, color: '#e0894a', cold: '#5aa0e6', unit: (v) => `${v > 0 ? '+' : ''}${Math.round(v)}°` },
+    { key: 'monthCloud', label: 'Overcast', max: () => 1, auto: autoCloud, color: '#9aa7b4', unit: (v) => `${Math.round(v * 100)}%` },
+    { key: 'monthRain', label: 'Rain', max: () => 2, auto: autoRain, color: '#5aa0e6', unit: (v) => `×${v.toFixed(1)}` },
+    { key: 'monthSnow', label: 'Snowfall', max: () => 2, auto: autoSnow, color: '#cfe4f5', unit: (v) => `×${v.toFixed(1)}` },
   ];
+  const rowY = (k) => top + k * (rowH + gap);
   const values = (r) => (Array.isArray(cp[r.key]) && cp[r.key].length === 12 ? cp[r.key] : TL_MONTHS.map((_, m) => r.auto(midPhase(m))));
   const draw = () => {
     const g = cv.getContext('2d');
@@ -1619,17 +1625,22 @@ function climateTimeline(app, tb) {
     g.clearRect(0, 0, W, Hh);
     g.font = '10px system-ui, sans-serif';
     rows.forEach((r, k) => {
-      const y0 = top + k * (rowH + gap), v = values(r), custom = Array.isArray(cp[r.key]);
+      const y0 = rowY(k), v = values(r), custom = Array.isArray(cp[r.key]);
+      const hi = r.max(), lo = r.min ? r.min() : 0, span = Math.max(0.001, hi - lo);
+      const zeroY = y0 + rowH * (hi / span); // (the line a bar grows from)
       g.fillStyle = '#c9d0d8'; g.textAlign = 'left';
       g.fillText(`${r.label}${custom ? '' : ' (automatic)'}`, 0, y0 - 3);
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x0, y0, colW * 12, rowH);
       v.forEach((val, m) => {
-        const h = Math.max(1, (Math.min(r.max, val) / r.max) * rowH);
-        g.fillStyle = custom ? r.color : r.color + '99';
-        g.fillRect(x0 + m * colW + 1, y0 + rowH - h, colW - 2, h);
+        const t = Math.max(lo, Math.min(hi, val));
+        const y = y0 + rowH * ((hi - t) / span);
+        const h = y < zeroY ? zeroY - y : Math.max(1, y - zeroY);
+        g.fillStyle = (t < 0 && r.cold ? r.cold : r.color) + (custom ? '' : '99');
+        g.fillRect(x0 + m * colW + 1, Math.min(y, zeroY), colW - 2, h);
       });
+      if (r.min) { g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x0, zeroY - 0.5, colW * 12, 1); }
       g.fillStyle = '#8b95a1'; g.textAlign = 'right';
-      g.fillText(r.max === 1 ? '100%' : '×2', x0 - 3, y0 + 8); g.fillText(r.max === 1 ? '0' : '0', x0 - 3, y0 + rowH);
+      g.fillText(r.unit(hi), x0 - 3, y0 + 8); g.fillText(r.unit(lo), x0 - 3, y0 + rowH);
     });
     g.textAlign = 'center'; g.fillStyle = '#8b95a1';
     TL_MONTHS.forEach((t, m) => g.fillText(t, x0 + (m + 0.5) * colW, Hh - 2));
@@ -1641,10 +1652,12 @@ function climateTimeline(app, tb) {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const m = Math.floor((x - x0) / colW);
     if (m < 0 || m > 11) return;
-    const k = drag ?? (y < top + rowH + gap / 2 ? 0 : 1), row = rows[k];
+    // (the row the stroke started in keeps it, so a drag can't jump rows)
+    const k = drag ?? Math.max(0, Math.min(rows.length - 1, Math.round((y - top - rowH / 2) / (rowH + gap))));
+    const row = rows[k];
     drag = k;
-    const y0 = top + k * (rowH + gap);
-    const v = Math.max(0, Math.min(row.max, ((y0 + rowH - y) / rowH) * row.max));
+    const y0 = rowY(k), hi = row.max(), lo = row.min ? row.min() : 0;
+    const v = Math.max(lo, Math.min(hi, hi - ((y - y0) / rowH) * (hi - lo)));
     if (!Array.isArray(cp[row.key])) cp[row.key] = values(row).map((q) => +q.toFixed(3));
     cp[row.key][m] = +v.toFixed(3);
     draw();
@@ -1654,12 +1667,12 @@ function climateTimeline(app, tb) {
   cv.addEventListener('pointerup', () => { drag = null; });
   const btns = el('div', 'tb-row');
   btns.append(
-    button('Automatic overcast', () => { cp.monthCloud = null; draw(); }, '', 'Back to the automatic pattern: grey skies from autumn into spring.', tb),
+    button('Automatic', () => { cp.monthTemp = null; cp.monthCloud = null; cp.monthRain = null; cp.monthSnow = null; draw(); }, '', 'Put all four rows back to their automatic patterns: the Summer/winter swing, grey skies from autumn into spring, the wet and dry seasons from Dry summers, and snow whenever it is cold enough.', tb),
     button('Automatic rain', () => { cp.monthRain = null; draw(); }, '', 'Back to the automatic wet and dry seasons from the Dry summers setting.', tb));
   wrap.append(el('div', 'tb-group-label', 'Climate timeline'), cv, btns);
   wrap.sync = draw; wrap.dataset.sync = '';
   setInterval(() => { if (wrap.isConnected && wrap.offsetParent) draw(); }, 2000); // (the month marker moves on)
-  tb.helpOn(wrap, '<b>Climate timeline</b> — month by month, how overcast the sky is (grey light, dimmer sun) and how much rain falls (× the year\'s average: the wet and dry seasons, which also set the fire season). Drag the bars to shape your own year; until you do they follow the automatic pattern (pale bars). Yellow line: now. Needs Seasons on.');
+  tb.helpOn(wrap, '<b>Climate timeline</b> — month by month: how warm it is (°C from the year\'s mean, so the shape of your summer and winter, and where the mild shoulders fall), how overcast the sky is (grey light, dimmer sun), how much rain falls (× the year\'s average: the wet and dry seasons, which also set the fire season), and how much of the snow of an average month falls (× ; the cold still decides whether it comes down as snow at all). Drag the bars to shape your own year; until you do they follow the automatic pattern (pale bars). Yellow line: now. Needs Seasons on.');
   draw();
   return wrap;
 }

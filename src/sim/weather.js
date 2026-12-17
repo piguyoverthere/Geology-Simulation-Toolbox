@@ -37,7 +37,7 @@
 // world.storms: [{ x, z, vx, vz, r, lobes, fuel, peak, age, life, thunder, … }] (grid cells,
 // simulated seconds). world.strikes: recent lightning strikes for the renderer.
 
-import { climateParams, seasonParams, cloudTempAt, seasonalRain, drySeason, coldSnapActive } from './climate.js';
+import { climateParams, seasonParams, cloudTempAt, seasonalRain, seasonalSnow, snowLiftAt, drySeason, coldSnapActive } from './climate.js';
 import { createNoise2D } from '../core/noise.js';
 
 export const weatherParams = {
@@ -88,6 +88,7 @@ export function weatherStep(world, simDt) {
   const snapNow = coldSnapActive(world);
   // Snow per storm-second scales with season speed, so a season gets the same snow at any speed
   const sf = seasonParams.enabled ? seasonParams.speed : 1;
+  const monthSnow = seasonalSnow(); // (the Climate timeline's snowfall for this time of year)
   const sea = world.seaLevel;
   for (let s = list.length - 1; s >= 0; s--) {
     const st = list[s];
@@ -145,7 +146,10 @@ export function weatherStep(world, simDt) {
           // Snow is spread more evenly than rain (it drifts on the wind instead of being wrung out
           // on the windward slopes), so rain shadows get less but not much less
           const shadow = (0.6 + 0.8 * (P ? P[i] : 0.5)) / (0.35 + 1.3 * (P ? P[i] : 0.5));
-          S[i] = Math.min(6, S[i] + amount * shadow * (st.arctic || st.lowlandSnow ? 0.26 : st.mountain ? 0.18 : 0.15) * snow * sf);
+          // The high ground is snowier: air forced up over a range drops far more of its water
+          // there (Snow with height), and the Climate timeline's snowfall month scales it
+          const lift = snowLiftAt(world, i) * monthSnow;
+          S[i] = Math.min(6, S[i] + amount * shadow * lift * (st.arctic || st.lowlandSnow ? 0.26 : st.mountain ? 0.18 : 0.15) * snow * sf);
           // Mark it as snowing here: falling snow chills the air, so the ground barely melts it meanwhile
           if (snow > 0.3) SNW[i] = now;
         }
