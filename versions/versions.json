@@ -397,5 +397,10 @@
     "date": "2026-12-16",
     "notes": "Hillside water hidden at map scale; trees follow wet hillside seeps; Tree parasites map and year-long beetle outbreaks that die out in thinned stands; sculpting while paused spares plants; Broad smooth brush; rocky coasts with sloping ledges and rocky points instead of uniform sheer cliffs.",
     "prerelease": true
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-12-16",
+    "notes": "2.0: deserts in kinds (sagebrush, sand seas, rocky desert), the succession ladder (weeds, meadow, heather, brush, forest), krummholz and alpine meadows, tree hardiness, temperature and snowfall timelines, invasive weedland, darker water and glacial flour, storm rain that soaks in, beavers, avalanche chutes, oxbow lakes, snags and nurse logs, riparian corridors and hillside seeps, fire-adapted trees, ponds filling to bog, fires that run hottest through dead and beetle-killed forest with an intensity index, Tree parasites map, broad smooth, rocky coasts with points, lava that cools to basalt and is colonised by lichens, settings search and faster running."
   }
 ]
