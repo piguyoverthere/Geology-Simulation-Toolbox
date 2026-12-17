@@ -4017,3 +4017,9 @@ A bark beetle outbreak in a stand lasts about a year (**Outbreak length**, 0.25â
 **Sculpting while paused.** Raising, lowering, smoothing, flattening and roughening while the simulation is paused counts as shaping the map rather than something happening in it. The plants move with the ground and aren't killed as buried or eroded when the simulation runs again. Steep new slopes can still slump once it runs.
 
 **Broad smooth** (Sculpt) smooths away whole hills and hollows about a third of the brush across. It keeps the lie of the land: a slope stays a slope at the same grade, and nothing is levelled.
+
+### Rocky coasts: sheer cliffs, sloping ledges and rocky points
+
+Not every rocky coast stands as a wall. Along much of it the rock is too broken, or dips seaward, so the waves wear it back a ledge at a time into a sloping, stepped rocky shore. **Sheer cliffs** (0â€“1, default 0.5) sets how much of the rocky coast is cut sheer; it varies along the coast in long stretches. A stretch also needs more height and tougher character than before to become cliff at all.
+
+**Rocky points** are ribs of harder rock, such as dykes and tough beds, a couple of cells wide. They run across the map in one direction (the strike of the rock, set per map) and are broken into lengths. As the coast wears back on either side, a rib is left standing as a low, narrow point reaching out into the water, like a natural jetty. Waves wear it down only to just above the water, and slowly, and don't cut through it as they would an ordinary neck of land. **Rocky points** sets how wide the ribs are (0 = none).

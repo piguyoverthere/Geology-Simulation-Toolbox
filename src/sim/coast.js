@@ -40,6 +40,8 @@ export const coastParams = {
   shoreType: 'auto',  // what the Shoreline tool paints
   cliffs: 1,          // how fast waves undercut high coasts into sheer cliffs (0 = no cliffs cut)
   stacks: 1,          // how many hard knots of rock stand out as sea stacks and islands as the cliffs retreat
+  sheerCliffs: 0.5,   // share of the rocky coast cut sheer; the rest retreats as a sloping, stepped rocky shore
+  rockyPoints: 1,     // ribs of harder rock running out to sea, left standing as rocky points as the coast retreats (0 = none)
 };
 
 export const SHORES = [
@@ -346,7 +348,9 @@ export function coastStep(world) {
         const protect = 1 - Math.min(0.85, SAND[i] * 0.6);
         // (mangrove roots take the force out of the waves)
         const cut = erodeK * ex * (world.wind ? 0.4 + 0.6 * Math.min(1.5, world.wind[i]) : 1) * (1.2 - hard) * protect * (1 - 0.85 * world.mangrove[i]) * (type === SHORE.cliff ? 2 : 1) * (1 + 4 * Math.min(1.6, world.stormWave[i])); // (storm waves pound it)
-        H[i] -= cut;
+        // (a rib of hard rock is worn down only to a low point just above the waves, and slowly)
+        if (coastParams.rockyPoints > 0 && onRib(world, i % world.N, (i / world.N) | 0)) H[i] = Math.max(Math.min(H[i], sea + half + 0.3), H[i] - cut * 0.1);
+        else H[i] -= cut;
         // Soft rock breaks down to sand; hard rock to shingle (doesn't add sand). The fines cloud
         // the water.
         SAND[i] += cut * (1.3 - hard) * 2;
@@ -485,6 +489,25 @@ function vnoise(x, z, scale, s) {
 /** How tough the rock is at a spot against the waves (high = a knot that becomes a sea stack). */
 export function stackRock(x, z) { return 0.65 * vnoise(x, z, 7, 7) + 0.35 * vnoise(x, z, 4, 9); } // (knots several cells across: stacks and islets, not one-cell needles)
 
+/**
+ * Ribs of harder rock, 0..1 (1 on a rib's crest): narrow bands a couple of cells wide, about 30
+ * cells apart, running in one direction across the map (the strike of the rock, set per map) with
+ * a gentle wander, broken into lengths so only some reach the coast.
+ */
+function pointRib(x, z, seed) {
+  const a = hash2(seed, 3, 17) * Math.PI;
+  const u = x * Math.cos(a) + z * Math.sin(a) + 9 * (vnoise(x, z, 40, seed + 5) - 0.5);
+  const spacing = 30, ph = ((u / spacing) % 1 + 1) % 1;
+  const d = Math.abs(ph - 0.5) * spacing; // (cells from the band's centre line)
+  const band = Math.max(0, 1 - d / 1.6);
+  return band * (vnoise(x, z, 18, seed + 9) > 0.45 ? 1 : 0);
+}
+
+/** How strong a rib has to be to count (more Rocky points: wider ribs, about 2 cells at 1). */
+const ribLine = (p) => 1 - 0.4 * Math.min(1.8, p.rockyPoints);
+/** Is cell (x, z) on a rib of harder rock? */
+export function onRib(world, x, z) { return coastParams.rockyPoints > 0 && pointRib(x, z, world.ribSeed || 1) > ribLine(coastParams); }
+
 let cliffSea = null;
 const CRYSTALLINE = new Set(['basalt', 'andesite', 'rhyolite', 'granite', 'gneiss', 'schist', 'marble', 'tuff'].map((id) => ROCK_INDEX[id]));
 
@@ -518,20 +541,30 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       const crystalline = CRYSTALLINE.has(world.rockAt(h, i));
       if (rise < (crystalline ? 0.8 : 1.5) || SAND[i] > (crystalline ? 2 : 1.2)) continue;
       const hard = world.hardnessAt(h, i);
-      const character = 0.75 * vnoise(x, z, 22, 3) + 0.25 * hard + Math.min(0.25, rise * 0.03) + (crystalline ? 0.35 : 0);
-      if (character < 0.42) continue;
+      const character = 0.75 * vnoise(x, z, 22, 3) + 0.25 * hard + Math.min(0.2, rise * 0.02) + (crystalline ? 0.2 : 0);
+      if (character < 0.5) continue;
+      // Sheer or sloping: along much of a rocky coast the rock is too broken, or dips seaward, to
+      // stand as a wall; there the waves wear it back as a sloping, stepped shore of ledges instead
+      // (long stretches each way)
+      const sheer = vnoise(x, z, 30, 11) < Math.min(1, Math.max(0, p.sheerCliffs ?? 0.5)) * 1.1 - 0.05;
+      // Rocky points: ribs of harder rock (a dyke, a tough bed) running out to sea. The coast
+      // retreats on both sides of one and leaves it standing as a low point, a natural jetty; the
+      // waves can't cut through it as they would a neck of ordinary rock
+      const rib = p.rockyPoints > 0 ? pointRib(x, z, world.ribSeed || (world.ribSeed = 1 + Math.floor(hash2(N, 7, (world.seed || 1)) * 1000))) : 0;
+      const ribbed = rib > ribLine(p);
       // (a lone pillar one cell wide, the sea on three sides or more, can't stand: it isn't held up,
       // and the waves bring it down fast)
       // (and a fin, a sliver of rock with the sea on opposite sides, isn't a cliff face either: only
       // rock with land behind it, opposite the sea, is held up sheer)
-      const lone = seaSides >= 3 || (w && e) || (nn && s);
-      CL[i] = lone ? 0 : 1;
+      const lone = !ribbed && (seaSides >= 3 || (w && e) || (nn && s));
+      CL[i] = lone || !sheer ? 0 : 1;
       // The notch deepens: exposed, stormy, soft coasts fastest; tough knots of rock barely
       const ex = Math.max(0.05, exposure[i]);
       const storm = world.stormWave ? Math.min(1.6, world.stormWave[i]) : 0;
       let rate = k * ex * (1.25 - 0.6 * hard) * (1 + 3 * storm) * (1 + 0.35 * (seaSides - 1));
-      if ((w && e) || (nn && s)) rate *= 3; // (a neck with the sea on both sides is cut through)
+      if (!ribbed && ((w && e) || (nn && s))) rate *= 3; // (a neck with the sea on both sides is cut through)
       if (lone) rate *= 12;
+      if (ribbed) { rate *= 0.06; CL[i] = 0; }
       // (a knot of tough rock holds out, left as a stack; it isn't held sheer, so it weathers into a
       // rounded rocky islet rather than a spire)
       if (p.stacks > 0 && stackRock(x, z) > 0.74 - 0.08 * Math.min(2, p.stacks)) { rate *= 0.05; CL[i] = 0; }
@@ -539,10 +572,16 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       if (NT[i] < 1) continue;
       // The undercut face falls: the cell is cut down to the wave-cut platform below low tide
       NT[i] = 0;
-      const floor = low - 0.3 - 0.5 * hash2(x, z, world.frameSeed || 1);
+      let floor = low - 0.3 - 0.5 * hash2(x, z, world.frameSeed || 1);
+      // (a sloping shore loses only a ledge at a time, so it wears back as a ramp of rock rather
+      // than a wall; a rib is worn down to a low point just above the waves, not cut away)
+      if (ribbed) floor = Math.max(floor, Math.min(h, sea + half + 0.4 + 0.4 * hash2(x, z, 5)));
+      else if (!sheer && h - floor > 2.5) floor = h - Math.max(1.2, (h - floor) * 0.35);
+      if (floor >= h - 0.05) continue;
       const fell = h - floor;
       H[i] = floor;
       if (world.prevHeight) world.prevHeight[i] = floor;
+      if (floor > low) { world.vegetation[i] = Math.min(world.vegetation[i], 0.1); SAND[i] = Math.min(3, SAND[i] + 0.05); addSilt(world, i, Math.min(3, fell * 0.04)); continue; } // (a ledge falls; the shore stays land)
       world.vegetation[i] = 0;
       if (world.forestAge) world.forestAge[i] = 0;
       if (world.water) world.water[i] = Math.max(world.water[i], 0);
@@ -560,6 +599,7 @@ function cliffStep(world, sea, half, exposure, erodeK) {
         const j = todo.pop(), jx = j % N, jz = (j / N) | 0;
         if (jx < 2 || jz < 2 || jx > N - 3 || jz > N - 3 || S[j] || H[j] < low) continue;
         if (world.builtUp(j)) continue;
+        if (p.rockyPoints > 0 && pointRib(jx, jz, world.ribSeed || 1) > ribLine(p)) continue; // (a rib stands)
         const a1 = S[j - 1], a2 = S[j + 1], a3 = S[j - N], a4 = S[j + N];
         if (a1 + a2 + a3 + a4 < 3 && !(a1 && a2) && !(a3 && a4)) continue;
         const fl = low - 0.3 - 0.5 * hash2(jx, jz, 3), drop = H[j] - fl;
