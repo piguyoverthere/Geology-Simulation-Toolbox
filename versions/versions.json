@@ -379,5 +379,11 @@
     "date": "2026-12-16",
     "notes": "Invasive weedland (Civilization: Invasive weeds, off by default): exotic weeds escape from fields, roads and towns onto bared ground and hold it until trees shade them out; its own biome and graph.",
     "prerelease": true
+  },
+  {
+    "version": "2.0.0-beta.3",
+    "date": "2026-12-16",
+    "notes": "Darker water, glacial flour (milky rivers, turquoise lakes), storm rain that soaks in, fewer storm pools; beavers and beaver meadows, avalanche chutes, oxbow lakes, snags and nurse logs, riparian corridors, fire-adapted trees, ponds filling to fen and bog.",
+    "prerelease": true
   }
 ]
