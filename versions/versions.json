@@ -412,5 +412,10 @@
     "version": "2.0.2",
     "date": "2026-12-17",
     "notes": "Longer natural succession: pioneer woodland and pole-stage young forest before mature forest. Above the tree line, alpine plant communities (fellfield, snowbed, sedge turf, wildflower meadow, alpine heath, sedge tundra) instead of one tundra, and subalpine parkland below it. New tree: five-needle high pine."
+  },
+  {
+    "version": "2.0.3",
+    "date": "2026-12-17",
+    "notes": "Fast-forward slider on the season bar: the whole simulation (water, weather, plants, fires, towns, eruptions and the calendar) runs up to 10 times per frame drawn."
   }
 ]
