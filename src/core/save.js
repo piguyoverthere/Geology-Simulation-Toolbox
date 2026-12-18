@@ -16,7 +16,7 @@ const MAGIC = 'GEOLEVEL1';
 // Transient or derived state that isn't worth saving (rebuilt on the fly)
 const SKIP_ARRAYS = new Set(['flux', 'strataWarp0', 'pathU', 'pathV', 'popDensity', 'fishK', 'burnSize', 'seaCliff', 'shelter', 'vzMask', 'geoHeat', 'gwTemp', 'hotSpring', 'fumarole', 'thermoMat', 'waterMineral', 'waterPH', 'drainDown', 'drainOrder', 'openSea']);
 // Plain-data lists and objects on the world that are saved as JSON
-const WORLD_JSON = ['sources', 'pollSources', 'currentPaths', 'animals', 'popHistory', 'statHistory', 'probes', 'towns', 'cones', 'geoRange', 'storms', 'holdovers', 'faults', 'landslides', 'portalsOut', 'settlersOut', 'footpaths', 'fireLog', 'fireCount', 'parkSites', 'biomeHistory', 'treeHistory', 'snowHistory', 'quakeLog', 'vzones', 'calderaLakes', 'interchanges', 'geysers', 'vzRelics', 'vzKnown'];
+const WORLD_JSON = ['sources', 'pollSources', 'currentPaths', 'animals', 'popHistory', 'statHistory', 'probes', 'towns', 'cones', 'geoRange', 'storms', 'holdovers', 'faults', 'landslides', 'portalsOut', 'settlersOut', 'footpaths', 'fireLog', 'fireCount', 'parkSites', 'biomeHistory', 'treeHistory', 'snowHistory', 'quakeLog', 'vzones', 'calderaLakes', 'interchanges', 'geysers', 'vzRelics', 'vzKnown', 'laharArea'];
 // Settings objects on the app (all plain values)
 const PARAMS = ['waterParams', 'thermalParams', 'vegetationParams', 'climateParams', 'seasonParams', 'weatherParams',
   'volcanoSettings', 'faultSettings', 'fireParams', 'landslideParams', 'coastParams', 'qualityParams', 'oceanParams', 'windParams', 'ecoParams', 'civParams', 'groundwaterParams', 'dynParams', 'riverParams', 'vzParams', 'glacierParams', 'avalancheParams', 'sim', 'gen', 'brush', 'drawSettings'];
@@ -65,7 +65,7 @@ export function snapshot(app) {
     magic: MAGIC, savedAt: new Date().toISOString(), appVersion: APP_VERSION, N: w.N, paramDiffs: true,
     sim: app.simMeta ? { id: app.simMeta.id, name: app.simMeta.name, created: app.simMeta.created, settings: app.simMeta.settings } : undefined,
     scalars, json, params,
-    view: { colorMode: r.colorMode, showVegetation: r.showVegetation, showClouds: r.showClouds, showWater: r.showWater, showTownLabels: r.showTownLabels, showParkNames: r.showParkNames, showTrailNames: r.showTrailNames, showCompass: r.showCompass, singleBiome: r.singleBiome },
+    view: { colorMode: r.colorMode, showSea: r.showSea, showVegetation: r.showVegetation, showClouds: r.showClouds, showWater: r.showWater, showTownLabels: r.showTownLabels, showParkNames: r.showParkNames, showTrailNames: r.showTrailNames, showCompass: r.showCompass, singleBiome: r.singleBiome },
     camera: { position: app.camera.position.toArray(), target: app.controls.target.toArray() },
     drawings: app.drawings.shapes.map((s) => ({ name: s.name, named: s.named || undefined, points: s.points, closed: s.closed, color: s.color, protected: !!s.protected, limited: !!s.limited, restrict: s.restrict ? { ...s.restrict } : undefined, park: s.park || undefined, vzone: s.vzone || undefined })),
     drawNextId: app.drawings.nextId,
@@ -83,7 +83,7 @@ export function applySnapshot(app, snap) {
     if (ArrayBuffer.isView(dst) && dst.length === src.length && dst.constructor === src.constructor) dst.set(src);
     else if (!ArrayBuffer.isView(dst) || dst.length !== src.length) w[k] = src.slice(); // new or reshaped field
   }
-  for (const [k, v] of Object.entries(meta.scalars || {})) if (k !== 'N' && k !== 'dirty' && k !== 'fireHighlight') w[k] = v;
+  for (const [k, v] of Object.entries(meta.scalars || {})) if (k !== 'N' && k !== 'dirty' && k !== 'fireHighlight' && k !== '_loadId') w[k] = v;
   for (const [k, v] of Object.entries(meta.json || {})) w[k] = v;
   // Settings: newer levels hold only what was changed from the defaults. Older levels saved every
   // value, including internal tuning that has since been improved, so from those only the level's
@@ -100,7 +100,7 @@ export function applySnapshot(app, snap) {
   w.keepBasin = app.gen.preset === 'volcano' ? (i) => Math.hypot(i % N - N / 2, ((i / N) | 0) - N / 2) < N * 0.06 : null;
   w.events = []; w.flows = []; w.debris = []; w.fireCells = []; w.slideAreas = [];
   const r = app.renderer, v = meta.view || {};
-  for (const k of ['colorMode', 'showVegetation', 'showClouds', 'showWater', 'showTownLabels', 'showParkNames', 'showTrailNames', 'showCompass', 'singleBiome']) if (v[k] !== undefined) r[k] = v[k];
+  for (const k of ['colorMode', 'showSea', 'showVegetation', 'showClouds', 'showWater', 'showTownLabels', 'showParkNames', 'showTrailNames', 'showCompass', 'singleBiome']) if (v[k] !== undefined) r[k] = v[k];
   if (meta.camera) {
     app.camera.position.fromArray(meta.camera.position);
     app.controls.target.fromArray(meta.camera.target);

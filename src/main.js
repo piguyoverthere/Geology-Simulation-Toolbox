@@ -590,7 +590,7 @@ class App {
     updateForestComposition(w);
     this.history = new History();
     this.history.push(w);
-    this.applySea();
+    this.applySea(true);
     w.dirty = true;
     this.renderer.update(true);
     this.toolbox.refresh();
@@ -645,6 +645,11 @@ class App {
   /** Save to the browser so a reload (or an update) picks up where you left off. */
   async autosave() {
     if (!this.keepLevel.on || this.loadingLevel || !this.simMeta) return; // (nothing open: the home screen)
+    // (on the home screen the simulation was saved on the way there, and is paused: saving it again
+    // would undo a rollback to an earlier save made there)
+    if (this.home && !this.home.root.hidden) return;
+    // (opening it failed partway: what's in memory isn't this simulation, so it mustn't be saved over it)
+    if (this.openFailed === this.simMeta.id) { this.setSaveStatus('Not saved: the simulation did not open properly'); return; }
     try {
       const meta = this.simMeta;
       if (await wasDeleted(meta.id)) return; // (deleted from the home screen meanwhile: don't bring it back)
@@ -723,7 +728,7 @@ class App {
     this.simMeta = meta;
     this.gridKey = meta.gridKey;
     this.grid = null;
-    let snap = null;
+    let snap = null, failed = false;
     try {
       await loadingStep(meta.fresh ? 'Preparing…' : 'Reading the save…', 0.2);
       snap = meta.fresh ? null : await fetchLevel(meta.saveKey);
@@ -740,8 +745,11 @@ class App {
       else { snap = null; await this.startNewSim(meta); }
     } catch (err) {
       console.warn('Opening the simulation failed', err);
+      failed = !meta.fresh;
       this.setSaveStatus(`Could not open "${meta.name}": ${err.message}`);
     }
+    this.openFailed = failed ? meta.id : null;
+    if (failed) this.saveWarning?.show(`"${meta.name}" did not open properly, so it is not being saved (its save is untouched). Reload the page and try again, or restore an earlier save from the home screen.`);
     this.loadingLevel = false;
     await loadingStep('Loading the world grid…', 0.75);
     try { await loadGrid(this); gridStartup(this); this.toolbox?.renderGrid?.(); } catch (err) { console.warn('World grid unavailable', err); }
@@ -912,7 +920,7 @@ class App {
     resetGrid(this).then(() => this.toolbox?.renderGrid?.()); // (and starts a new world grid around it)
   }
 
-  applySea() {
+  applySea(loading = false) {
     this.world.seaLevel = this.sim.seaEnabled ? this.sim.seaLevel : -1000;
     this.world.meanSea = this.world.seaLevel;
     this.world.tide = 0;
@@ -920,7 +928,8 @@ class App {
       // Fill (or lower) the sea straight away, even while paused. Lowering it drains the strip it
       // used to cover, rather than leaving the old seawater standing there.
       const H = this.world.height, D = this.world.water, sea = this.world.seaLevel;
-      const prev = this.lastSea ?? sea;
+      // (on loading a level, its water is already as it was: nothing to drain)
+      const prev = loading ? sea : this.lastSea ?? sea;
       for (let i = 0; i < D.length; i++) {
         if (H[i] < sea) D[i] = sea - H[i];
         else if (H[i] < prev && Math.abs(H[i] + D[i] - prev) < 0.5) D[i] = 0;
@@ -928,8 +937,9 @@ class App {
     }
     this.lastSea = this.sim.seaEnabled ? this.world.seaLevel : undefined;
     coastStep(this.world);
-    if (!this.sim.seaEnabled) {
-      // Drain the old ocean
+    if (!this.sim.seaEnabled && !loading) {
+      // Drain the old ocean (when the sea is turned off; not on loading a level with no sea, where
+      // it would empty every river, pond and lake lower than the sea-level setting)
       const H = this.world.height, D = this.world.water;
       for (let i = 0; i < D.length; i++) if (H[i] + D[i] <= this.sim.seaLevel + 0.01) D[i] = 0;
     }

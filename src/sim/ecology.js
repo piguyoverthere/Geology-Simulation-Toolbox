@@ -232,6 +232,9 @@ function stepAnimal(world, a, M, sea, k) {
   const N = world.N, n = N * N, H = world.height, V = world.vegetation, P = animalField(world, a);
   const hb = a.habits, st = world.seasonT || 0;
   const ph = seasonParams.enabled ? seasonParams.phase : 0.3;
+  // (beavers added to a new map: once its rivers have had a while to run, on the streams that flow;
+  // the first film of water on a new map runs off and dries, and beavers put there would die out)
+  if (a.seedPending && (a.seedWait = (a.seedWait || 0) + 1) > 12 && seedOnStreams(world, a, M.stream) >= 40) { delete a.seedPending; delete a.seedWait; }
   // Prey: what it can catch around it (it roams for its food)
   let prey = null;
   if (a.prey.length) {
@@ -562,6 +565,14 @@ export function addStarterFoodWeb(world) {
   return [deer, wolf];
 }
 
+/** Seed an animal on the cells it can live in (about a third of them). Returns how many. */
+function seedOnStreams(world, a, flowing) {
+  const n = world.N * world.N, P = animalField(world, a);
+  let c = 0;
+  for (let i = 0; i < n; i++) if ((!flowing || flowing[i]) && canLive(world, a, i) && Math.random() < 0.35) { P[i] = 0.15 + 0.1 * Math.random(); c++; }
+  return c;
+}
+
 /**
  * Beavers: they live on streams and ponds in wooded country, eat the bark of willow, aspen and
  * other broadleaf trees, and dam the streams (the Builds dams habit, which any animal can have).
@@ -573,8 +584,9 @@ export function addBeavers(world) {
   ensureEcology(world);
   const beaver = newAnimal({ name: 'Beaver', color: [0.45, 0.30, 0.18], habitat: 'stream', eats: { decid: true, young: true }, breed: 0.8, roam: 4, habits: { dams: true }, tempMin: -20, tempMax: 28 });
   world.animals.push(beaver);
-  const n = world.N * world.N, P = animalField(world, beaver);
-  for (let i = 0; i < n; i++) if (canLive(world, beaver, i) && Math.random() < 0.35) P[i] = 0.15 + 0.1 * Math.random();
+  // (on a new map the rivers haven't run yet, so there's nowhere wet to put them: they're seeded on
+  // the streams once there are some, instead of starting out as a species with no beavers)
+  if (seedOnStreams(world, beaver) < 40) beaver.seedPending = true;
   return [beaver];
 }
 

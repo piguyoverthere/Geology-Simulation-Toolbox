@@ -25,7 +25,7 @@ import { recordShock } from './seismo.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { fireParams } from './fire.js';
 import { thermalStep } from './thermal.js';
-import { despikeArea, collapseWalls } from './landslides.js';
+import { despikeArea, collapseWalls, addLaharArea } from './landslides.js';
 import { ensureQuality } from './waterQuality.js';
 import { createNoise2D, fbm } from '../core/noise.js';
 import { simYear } from './crustAge.js';
@@ -411,7 +411,7 @@ function launchLahars(world, ev, melt = 0) {
     world.debris.push({ x, z, vx: (-gx / g) * sp * (1 + 0.15 * melt), vz: (-gz / g) * sp * (1 + 0.15 * melt), mass: (3 + 1.3 * ev.vei) * (0.7 + 0.6 * Math.random()) * (1 + melt), age: 0, lahar: true, carve: true });
   }
   world.laharCount = (world.laharCount || 0) + n;
-  world.laharArea = { x: cx, z: cz, r: Math.min(N, 50 + 12 * (ev.vei || 3)) };
+  addLaharArea(world, cx, cz, Math.min(N, 50 + 12 * (ev.vei || 3)));
 }
 
 /**

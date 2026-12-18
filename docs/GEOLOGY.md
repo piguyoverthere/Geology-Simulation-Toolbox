@@ -4137,3 +4137,28 @@ Each tab now signs its saves. Before autosaving, a tab checks whether another ta
 simulation since this one opened it or last saved it. If so, it stops saving, pauses, and says so:
 close it, or go Home and open the simulation again to carry on from the newest save. (A tab already
 open on a version older than 2.0.5 doesn't have this check yet, so close any such tab.)
+
+### Save fixes: animals, rivers and rollbacks
+
+**Rivers drained on every load.** Opening a simulation with the sea turned off ran the "drain the
+old ocean" step meant for switching the sea off. It emptied every river, pond and lake lower than
+the sea-level setting: in one test, 5,228 wet cells became 964. Beavers live on streams, so most of
+them died the moment the simulation reopened (1,255 cells of beavers became 725), and fish and
+anything else on the water suffered the same. Loading now leaves the water exactly as it was saved.
+
+**Beavers on a new map had no population.** The Beavers option on a new simulation seeded them where
+there was water, but a new map's rivers haven't run yet, so there was none: Beaver was on the list
+with no beavers anywhere. They now wait until the rivers have run for a while (about 15 seconds),
+then settle on the streams that flow.
+
+**Other save fixes:**
+- Restoring an earlier save of the simulation you just left on the home screen was undone by the
+  next autosave. Nothing is saved while the home screen is up (the simulation was saved on the way
+  there).
+- If a simulation didn't open properly, what was left in memory was autosaved over its save. Now it
+  isn't saved at all, and a warning says so.
+- Going back to a world-grid cell rolled back what the cells share (the calendar, carbon, warming,
+  the erosion switches) to that cell's old copies, and could count the warming twice. Those now stay.
+- When several lahars ran before the debris settled, only the last one's area was tidied; and a
+  reload during lahars skipped tidying altogether. The areas are now merged and saved.
+- The Sea view toggle is saved with the level.

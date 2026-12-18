@@ -32,7 +32,7 @@ import { seasonParams, climateParams } from './climate.js';
 import { windNow } from './wind.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { thermalStep } from './thermal.js';
-import { collapseWalls, despikeArea } from './landslides.js';
+import { collapseWalls, despikeArea, addLaharArea } from './landslides.js';
 import { createNoise2D, fbm } from '../core/noise.js';
 
 export const vzParams = {
@@ -1006,7 +1006,7 @@ function lahars(world, zone, k, vx, vz, size) {
     world.debris.push({ x, z, vx: Math.cos(a) * 9, vz: Math.sin(a) * 9, mass: Math.min(6, mass / parcels), age: 0, lahar: true });
   }
   world.laharCount = (world.laharCount || 0) + 1;
-  world.laharArea = { x: vx, z: vz, r: Math.min(N, 60) };
+  addLaharArea(world, vx, vz, Math.min(N, 60));
 }
 
 function ashfall(world, vx, vz, strength) {

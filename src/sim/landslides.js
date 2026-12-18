@@ -234,7 +234,11 @@ export function despikeArea(world, cx, cz, r) {
 /** Move debris avalanches: they run downhill, slow on gentle ground and pile up as a debris fan. */
 export function debrisStep(world, dt) {
   const N = world.N, D = world.debris;
-  if (!D.length) return false;
+  if (!D.length) {
+    // (lahars that were running when the level was saved: tidy their ravines now)
+    if (world.laharArea) { const L = world.laharArea; world.laharArea = null; despikeArea(world, L.x, L.z, L.r); world.dirty = true; }
+    return false;
+  }
   const settled = [];
   for (let k = D.length - 1; k >= 0; k--) {
     const p = D[k];
@@ -354,6 +358,17 @@ function carveRavine(world, p, px, pz, total) {
     world.vegetation[i] *= 1 - 0.7 * Math.min(1, wgt);
     p.mass = Math.min(14, p.mass + cut * 0.7);
   }
+}
+
+/** Where lahars have run since the last clean-up: one circle covering this one and any before it. */
+export function addLaharArea(world, x, z, r) {
+  const A = world.laharArea;
+  if (!A) { world.laharArea = { x, z, r }; return; }
+  const d = Math.hypot(x - A.x, z - A.z);
+  if (d + r <= A.r) return;
+  if (d + A.r <= r) { world.laharArea = { x, z, r }; return; }
+  const R = (d + r + A.r) / 2, t = (R - A.r) / d;
+  world.laharArea = { x: A.x + (x - A.x) * t, z: A.z + (z - A.z) * t, r: Math.min(world.N, R) };
 }
 
 function smooth01(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }

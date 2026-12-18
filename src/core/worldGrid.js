@@ -233,6 +233,9 @@ export async function travelTo(app, x, z, status = () => {}) {
       const snap = await decodeLevel(blob);
       snap.meta.params = {}; snap.meta.camera = null;
       if (snap.meta.json) delete snap.meta.json.animals;
+      // (nor what the cells share: the calendar, the carbon and warming, the erosion switches…, as
+      // freshen kept them; the cell's own old copies would roll them back)
+      for (const k of GRID_SHARED) if (k !== 'N' && snap.meta.scalars) delete snap.meta.scalars[k];
       app.loadingLevel = true;
       freshen(app);
       applySnapshot(app, snap);
