@@ -77,12 +77,14 @@ export const SPECIES = [
     help: 'The tallest trees on Earth (over 100 m), in the summer fog a little way in from a cool coast, on deep soil. Thick, tannin-rich bark resists fire and rot; a burnt redwood sprouts again from its trunk and roots.' },
   { id: 'corkoak', height: 20, label: 'Cork oak', autumn: null, color: [0.31, 0.39, 0.19], mapColor: [0.78, 0.64, 0.40], temp: [13, 26], moist: [0.2, 0.6], age: 0.6, ageW: 0.5, soil: 'any', slope: 1.0, chem: -0.1, chemW: 2, cold: 9, flam: 0.6, soilBuild: 1.0, fireproof: 0.75,
     help: 'Evergreen oak of warm, dry country with hot summers (like the Mediterranean), wrapped in thick cork bark: after a fire it sprouts fresh leaves along its scorched branches within weeks.' },
+  { id: 'highpine', height: 14, label: 'High pine (five-needle)', color: [0.19, 0.30, 0.22], mapColor: [0.45, 0.80, 0.95], temp: [-8, 6], moist: [0.12, 0.8], age: 0.7, ageW: 0.5, soil: 'thin', slope: 1.7, chem: -0.2, chemW: 2.0, cold: -15, flam: 0.9, soilBuild: 0.6,
+    help: 'The five-needle pines of the high mountains (whitebark, limber, bristlecone, stone pine): slow, twisted and centuries old, on thin rocky soil and windswept ridges right up to the tree line, often the last trees standing. Birds cache their big seeds and plant the next ones. Badly hit by blister rust.' },
 ];
 export const OPEN = { label: 'Open ground', color: [0.52, 0.66, 0.30], mapColor: [0.80, 0.84, 0.70], help: 'Gaps, meadow and scrub between trees.' };
 
 let K = SPECIES.length;
 const MIXA = [0, 0, 0];
-const CONIFER_IDS = ['pine', 'fir', 'spruce', 'larch', 'juniper', 'shorepine', 'sitka', 'cedar', 'sequoia', 'redwood'];
+const CONIFER_IDS = ['pine', 'fir', 'spruce', 'larch', 'juniper', 'shorepine', 'sitka', 'cedar', 'sequoia', 'redwood', 'highpine'];
 let CONIFER = SPECIES.map((s) => s.conifer || CONIFER_IDS.includes(s.id));
 // (mangrove counts as broadleaf; it is evergreen and never turns colour)
 // Broadleaf trees give way to conifers with height: their thin leaves and soft wood can't take the
@@ -101,7 +103,7 @@ let scratch = new Float32Array(K);
 let fireYears = null, nowYear = 0; // (when each fire burnt, for the fire-resistant trees)
 // Trees whose roots partner closely with many kinds of fungi (ectomycorrhizal): forests of them
 // carry the richest fungal life (sim/fungi.js). The rest partner with fewer, more general fungi.
-const ECTO_IDS = ['pine', 'fir', 'spruce', 'larch', 'birch', 'aspen', 'oak', 'beech', 'alder', 'shorepine', 'sitka', 'corkoak'];
+const ECTO_IDS = ['pine', 'fir', 'spruce', 'larch', 'birch', 'aspen', 'oak', 'beech', 'alder', 'shorepine', 'sitka', 'corkoak', 'highpine'];
 let ECTO = SPECIES.map((s) => s.ecto ?? ECTO_IDS.includes(s.id));
 
 function band(x, lo, hi, soft) {

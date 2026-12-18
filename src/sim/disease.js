@@ -21,7 +21,7 @@ import { climateParams } from './climate.js';
 import { civParams } from './civilization.js';
 
 export const DISEASES = [
-  { id: 1, label: 'Pine blister rust', hosts: ['pine', 'shorepine'], color: [0.95, 0.60, 0.10],
+  { id: 1, label: 'Pine blister rust', hosts: ['pine', 'shorepine', 'highpine'], color: [0.95, 0.60, 0.10],
     help: 'A rust fungus of pines (like white pine blister rust): cankers girdle young pines and kill them; older pines lose branches but mostly survive.' },
   { id: 2, label: 'Sudden oak death', hosts: ['oak', 'beech', 'maple', 'larch'], color: [0.80, 0.20, 0.15],
     help: 'A water mould (Phytophthora) that bleeds cankers into oak, beech, maple and larch: kills saplings fast and stunts young stands.' },

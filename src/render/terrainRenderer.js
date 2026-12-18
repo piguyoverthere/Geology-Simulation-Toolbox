@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIOMES, classifyBiome, DRY_SOIL } from './biomes.js';
+import { BIOMES, classifyBiome, DRY_SOIL, alpineCommunity } from './biomes.js';
 import { MOD } from '../core/mods.js';
 import { ROCKS } from '../core/rocks.js';
 import { forestColor } from '../sim/forests.js';
@@ -12,7 +12,7 @@ import { DISEASE_BY_ID } from '../sim/disease.js';
 import { carbonAt } from '../sim/forestCarbon.js';
 import { fireColor } from '../sim/fireHistory.js';
 import { climateParams, snowAt, seasonalAt, treeLineTemp } from '../sim/climate.js';
-import { successionStage } from '../sim/vegetation.js';
+import { successionStage, SUCCESSION } from '../sim/vegetation.js';
 import { ergAt, coldDesertAt } from '../sim/deserts.js';
 
 // Colour palette (linear-ish RGB 0..1)
@@ -997,7 +997,8 @@ export class TerrainRenderer {
     }
     // Tundra where it's too cold for trees
     const T = (F.vegTemp || F.temperature)[i], tl = treeLineTemp();
-    if (T < tl + 1) mix(col, C.tundra, smooth(tl + 1, tl - 3, T) * smooth(0.08, 0.3, v) * (1 - smooth(0.6, 0.8, v)) * 0.85, col); // not over forest
+    // (above it, the alpine plant community's own colour: fellfield grey, heath brown, meadow green…)
+    if (T < tl + 1) mix(col, BIOMES[alpineCommunity(w, i, tan, T, v)].color, smooth(tl + 1, tl - 3, T) * smooth(0.08, 0.3, v) * (1 - smooth(0.6, 0.8, v)) * 0.85, col); // not over forest
     // Krummholz: the stunted, wind-flagged trees of the tree line, darker and bronzier than the
     // forest below, and thin enough that the rock shows through them
     const kr = F.krummholz ? F.krummholz[i] : 0;
@@ -1009,8 +1010,12 @@ export class TerrainRenderer {
     // purple-brown (the perennial and brush years are simply greener, which the cover gives already)
     if (F.sinceBare) {
       const st = successionStage(w, i);
-      if (st === 0) mix(col, WEEDLAND, 0.5 * smooth(0.08, 0.3, v), col);
-      else if (st === 2) mix(col, HEATHER, 0.55 * smooth(0.2, 0.5, v), col);
+      const sid = st >= 0 ? SUCCESSION[st].id : '';
+      if (sid === 'weeds') mix(col, WEEDLAND, 0.5 * smooth(0.08, 0.3, v), col);
+      else if (sid === 'heath') mix(col, HEATHER, 0.55 * smooth(0.2, 0.5, v), col);
+      // (young woods: the bright, light green of birch and aspen, then the dark, even pole stage)
+      else if (sid === 'pioneer') mix(col, BIOMES.pioneer.color, 0.35, col);
+      else if (sid === 'pole') mix(col, BIOMES.pole.color, 0.3, col);
     }
     // Invasive weedland: the dun, dry look of cheatgrass and knapweed, browner than native weeds
     if (F.invWeed) {

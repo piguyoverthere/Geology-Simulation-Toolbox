@@ -3794,9 +3794,15 @@ soil and the shelter the next one needs:
 | --- | --- | --- |
 | the first season | annual weeds — up in weeks, seeding and dying by autumn | 0.34 |
 | 1.5 years | perennial herbs and grasses, a sward of shallow roots | 0.50 |
-| 6 years | heather and the other dwarf shrubs: woody, low, slow | 0.58 |
-| 20 years | brush in the lowlands; mats of dwarf willow, crowberry and prostrate juniper up high | 0.64 |
-| 55 years | forest, where the site can hold one at all | — |
+| 5 years | heather and the other dwarf shrubs: woody, low, slow | 0.56 |
+| 12 years | brush in the lowlands (willow, bramble, hazel, gorse); mats of dwarf willow, crowberry and prostrate juniper up high | 0.62 |
+| 22 years | pioneer woodland: birch, aspen, alder and pine come up through the brush as an open young wood (near the tree line, subalpine parkland: clumps of trees in meadow) | 0.70 |
+| 35 years | young forest, the pole stage: a dense, dark, even-aged thicket of young trees all one height, thinning itself as it grows | 0.84 |
+| 60 years | mature forest, where the site can hold one at all | — |
+
+The two young-woodland rungs are closed canopies, so unlike the lower rungs they are told apart
+from forest by their age, not by their cover. Ground already grown when a map is first loaded starts
+partway up the ladder (scrub on the brush rung, thicker cover at 80 years, forest at 400).
 
 Each rung holds its ceiling for most of its span and gives way over the last third of it, so the
 stages read as stages rather than as one long ramp. The clock is the calendar: with Seasons on it
@@ -4051,3 +4057,30 @@ Ground left after an eruption used to be pocked with small knobs and pits. There
 - **Pyroclastic flows that stopped dropped their load in a tight heap.** It now spreads into a wider fan and slumps to its angle of repose.
 
 In a test andesitic eruption, the bumps more than 0.25 high on its flanks went from 6 to 0. What is left is the gentle edge of the new ash blanket.
+
+
+### Above the tree line
+
+Ground too cold for trees used to be all one "Tundra". It is now the plant community that fits each
+spot, by how much colder than the tree line it is, how steep and windswept it is, how wet, and
+whether snow drifts into it (`alpineCommunity` in src/render/biomes.js):
+
+| community | where | what grows |
+| --- | --- | --- |
+| Fellfield | steep (over 2.2× the map's gentle slope), sparse, or more than 5 °C colder than the tree line with thin cover | cushion plants and lichens on frost-shattered rock |
+| Snowbed | hollows (valley > 0.45) on moist ground, where snow lies into summer | mosses, creeping dwarf willow, a few quick flowers |
+| Sedge tundra | flat (under 0.25× the gentle slope), waterlogged ground | cottongrass and sedge tussocks over cold, wet soil |
+| Alpine sedge turf | windswept ridges (exposure > 0.62), blown clear of snow | short wind-clipped sedges, rushes and lichens |
+| Alpine wildflower meadow | moist ground within 3 °C of the tree line | lupine, paintbrush, lilies, gentians in grass |
+| Alpine heath | everywhere else above the tree line | mountain heather, crowberry, bilberry, mountain avens |
+
+Steep and flat are measured against the map's own gentle slope, because maps differ a lot in relief.
+The natural colours use each community's colour, so the high country reads as grey fellfield, brown
+heath and green meadow rather than one tint. Just below the tree line, open ground with trees in it
+on fairly gentle slopes is **subalpine parkland**: islands of fir, high pine and larch in meadow.
+Krummholz and the meadows on glacial till are unchanged.
+
+**High pine (five-needle)** is a new tree species: the whitebark, limber, bristlecone and stone pines
+of the high mountains. It is slow and long-lived (comfortable from −8 to 6 °C, hardy to −15 °C), wins
+on thin rocky soil and steep ground, and takes blister rust. On the Cascade Range map it makes up
+16–18% of the trees right at the tree line and is gone 5 °C below it.

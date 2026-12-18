@@ -243,11 +243,16 @@ function forestSeedRain(world, N) {
  *   first season   annual weeds — fireweed, thistles, whatever the seed rain brings, up in weeks
  *                  and gone by autumn, holding nothing
  *   a few years    perennial herbs and grasses, a sward of roots in the top few centimetres
- *   a decade or two  heather and the other dwarf shrubs: woody, low, slow, acid litter
- *   decades        brush down in the lowlands (willow, birch scrub, bramble, young broadleaves);
+ *   5 years        heather and the other dwarf shrubs: woody, low, slow, acid litter
+ *   12 years       brush down in the lowlands (willow, bramble, hazel, gorse, young broadleaves);
  *                  up high, where wind and cold keep anything tall down, mats of dwarf shrubs
  *                  instead — dwarf willow, crowberry, juniper lying flat along the ground
- *   half a century  forest, where the site can hold one at all
+ *   22 years       pioneer woodland: light-seeded, sun-loving trees (birch, aspen, alder, pine)
+ *                  come up through the brush as an open young wood (near the tree line, clumps of
+ *                  trees in meadow: subalpine parkland)
+ *   35 years       the pole stage: a dense, dark, even-aged thicket of young trees all one height,
+ *                  thinning itself as it grows, the shade-tolerant trees coming up beneath
+ *   60 years       mature forest, where the site can hold one at all
  *
  * The rungs are a ceiling on cover, not a floor: a dry or steep or cold site stops wherever its own
  * limits stop it, and open country that has been open for ages is not climbing anything.
@@ -257,9 +262,11 @@ const STEPS_PER_YEAR = 3.3; // (how fast the ladder climbs with Seasons off, whi
 export const SUCCESSION = [
   { id: 'weeds', year: 0, cap: 0.34, label: 'Annual weeds' },
   { id: 'perennial', year: 1.5, cap: 0.50, label: 'Perennial meadow' },
-  { id: 'heath', year: 6, cap: 0.58, label: 'Heather' },
-  { id: 'brush', year: 20, cap: 0.64, label: 'Brush' },
-  { id: 'forest', year: 55, cap: 1, label: 'Forest' },
+  { id: 'heath', year: 5, cap: 0.56, label: 'Heather' },
+  { id: 'brush', year: 12, cap: 0.62, label: 'Brush' },
+  { id: 'pioneer', year: 22, cap: 0.70, label: 'Pioneer woodland' },
+  { id: 'pole', year: 35, cap: 0.84, label: 'Young forest (pole stage)' },
+  { id: 'forest', year: 60, cap: 1, label: 'Forest' },
 ];
 /** A rung holds its own ceiling most of its span, then gives way to the next over the last third. */
 const HANDOVER = 0.65;
@@ -298,11 +305,13 @@ export function successionStage(world, i) {
   const cap = successionCap(world, i);
   // (closed canopy is forest, whatever the clock says; so is ground the ladder has let go of, and
   // ground held back by its own site rather than by its age)
-  if (cap > 0.97 || v > 0.66 || v < 0.12 || v < cap * 0.55) return -1;
+  if (cap > 0.97 || v < 0.12 || v < cap * 0.55) return -1;
   if (!world.capped || !world.capped[i]) return -1; // (the site's own limits hold it here, not its age)
   const yr = successionYears(world, i);
   let k = 0;
   while (k + 1 < SUCCESSION.length && yr >= SUCCESSION[k + 1].year) k++;
+  // (a closed canopy is forest, unless it's the young woodland rungs, which are closed canopies)
+  if (v > 0.66 && SUCCESSION[k].cap <= 0.66) return -1;
   return k;
 }
 
@@ -412,7 +421,7 @@ export function vegetationStep(world) {
     world.sinceBare = new Float32Array(V.length);
     for (let i = 0; i < V.length; i++) {
       const v0 = V[i];
-      world.sinceBare[i] = v0 > 0.66 ? 400 : v0 > 0.52 ? 80 : v0 > 0.34 ? 25 : v0 > 0.15 ? 7 : 0; // years
+      world.sinceBare[i] = v0 > 0.66 ? 400 : v0 > 0.52 ? 80 : v0 > 0.34 ? 14 : v0 > 0.15 ? 7 : 0; // years (brush, heather…)
     }
   }
   // Krummholz: the wind-stunted trees of the tree line, and the treeless alpine meadow above and

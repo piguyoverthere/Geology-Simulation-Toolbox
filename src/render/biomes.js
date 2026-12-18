@@ -3,7 +3,7 @@
 
 import { FOREST_TYPES, forestTypeAt } from '../sim/forests.js';
 import { climateParams, snowAt, treeLineTemp } from '../sim/climate.js';
-import { SUCCESSION, successionStage } from '../sim/vegetation.js';
+import { SUCCESSION, successionStage, exposure } from '../sim/vegetation.js';
 import { ergAt, coldDesertAt } from '../sim/deserts.js';
 import { coastParams, SHORE } from '../sim/coast.js';
 
@@ -37,7 +37,15 @@ export const BIOMES = {
   heath:     { label: 'Heather', color: [0.52, 0.40, 0.47], help: 'Heather and the other low woody shrubs, a decade or two after the ground was cleared: slow, evergreen, acid-littered, shading out the grasses. On poor or exposed ground the succession can stop here for a very long time.' },
   brush:     { label: 'Brush', color: [0.40, 0.51, 0.26], help: 'Thickets of willow, birch scrub, bramble and young broadleaves \u2014 decades after clearance and well on the way to forest, which closes over them once the trees are tall enough to shade them out.' },
   dwarfscrub: { label: 'Dwarf shrub mat', color: [0.45, 0.49, 0.35], help: 'What brush becomes up where wind and cold keep anything tall down: mats of dwarf willow, crowberry and prostrate juniper lying flat along the ground, inches high and decades old.' },
-  tundra:    { label: 'Tundra',    color: [0.56, 0.58, 0.48], help: 'Too cold for trees: low alpine grasses and lichen thinning to rock.' },
+  pioneer:   { label: 'Pioneer woodland', color: [0.40, 0.55, 0.27], help: 'Twenty-odd years after the ground was cleared: light-seeded, fast-growing, sun-loving trees (birch, aspen, alder, willow, pine) come up through the brush as an open, sunny young wood. They shelter the shade-tolerant trees that will one day replace them.' },
+  pole:      { label: 'Young forest (pole stage)', color: [0.18, 0.36, 0.19], help: 'Thirty-odd years on: a dense, even-aged thicket of young trees all of one height, so crowded the floor beneath is dark and bare. They thin themselves out as they grow, and the shade-tolerant trees come up underneath; it takes decades more to open into mature forest.' },
+  parkland:  { label: 'Subalpine parkland', color: [0.33, 0.47, 0.28], help: 'Just below the tree line: clumps and islands of subalpine fir, high pine and larch set in wildflower meadow, where deep, late-lying snow keeps trees off the open ground between.' },
+  alpineFlowers: { label: 'Alpine wildflower meadow', color: [0.52, 0.62, 0.38], help: 'Moist, sheltered ground just above the tree line: lush meadow of grasses and wildflowers (lupine, paintbrush, glacier lilies, gentians) crammed into a summer a few weeks long.' },
+  alpineHeath: { label: 'Alpine heath', color: [0.47, 0.45, 0.36], help: 'Dwarf shrubs above the tree line: mountain heather, crowberry, bilberry, mountain avens and creeping azalea, ankle- to knee-high, on fairly sheltered slopes where the snow covers them in winter.' },
+  alpineTurf: { label: 'Alpine sedge turf', color: [0.55, 0.56, 0.38], help: 'Windswept ridges and shoulders high up: the wind blows the snow off, so the plants face the winter bare. A short, tough, wind-clipped turf of sedges, rushes and grasses, with crusts of lichen.' },
+  snowbed:   { label: 'Snowbed', color: [0.45, 0.53, 0.41], help: 'Hollows high up where the snow drifts deep and lies far into summer: a growing season of a few weeks, so only mosses, tiny creeping dwarf willow and a few quick flowers live on the wet ground it leaves.' },
+  fellfield: { label: 'Fellfield', color: [0.58, 0.57, 0.52], help: 'High, stony, windswept ground: mostly frost-shattered rock and gravel, with tight cushion plants (moss campion, saxifrages) and crusts of lichen in the gaps. The last plants below the bare rock and ice.' },
+  tundra:    { label: 'Sedge tundra', color: [0.56, 0.58, 0.48], help: 'Flat, waterlogged ground too cold for trees: tussocks of cottongrass and sedge, mosses and lichens over cold, wet soil.' },
   mangrove:  { label: 'Mangrove forest', color: [0.13, 0.33, 0.18], help: 'Salt-tolerant forest standing in the tide on warm, sheltered mudflats.' },
   dunes:     { label: 'Coastal dunes', color: [0.86, 0.82, 0.62], help: 'Wind-blown sand behind sand beaches: dune grass, with shore pine on the stabilised dunes.' },
   farmland:  { label: 'Farmland',  color: [0.74, 0.68, 0.40], help: 'Fields cleared, levelled or terraced and irrigated by a town: crops, no forest. Their irrigation draws down the nearest river or lake, and their runoff pollutes it.' },
@@ -69,6 +77,26 @@ export const DRY_SOIL = 0.28;     // soil moisture below this is arid (desert / 
  * @param {number} i      cell index
  * @param {number} slope  rise/run at the cell
  */
+/**
+ * Which plants live above the tree line at cell i, by how much colder than the tree line it is, how
+ * steep, how windswept, how wet and whether the snow drifts into it. Bare, steep or very cold
+ * ground is fellfield; hollows where the snow lies late are snowbeds; flat waterlogged ground is
+ * sedge tundra; windswept ridges carry sedge turf; moist ground just above the tree line is
+ * wildflower meadow; the rest is alpine heath.
+ */
+export function alpineCommunity(world, i, slope, T, v) {
+  const d = treeLineTemp() - T; // (how many degrees colder than the tree line)
+  const m = world.moisture ? world.moisture[i] : world.soil ? world.soil[i] : 0.5;
+  const hollow = world.valley ? world.valley[i] : 0;
+  const g = world.gentleSlope || 0.4; // (steep and flat by this map's own measure: its relief varies)
+  if (slope > 2.2 * g || v < 0.2 || (d > 5 && v < 0.35)) return 'fellfield';
+  if (hollow > 0.45 && m > 0.4) return 'snowbed';
+  if (slope < 0.25 * g && m > 0.55) return 'tundra';
+  if (exposure(world, i) > 0.62) return 'alpineTurf';
+  if (d < 3 && m > 0.42) return 'alpineFlowers';
+  return 'alpineHeath';
+}
+
 /** The biome at cell i. With noSnow, snow lying on the ground is looked through to the biome beneath. */
 export function classifyBiome(world, i, slope, noSnow = false) {
   const v = world.vegetation[i];
@@ -97,7 +125,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (fr > 0.12 && v < 0.45) return fr > 0.5 && v < 0.1 ? 'lavaFlow' : 'lavaLichen';
   if (world.krummholz && world.krummholz[i] > 0.3 && v > 0.2) return 'krummholz';
   if (world.alpine && world.alpine[i] > 0.4 && v > 0.18) return 'alpine';
-  if (T < treeLineTemp() - 0.5 && v > 0.12 && v <= 0.66) return 'tundra'; // (high fir forest stays forest)
+  if (T < treeLineTemp() - 0.5 && v > 0.12 && v <= 0.66) return alpineCommunity(world, i, slope, T, v); // (high fir forest stays forest)
   if (world.mangrove && world.mangrove[i] > 0.3) return 'mangrove';
   // (land the sea once covered: beach of the kind it became, until plants take it back)
   if (world.beachSand && world.beachSand[i] > 0.35 && v <= 0.66) {
@@ -128,8 +156,11 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (st >= 0 && st < SUCCESSION.length - 1) {
     const id = SUCCESSION[st].id;
     if (id === 'brush') return T > treeLineTemp() + 4 ? 'brush' : 'dwarfscrub';
+    if (id === 'pioneer' && T < treeLineTemp() + 3) return 'parkland';
     return id;
   }
+  // Just below the tree line, open ground with trees in it: islands of trees in meadow
+  if (T < treeLineTemp() + 2 && v > 0.3 && v <= 0.66 && slope < 1.5 * (world.gentleSlope || 0.4)) return 'parkland';
   if (v > 0.66) return FOREST_TYPES[forestTypeAt(world, i)].id;
   const peat = world.peat ? world.peat[i] : 0;
   if (peat > 0.8 && !(world.drained && world.drained[i]) && v > 0.25) return 'bog';
