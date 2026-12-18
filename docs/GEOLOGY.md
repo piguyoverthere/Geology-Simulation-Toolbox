@@ -4104,3 +4104,25 @@ or run out of turn.
 
 In a test at 5×, the calendar ran 4.94 years per minute against 0.99 at 1×, with all processes
 ticking 5 times per frame. The setting is not saved with a map.
+
+### No wave patterns from lahars
+
+The flanks round an eruption could be left ridged with rows of small parallel waves. Running an
+eruption with each part left out in turn showed where they came from. Lava, pyroclastic flows,
+water, landslides, slope relaxation and the volcanic zone's own step barely added to them; the
+lahars made all of it.
+
+**The cause.** Each step, a lahar stamped a little cross-shaped cut at its position rounded to the
+nearest cell: the full cut in one cell, 30% beside it, none on the diagonals. Moving about half a
+cell a step, those stamps fell on a jagged staircase of whole cells. Fifteen to seventy lahars down
+a flank left it covered in zigzag trenches.
+
+**The fix.** A lahar now carves along the path it actually took each step (`carveRavine` in
+src/sim/landslides.js). It samples every half cell and cuts a smooth, rounded profile about four
+cells across, deepest down the middle. The total cut and the spoil it picks up are the same as
+before.
+
+The test measured places where the ground's curvature flips sign from one cell to the next, the
+mark of a zigzag, over 90 cells round the vent. An andesitic eruption on a Cascade Range flank
+raised it from 55 to 148–166 with the old carving; it now raises it to 62–65. The same eruption
+with no lahars at all gives 58.

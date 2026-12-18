@@ -254,19 +254,8 @@ export function debrisStep(world, dt) {
     // A lahar scours its path while it's fast on steep ground: a narrow, deep ravine, the spoil
     // carried on with it
     if (p.carve && !out && speed > 5 && p.age < 10) {
-      const cx = Math.round(p.x), cz = Math.round(p.z), steep = Math.hypot(gx, gz);
-      if (steep > 0.15) {
-        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-          const x = cx + dx, z = cz + dz;
-          if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
-          const i = z * N + x, wgt = dx || dz ? (dx && dz ? 0 : 0.3) : 1; // (narrow: the ravine's floor, a little off its walls)
-          const cut = Math.min(0.8, 0.3 * dt * speed * Math.min(2, steep * 2)) * wgt * (world.erodibilityAt ? Math.min(2, 0.5 + world.erodibilityAt(world.height[i], i)) : 1);
-          if (cut > 0.3) wreck(world, i);
-          world.height[i] -= cut; if (world.prevHeight) world.prevHeight[i] = world.height[i];
-          world.vegetation[i] *= 0.3;
-          p.mass = Math.min(14, p.mass + cut * 0.7);
-        }
-      }
+      const steep = Math.hypot(gx, gz);
+      if (steep > 0.15) carveRavine(world, p, px, pz, Math.min(0.8, 0.3 * dt * speed * Math.min(2, steep * 2)) * 2.2);
     }
     // The avalanche of rock strips the snow off the ground it runs over
     if (!out && world.snow) {
@@ -333,6 +322,38 @@ function drainSlideAreas(world) {
   world.prevHeight.set(world.height);
   areas.length = 0;
   world.dirty = true;
+}
+
+/**
+ * A lahar's ravine, cut along the way it went this step: sampled every half cell along the path and
+ * cut with a smooth, rounded profile about four cells across, deepest down the middle. (It used to
+ * stamp a little cross at its position rounded to the nearest cell each step; moving half a cell a
+ * step, those stamps fell on a jagged staircase of whole cells, and a dozen or two lahars down a
+ * flank left it ridged with zigzag trenches like waves.) `total` is the whole cut, as before.
+ */
+function carveRavine(world, p, px, pz, total) {
+  const N = world.N, H = world.height, RR = 2.3;
+  const seg = Math.hypot(p.x - px, p.z - pz), n = Math.max(1, Math.ceil(seg / 0.5));
+  const cells = new Map();
+  let wsum = 0;
+  for (let q = 1; q <= n; q++) {
+    const sx = px + ((p.x - px) * q) / n, sz = pz + ((p.z - pz) * q) / n;
+    for (let z = Math.ceil(sz - RR); z <= Math.floor(sz + RR); z++) for (let x = Math.ceil(sx - RR); x <= Math.floor(sx + RR); x++) {
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+      const d = Math.hypot(x - sx, z - sz) / RR;
+      if (d >= 1) continue;
+      const wgt = (1 - d * d) * (1 - d * d), i = z * N + x;
+      cells.set(i, (cells.get(i) || 0) + wgt); wsum += wgt;
+    }
+  }
+  if (wsum <= 0) return;
+  for (const [i, wgt] of cells) {
+    const cut = (total * wgt) / wsum * (world.erodibilityAt ? Math.min(2, 0.5 + world.erodibilityAt(H[i], i)) : 1);
+    if (cut > 0.2) wreck(world, i);
+    H[i] -= cut; if (world.prevHeight) world.prevHeight[i] = H[i];
+    world.vegetation[i] *= 1 - 0.7 * Math.min(1, wgt);
+    p.mass = Math.min(14, p.mass + cut * 0.7);
+  }
 }
 
 function smooth01(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
