@@ -4126,3 +4126,14 @@ The test measured places where the ground's curvature flips sign from one cell t
 mark of a zigzag, over 90 cells round the vent. An andesitic eruption on a Cascade Range flank
 raised it from 55 to 148–166 with the old carving; it now raises it to 62–65. The same eruption
 with no lahars at all gives 58.
+
+### A tab left open can't overwrite newer saves
+
+A simulation left open in an old tab (even one running an older version) kept autosaving its old
+copy every 30 seconds. Opening the same simulation in a new tab, adding beavers and leaving, then
+coming back, showed the old copy again: the old tab had saved over the new one.
+
+Each tab now signs its saves. Before autosaving, a tab checks whether another tab has saved the
+simulation since this one opened it or last saved it. If so, it stops saving, pauses, and says so:
+close it, or go Home and open the simulation again to carry on from the newest save. (A tab already
+open on a version older than 2.0.5 doesn't have this check yet, so close any such tab.)

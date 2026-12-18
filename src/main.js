@@ -56,6 +56,8 @@ import { showLoading, loadingStep, hideLoading } from './ui/loading.js';
 import { loadMods, runModSteps, MOD } from './core/mods.js';
 import { armAutoFullscreen } from './ui/fullscreen.js';
 import { getSim, updateSim, pushHistory, newSimMeta, addSim, wasDeleted } from './core/sims.js';
+// (tells this tab's saves from another's, so a tab left open on an old copy can't overwrite newer saves)
+const TAB_ID = Math.random().toString(36).slice(2, 10);
 import { Home } from './ui/home.js';
 import { MenuBar } from './ui/menubar.js';
 import { APP_VERSION, tooNew, IS_PRERELEASE } from './version.js';
@@ -644,13 +646,30 @@ class App {
   async autosave() {
     if (!this.keepLevel.on || this.loadingLevel || !this.simMeta) return; // (nothing open: the home screen)
     try {
-      const snap = snapshot(this), meta = this.simMeta;
+      const meta = this.simMeta;
       if (await wasDeleted(meta.id)) return; // (deleted from the home screen meanwhile: don't bring it back)
+      // Another tab or window has saved this simulation since this one last did (it was opened
+      // there too): this tab's copy is out of date, so it stops saving rather than overwrite the
+      // newer save every 30 seconds with its older one
+      const cur = await getSim(meta.id);
+      if (this.staleSim === meta.id || (cur && cur.writer && cur.writer !== TAB_ID && (cur.updated || 0) > (this.lastSaveAt || 0))) {
+        this.staleSim = meta.id;
+        this.sim.running = false;
+        this.setSaveStatus('Not saved: this simulation is open in another tab');
+        this.saveWarning?.show(`"${meta.name}" was saved from another tab or window after this one opened it, so this tab has stopped saving it and paused (it would overwrite the newer save). Close this tab, or go Home and open the simulation again to carry on from the newest save.`);
+        // (nothing here to lose by closing the tab: the newest save is the other tab's)
+        const sw = this.saveWarning;
+        if (sw && sw.guarding) { removeEventListener('beforeunload', sw.guard); sw.guarding = false; }
+        return;
+      }
+      const snap = snapshot(this);
       await storeLevel(meta.saveKey, snap);
       await saveGrid(this);
       let thumb = null;
       try { thumb = thumbnail(this.world); } catch { /* no canvas */ }
-      await updateSim(meta.id, { updated: Date.now(), thumb, fresh: false, appVersion: APP_VERSION });
+      const now = Date.now();
+      await updateSim(meta.id, { updated: now, thumb, fresh: false, appVersion: APP_VERSION, writer: TAB_ID });
+      this.lastSaveAt = now;
       // (an earlier save to roll back to, once an hour of play)
       if (Date.now() - (this.lastHistory || 0) > 3600e3) { this.lastHistory = Date.now(); await pushHistory(meta.id, snap, 'Hourly save'); }
       this.setSaveStatus(`Autosaved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
@@ -727,6 +746,8 @@ class App {
     await loadingStep('Loading the world grid…', 0.75);
     try { await loadGrid(this); gridStartup(this); this.toolbox?.renderGrid?.(); } catch (err) { console.warn('World grid unavailable', err); }
     // (the save as it was when this session began: something to roll back to)
+    // (this tab now has the newest copy: saves from other tabs after this moment make it stale)
+    this.staleSim = null; this.lastSaveAt = Date.now();
     if (snap) { await pushHistory(meta.id, snap, 'Start of a session'); this.lastHistory = Date.now(); }
     else this.lastHistory = 0;
     this.home.hide();
