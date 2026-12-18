@@ -370,7 +370,9 @@ export function flowStep(world, dt) {
     const drop = Math.min(p.mass, p.fast ? p.mass * (speed > 8 ? 0.08 : 0.4) * dt + 0.003 : p.mass * 0.35 * dt + 0.004);
     p.mass -= drop;
     const dead = out || p.mass < 0.03 || p.age > (p.fast ? 16 : 9) || (speed < 2 && p.age > 0.5);
-    const r = p.fast ? (dead ? 6 + Math.min(8, Math.sqrt(drop + p.mass) * 3) : 3.5 + Math.min(3, p.mass)) : dead ? 3.5 : 2.5;
+    // (where it stops, what it still carries spreads out in a wide, thin fan, not a heap: heaps where
+    // the flows stopped left a ring of lumps round the vent)
+    const r = p.fast ? (dead ? 6 + Math.min(8, Math.sqrt(drop + p.mass) * 3) : 3.5 + Math.min(3, p.mass)) : dead ? 5 + Math.min(6, Math.sqrt(drop + p.mass) * 3) : 2.5;
     if (!out) {
       // (laid evenly along the way it went this step, not in one heap where it ended up: a fast flow
       // dropping a heap every step left a string of beads with a hollow between each pair, and the
@@ -380,7 +382,7 @@ export function flowStep(world, dt) {
       else for (let q = 1; q <= k; q++) layAshAndBurn(world, px + ((p.x - px) * q) / k, pz + ((p.z - pz) * q) / k, load / k, r);
     }
     if (!out && p.fast) flatten(world, p.x, p.z, r + 1);
-    if (dead) { fl.splice(k, 1); if (!out && p.fast) settled.push({ x: p.x, z: p.z, r: r + 4 }); }
+    if (dead) { fl.splice(k, 1); if (!out) settled.push({ x: p.x, z: p.z, r: r + 4 }); }
   }
   // (a deposit can't stand steeper than its loose ash and rock will: slump the fresh lobes into fans)
   for (const s of settled) for (let q = 0; q < 4; q++) thermalStep(world, s, 1);
@@ -459,11 +461,15 @@ function bombStep(world, dt) {
       // flattened and, hot from the vent, set alight)
       // (into thick fresh ash it just sinks, leaving a shallow dent and no rim)
       const ci = Math.round(b.z) * N + Math.round(b.x), soft = (world.freshRock && world.freshRock[ci] > 0.5) || (world.ashFall && world.ashFall[ci] > 0.5);
-      const r = 1 + b.size * 1.2, depth = (0.25 + 0.5 * b.size) * (soft ? 0.35 : 1);
+      // (a cell is far wider than a bomb is: only the biggest dent the ground enough to see, and
+      // even they barely; a scatter of deep pits with raised rims round each left the land round the
+      // vent pocked with lumps)
+      const big = b.size > 1;
+      const r = 1 + b.size * 1.2, depth = big ? (0.06 + 0.12 * (b.size - 1)) * (soft ? 0.35 : 1) : 0;
       forDisc(N, b.x, b.z, r + 1.2, (i, f, x, z) => {
         const d = Math.hypot(x - b.x, z - b.z) / r;
-        const dh = d < 1 ? -depth * (1 - d * d) : d < 1.6 && !soft ? depth * 0.35 * (1 - (d - 1) / 0.6) : 0;
-        if (dh < -0.3) wreckGround(world, i);
+        const dh = depth === 0 ? 0 : d < 1 ? -depth * (1 - d * d) * (1 - d * d) : 0;
+        if (d < 0.6 && b.size > 1.1) wreckGround(world, i);
         H[i] += dh; if (world.prevHeight) world.prevHeight[i] = H[i];
         if (d < 1.4) { world.vegetation[i] *= 0.3; if (world.forestAge) world.forestAge[i] *= 0.5; }
         if (d < 0.8 && fireParams.enabled && world.vegetation[i] > 0.1 && world.fire[i] <= 0 && Math.random() < 0.3) world.fire[i] = 0.8;
@@ -869,6 +875,7 @@ export function lavaStep(world, dt = LAVA_DT) {
   if (!dL || dL.length !== n) { dL = new Float32Array(n); dHeat = new Float32Array(n); moving = new Uint8Array(n); }
   dL.fill(0); dHeat.fill(0); moving.fill(0);
   let any = false;
+  const frozen = [];
   const nb = [0, 0, 0, 0], wts = [0, 0, 0, 0];
 
   for (let z = 0; z < N; z++) {
@@ -958,13 +965,41 @@ export function lavaStep(world, dt = LAVA_DT) {
       depositRock(world, i, L[i], type.rock);
       world.freshRock[i] = 1; // bare new rock: no soil for plants to root in yet
       L[i] = 0; T[i] = 0;
+      frozen.push(i);
     }
   }
+  // (each cell freezes on its own, at its own moment and thickness, so a flow froze into a field of
+  // knobs and pits; a cooling flow really sags and spreads as its crust sets, and sets into a fairly
+  // even sheet with its levees and lobes: let what stands up off its neighbours settle into them)
+  if (frozen.length) settleFrozen(world, frozen);
   world.dirty = true;
   return true;
 }
 
 /** Start an intrusion: a pluton at point a (radius r), or a dike along a→b. */
+/**
+ * New lava rock settles: a cell standing more than a little above the mean of its four neighbours
+ * gives the excess to them (the rock kept, only moved), twice over, for the cells just frozen and
+ * those round them. Flows keep their thickness, edges and levees; the single-cell knobs go.
+ */
+function settleFrozen(world, cells) {
+  const N = world.N, H = world.height, L = world.lava, KNOB = 0.06;
+  const todo = new Set();
+  for (const i of cells) { todo.add(i); todo.add(i - 1); todo.add(i + 1); todo.add(i - N); todo.add(i + N); }
+  for (let pass = 0; pass < 2; pass++) {
+    for (const i of todo) {
+      const x = i % N, z = (i / N) | 0;
+      if (x < 1 || z < 1 || x > N - 2 || z > N - 2 || L[i] > 1e-3 || !world.freshRock[i]) continue;
+      const m = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25, up = H[i] - m - KNOB;
+      if (up <= 0) continue;
+      const give = up * 0.4, each = give / 4;
+      H[i] -= give;
+      for (const j of [i - 1, i + 1, i - N, i + N]) H[j] += each;
+      if (world.prevHeight) { world.prevHeight[i] = H[i]; for (const j of [i - 1, i + 1, i - N, i + N]) world.prevHeight[j] = H[j]; }
+    }
+  }
+}
+
 export function startIntrusion(world, a, b, radius, settings = volcanoSettings) {
   const ev = settings.intrusion === 'dike'
     ? { kind: 'dike', a, b, t: 0, duration: 4 }

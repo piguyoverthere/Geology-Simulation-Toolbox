@@ -4037,3 +4037,17 @@ An interstate is graded to follow the land within limits. A cut is never dug dee
 **Split carriageways.** Where the road runs up a long, narrow valley with steep sides, the two carriageways can part, one on each side of the valley, each graded on its own slope at its own height. They come back together below it, as I-90 does over Snoqualmie Pass. This happens only now and then: **Split carriageways** (default 0.3) is the chance for each such valley. In a test valley the two ran about six cells apart, three units of height apart.
 
 **Drawing your own route.** Pause, choose the Interstate tool and drag a curve, with as many bends as you like. It is shown on the map and built along your curve as soon as you unpause, carried on from each end to the map's edge the way it was heading. Dragging while the simulation runs works as before: a direction, with the route found for you.
+
+### Volcanic zone heat has no hard edge
+
+The heat in a volcanic zone's ground used to stop sharply at its outline, so the temperature map showed a hot shape with a hard rim. Heat spreads through rock, so the heat map is now blurred over about four cells either side of the outline: it fades out across the edge. The ground's own warming is gentler too, `+18·heat²` °C, down from `+30·heat^1.5`. The springs, mats and vents keep their own water temperatures.
+
+### No more lumps after an eruption
+
+Ground left after an eruption used to be pocked with small knobs and pits. There were three causes:
+
+- **Lava froze cell by cell**, each at its own moment and thickness, leaving a field of knobs. Fresh lava rock that stands more than a little (0.06) above its four neighbours now settles some of the excess onto them, twice over, as it freezes. The rock is kept, only moved, so flows keep their thickness, edges and levees.
+- **Volcanic bombs dug a pit with a raised rim** wherever they landed, about 160 of them round the vent. A cell is far wider than a bomb, so only the biggest bombs now leave a shallow, rimless dent.
+- **Pyroclastic flows that stopped dropped their load in a tight heap.** It now spreads into a wider fan and slumps to its angle of repose.
+
+In a test andesitic eruption, the bumps more than 0.25 high on its flanks went from 6 to 0. What is left is the gentle edge of the new ash blanket.

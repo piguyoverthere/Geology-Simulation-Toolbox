@@ -664,6 +664,9 @@ export function vzoneStep(world) {
     // (the weight over it after this step's own doings, for the next step to compare with)
     zone.loadEnd = chamberLoad(world, zone.ch); zone.loadKey = `${zone.ch.x},${zone.ch.z},${zone.ch.R}`;
   });
+  // (the heat in the ground has no hard edge at the zone's outline: heat spreads through rock, so it
+  // eases off over several cells either side of it; blurred twice, about a Gaussian 4 cells across)
+  softenHeat(HEAT, N, 4);
   // The relics of removed zones: their springs shrinking in to their hearts and cooling, the
   // geysers going off more and more rarely before they stop, the sulfur and the vents dying away
   for (let r = relics.length - 1; r >= 0; r--) {
@@ -1189,4 +1192,30 @@ export function ashCropFactor(world, i) {
   if (world.ashFall) f *= 1 - 0.85 * Math.min(1, world.ashFall[i]);
   if (world.ashSoil && vzParams.volcanicSoils) f *= 1 + 0.25 * world.ashSoil[i];
   return f;
+}
+
+
+/** Blur a heat field in place with two passes of a box of radius r each way (zero stays zero far off). */
+function softenHeat(F, N, r) {
+  const tmp = new Float32Array(F.length);
+  let any = false; for (let i = 0; i < F.length; i++) if (F[i] > 0) { any = true; break; }
+  if (!any) return;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let z = 0; z < N; z++) {
+      let s = 0; const row = z * N;
+      for (let x = -r; x <= r; x++) s += F[row + Math.max(0, Math.min(N - 1, x))];
+      for (let x = 0; x < N; x++) {
+        tmp[row + x] = s / (2 * r + 1);
+        s += F[row + Math.min(N - 1, x + r + 1)] - F[row + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < N; x++) {
+      let s = 0;
+      for (let z = -r; z <= r; z++) s += tmp[Math.max(0, Math.min(N - 1, z)) * N + x];
+      for (let z = 0; z < N; z++) {
+        F[z * N + x] = s / (2 * r + 1);
+        s += tmp[Math.min(N - 1, z + r + 1) * N + x] - tmp[Math.max(0, z - r) * N + x];
+      }
+    }
+  }
 }

@@ -413,7 +413,7 @@ export class TerrainRenderer {
           let t = wt !== null ? wt : F.temperature[i] + seasonalAt(w, i);
           // (volcanic zones, sim/vzones.js: the hot ground warmer the hotter it is, the springs and
           // their mats at their water's heat, the vents and rifts near boiling)
-          if (F.geoHeat && F.geoHeat[i] > 0.05) t = Math.max(t, t + 30 * Math.pow(F.geoHeat[i], 1.5));
+          if (F.geoHeat && F.geoHeat[i] > 0.05) t += 18 * F.geoHeat[i] * F.geoHeat[i]; // (warm ground, easing off toward the zone's edge; the springs and vents themselves are hotter, below)
           if (F.hotSpring && F.hotSpring[i] > 0) t = Math.max(t, F.hotSpring[i]);
           else if (F.thermoMat && F.thermoMat[i] > 0) t = Math.max(t, F.thermoMat[i]);
           if (F.fumarole && F.fumarole[i] > 0) t = Math.max(t, 70 + 25 * Math.min(1, F.fumarole[i]));
