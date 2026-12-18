@@ -4084,3 +4084,23 @@ Krummholz and the meadows on glacial till are unchanged.
 of the high mountains. It is slow and long-lived (comfortable from −8 to 6 °C, hardy to −15 °C), wins
 on thin rocky soil and steep ground, and takes blister rust. On the Cascade Range map it makes up
 16–18% of the trees right at the tree line and is gone 5 °C below it.
+
+### Fast-forward
+
+The season bar has a **⏩ fast-forward** slider, 1× to 10×. It runs the whole simulation that many
+times for each frame drawn: every staggered process, including water, weather, plants, fires, towns,
+eruptions, glaciers and the calendar. The view is drawn once. Each process keeps its usual schedule,
+because the staggering counts simulation ticks (`simFrame`), not frames drawn, so nothing is skipped
+or run out of turn.
+
+- **Calendar:** each tick gets the frame's whole real time, up to 0.25 s, instead of the usual
+  0.1 s cap, so the calendar keeps pace with everything else.
+- **Clouds, animals and boats** move that much faster too.
+- **Frame time limit:** a frame stops adding ticks once it has taken a quarter of a second, so a big
+  map slows down rather than freezing. The bar then shows the speed asked for and the speed reached,
+  for example `4× (3.5×)`.
+- **Slow-map warning:** fast-forwarding lowers the frame rate on purpose, so it does not set off the
+  "map is running slowly" warning.
+
+In a test at 5×, the calendar ran 4.94 years per minute against 0.99 at 1×, with all processes
+ticking 5 times per frame. The setting is not saved with a map.

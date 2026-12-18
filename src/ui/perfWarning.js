@@ -86,7 +86,8 @@ export class PerfWarning {
   /** Each frame: dt seconds, at the app's smoothed frame rate. */
   update(dt) {
     const app = this.app;
-    if (this.off || this.dismissed || !app.sim.running || app.loadingLevel || document.hidden) { this.slowFor = 0; return; }
+    // (fast-forwarding is slow on purpose: it trades frame rate for speed, so it's not a slow map)
+    if (this.off || this.dismissed || !app.sim.running || app.loadingLevel || document.hidden || (app.sim.fastForward || 1) > 1) { this.slowFor = 0; return; }
     if (app.fps < SLOW) { this.slowFor += dt; this.fastFor = 0; } else { this.slowFor = 0; if (app.fps > RECOVER) this.fastFor += dt; }
     const showing = !this.el.hidden || !this.tag.hidden;
     if (!showing && this.slowFor > WAIT) {

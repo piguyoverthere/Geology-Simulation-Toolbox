@@ -59,7 +59,23 @@ export class MonthBar {
       app.climateChanged();
       app.toolbox.refresh();
     });
-    el.append(this.label, track, this.toggleBtn);
+    // Fast-forward: how many ticks of the whole simulation run for each frame drawn
+    const ff = document.createElement('label');
+    ff.className = 'mb-ff';
+    ff.title = 'Fast-forward: runs the whole simulation (water, weather, plants, fires, towns, eruptions and the calendar) this many times for each frame drawn. It costs frame rate; on a big map it runs as fast as it can.';
+    const ffName = document.createElement('span');
+    ffName.textContent = '⏩';
+    this.ffSlider = document.createElement('input');
+    this.ffSlider.type = 'range'; this.ffSlider.min = '1'; this.ffSlider.max = '10'; this.ffSlider.step = '1';
+    this.ffSlider.value = String(app.sim.fastForward || 1);
+    this.ffValue = document.createElement('span');
+    this.ffValue.className = 'mb-ff-val';
+    this.ffSlider.addEventListener('input', () => { app.sim.fastForward = +this.ffSlider.value; this.update(); });
+    ff.append(ffName, this.ffSlider, this.ffValue);
+    const top = document.createElement('div');
+    top.className = 'mb-top';
+    top.append(this.label, ff);
+    el.append(top, track, this.toggleBtn);
     this.track = track;
     this.update();
   }
@@ -83,5 +99,10 @@ export class MonthBar {
     this.label.innerHTML = on
       ? `<b>${part} ${FULL[month]}</b> <span>${SEASON[month]} · year ${seasonParams.year || 1}</span>${yk.short ? ` <span class="mb-year mb-${seasonParams.yearKind}">${yk.short}</span>` : ''}${this.app.world.greatStormActive ? ' <span class="mb-year mb-hot">Great storm <button class="mb-stop" title="Stop the great storm now: it blows out and its surge drains off the land">Stop</button></span>' : ''}`
       : '<b>Seasons off</b>';
+    // (the speed asked for, and what a heavy map actually manages when it can't keep up)
+    const want = this.app.sim.fastForward || 1, got = this.app.ticksAvg ?? want;
+    if (document.activeElement !== this.ffSlider && +this.ffSlider.value !== want) this.ffSlider.value = String(want); // (a new or loaded map resets it)
+    this.ffValue.textContent = want > 1 && this.app.sim.running && got < want - 0.5 ? `${want}× (${got.toFixed(1)}×)` : `${want}×`;
+    this.ffValue.classList.toggle('slow', want > 1 && this.app.sim.running && got < want - 0.5);
   }
 }

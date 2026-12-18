@@ -105,6 +105,7 @@ class App {
     this.sim = {
       running: true,
       substeps: 6,
+      fastForward: 1, // ticks of the whole simulation per frame drawn (the ⏩ slider on the season bar)
       frameBudget: 24,   // ms a frame may spend on water before it gives up and draws (smoothness vs sim speed)
       dropletsPerFrame: 0,
       thermal: true,
@@ -1023,6 +1024,111 @@ class App {
 
   // --- Main loop -------------------------------------------------------------------------------
 
+  /** One tick of the simulation: everything in the world moves on by one frame's worth. */
+  simTick(dt, rawDt) {
+    this.simFrame = (this.simFrame || 0) + 1;
+    advanceSeason(dt);
+    // Tides: the sea rises and falls about its mean level
+    if (this.sim.seaEnabled) this.world.seaLevel = tideLevel(this.world, this.sim.seaLevel);
+    // Water substeps, within a time budget so big maps stay responsive (the simulation then runs
+    // slower than the Sim speed setting asks for, rather than the frame rate collapsing).
+    // The budget is what sets the frame rate on a big map: the water is by far the dearest thing
+    // in a frame, so the loop below runs as many steps as fit and the rest of the frame follows.
+    // Smoothness (Display) is that budget.
+    const t0 = performance.now();
+    const budget = Math.max(4, this.sim.frameBudget ?? 24);
+    let done = 0, last = 0;
+    while (done < this.sim.substeps) {
+      const s0 = performance.now();
+      waterStep(this.world);
+      done++;
+      const now = performance.now();
+      last = now - s0;
+      // (stop before a step that would run past the budget, not after it has: a frame then
+      // keeps to its budget instead of overshooting it by most of a step)
+      if (now - t0 + last > budget) break;
+    }
+    this.stepsDone = (this.stepsDone ?? done) * 0.9 + done * 0.1;
+    // Weather runs every other frame with the time of both (half the cost; storms move slowly)
+    this.weatherDt = (this.weatherDt || 0) + done * this.waterParams.dt;
+    if (this.simFrame % 2 === 0) {
+      if (this.climateParams.storms > 0 || this.climateParams.windstorms > 0 || this.world.storms?.length || this.world.holdovers?.length || this.world.gales?.length) weatherStep(this.world, this.weatherDt);
+      this.weatherDt = 0;
+    }
+    seismoSample(this.world); // (the seismograph's trace)
+    if (this.simFrame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
+    if (this.simFrame % 300 === 150) clearPillars(this.world); // (no columns of built ground left standing)
+    if (this.simFrame % 30 === 21) levelWaterSpikes(this.world); // (no columns of water standing up out of a lake or river)
+    if (!(this.world.despiked >= 4)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
+    if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
+    // Landslides keep pace with the water: faster sim speed means more relaxation per frame
+    if (this.sim.thermal && this.simFrame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
+    if (this.simFrame % 10 === 0) {
+      if (this.sim.vegetation) vegetationStep(this.world); // also refreshes temperature
+      else { updateTemperature(this.world); updatePrecip(this.world); updateSnow(this.world, 1, true); } // terrain may have changed
+      if (seasonParams.enabled || this.seasonWasOn) this.world.dirty = true;
+      this.seasonWasOn = seasonParams.enabled;
+    }
+    // (the other every-ten-frames steps each on a frame of its own, so no one frame carries them all)
+    if (this.simFrame % 10 === 1) { phenologyStep(this.world); glacierBalance(this.world); }
+    if (this.simFrame % 6 === 4) flourStep(this.world); // (glacial flour carried down the meltwater rivers)
+    if (this.simFrame % 20 === 13) avalancheStep(this.world); // (deep snow on steep slopes lets go)
+    if (this.simFrame % 10 === 6) coastStep(this.world);
+    // Look for slopes about to fail a few times a second (scaled with sim speed)
+    if (this.simFrame % 10 === 5 && this.sim.vegetation) compositionStep(this.world);
+    if (this.simFrame % 10 === 3) seaStep(this.world);
+    // Wind (recomputed only when the wind, sea or land changes) and its very slow erosion
+    if (this.simFrame % 30 === 15) {
+      civStep(this.world); this.addTownParks(); gridTick(this);
+      if (this.world.footpathsChanged) { this.world.footpathsChanged = false; this.toolbox.renderFootpaths?.(); } // (trails no one walks have grown over)
+      this.washAway(); // (towns, roads and parks the sea has covered)
+      carbonStep(this.world); // (the land's carbon: released by clearing and fire, taken up by regrowth)
+      // (climate change: the sea creeps up as it warms, applied a little at a time)
+      this.seaRise = (this.seaRise || 0) + climateChangeStep(this.world, this.sim.seaEnabled);
+      if (this.seaRise >= 0.05) { this.sim.seaLevel += this.seaRise; this.seaRise = 0; this.applySea(); }
+      // (climate change moves the settings themselves: show it on the sliders)
+      if (Math.abs((this.world.warmed || 0) - (this._shownWarmed || 0)) > 0.02) { this._shownWarmed = this.world.warmed || 0; document.querySelectorAll('[data-sync]').forEach((el) => el.sync()); }
+    } // (towns, farms, roads and their pollution)
+    if (this.simFrame % 30 === 25) diseaseStep(this.world); // (tree diseases you have introduced)
+    if (this.simFrame % 30 === 5) steadySiteInputs(this.world); // (year-averaged wetness for the tree species)
+    if (this.simFrame % 30 === 28) fireFollowerStep(this.world);
+    if (this.simFrame % 30 === 27) { vzoneStep(this.world); if (this.world.vzNews) { this.setSaveStatus(this.world.vzNews); this.world.vzNews = null; }  if (this.world.civNews) { this.setSaveStatus(this.world.civNews); this.world.civNews = null; } } // (volcanic zones: chambers, springs, vents, quakes, eruptions) // (fireweed and fire poppies on recent small burns)
+    if (this.simFrame % 30 === 18) drownedGrassStep(this.world); // (grassland the sea covers becomes beach)
+    if (this.simFrame % 30 === 22) fungiStep(this.world); // (fungal diversity, and honey-mushroom root rot)
+    if (this.simFrame % 30 === 24) riverStep(this.world); // (rivers fed by their catchments)
+    if (this.simFrame % 30 === 12) { // (floods, quakes, beetles, trade and the rest, sim/dynamics.js)
+      const news = dynamicsStep(this.world);
+      if (news.length) this.setSaveStatus(news[news.length - 1]);
+    }
+    if (MOD.steps.length) runModSteps(this); // (what the mods do each step)
+    if (this.simFrame % 30 === 0) pollinatorStep(this.world); // (bees and the like: where they live, pesticides)
+    if (this.simFrame % 30 === 10) groundwaterStep(this.world); // (the aquifer: recharge, seepage, base flow, wells)
+    if (this.simFrame % 30 === 20) fuelStep(this.world, civParams.enabled ? this.world.towns : [], { suppression: civParams.fireSuppression ?? 0.5, prescribed: civParams.prescribedBurns, fireSeason: drySeason() > 0.2 }); // (fuel on the forest floor, firefighting, prescribed burns)
+    if (this.simFrame % 10 === 9) { this.ecoPart = ((this.ecoPart ?? -1) + 1) % 3; ecologyStep(this.world, this.ecoPart); }
+    if (this.simFrame % 10 === 7) { updateWind(this.world); if (this.world.erosionEnabled) windErosion(this.world); }
+    // Glacier ice creeps a little every frame (faster at higher sim speed)
+    if (this.world.ice) glacierFlow(this.world, this.sim.substeps / 6);
+    if (this.simFrame % 5 === 0) landslideCheck(this.world, 0.25 * this.sim.substeps / 6);
+    // Eruptions, intrusions and faults advance in simulated time, faster at higher sim speed, and
+    // by the clock, not the frame: 20 steps a second at standard speed (2 seconds of eruption a
+    // second: a VEI 8 lasts about a quarter of a minute), however many frames there are, so a
+    // heavy eruption slowing the frame rate doesn't drag it out (up to 6 steps a frame: below a
+    // few frames a second it slows after all, rather than stall)
+    const steps = Math.max(1, Math.round(this.sim.substeps / 3));
+    this.eventAcc = Math.min(steps * 6, (this.eventAcc || 0) + Math.min(rawDt, 0.25) * 20 * steps);
+    const todo = Math.floor(this.eventAcc);
+    this.eventAcc -= todo;
+    for (let k = 0; k < todo; k++) {
+      const w = this.world;
+      for (let e = w.events.length - 1; e >= 0; e--) if (w.events[e].update(w, 0.05)) w.events.splice(e, 1);
+      lavaStep(w, 0.05);
+      flowStep(w, 0.05);
+      debrisStep(w, 0.05);
+      fireStep(w, 0.05);
+      trackFires(w);
+    }
+  }
+
   loop() {
     const rawDt = this.clock.getDelta(), dt = Math.min(rawDt, 0.1);
     this.frame++;
@@ -1052,107 +1158,20 @@ class App {
     if (this.painting && hit) { this.applyBrush(TOOLS[this.tool], this.brushCtx(hit, dt)); this.world.dirty = true; }
 
     if (this.sim.running && this.pendingInterstates && this.pendingInterstates.length) this.buildPendingInterstates();
+    // Fast-forward (the slider on the season bar): the whole simulation, every process in it, runs
+    // several ticks per frame drawn; the view is drawn once. It stops adding ticks once a frame has
+    // taken a quarter of a second, so a big map slows down rather than freezing.
+    this.ticksDone = 0;
     if (this.sim.running) {
-      advanceSeason(dt);
-      // Tides: the sea rises and falls about its mean level
-      if (this.sim.seaEnabled) this.world.seaLevel = tideLevel(this.world, this.sim.seaLevel);
-      // Water substeps, within a time budget so big maps stay responsive (the simulation then runs
-      // slower than the Sim speed setting asks for, rather than the frame rate collapsing).
-      // The budget is what sets the frame rate on a big map: the water is by far the dearest thing
-      // in a frame, so the loop below runs as many steps as fit and the rest of the frame follows.
-      // Smoothness (Display) is that budget.
-      const t0 = performance.now();
-      const budget = Math.max(4, this.sim.frameBudget ?? 24);
-      let done = 0, last = 0;
-      while (done < this.sim.substeps) {
-        const s0 = performance.now();
-        waterStep(this.world);
-        done++;
-        const now = performance.now();
-        last = now - s0;
-        // (stop before a step that would run past the budget, not after it has: a frame then
-        // keeps to its budget instead of overshooting it by most of a step)
-        if (now - t0 + last > budget) break;
+      const want = Math.max(1, Math.round(this.sim.fastForward || 1)), t0 = performance.now();
+      for (let k = 0; k < want; k++) {
+        // (each tick gets the frame's whole time, so the calendar keeps pace with everything else:
+        // the usual 0.1 s cap would lose time at the lower frame rates fast-forward brings)
+        this.simTick(want > 1 ? Math.min(rawDt, 0.25) : dt, rawDt);
+        this.ticksDone++;
+        if (performance.now() - t0 > 250) break;
       }
-      this.stepsDone = (this.stepsDone ?? done) * 0.9 + done * 0.1;
-      // Weather runs every other frame with the time of both (half the cost; storms move slowly)
-      this.weatherDt = (this.weatherDt || 0) + done * this.waterParams.dt;
-      if (this.frame % 2 === 0) {
-        if (this.climateParams.storms > 0 || this.climateParams.windstorms > 0 || this.world.storms?.length || this.world.holdovers?.length || this.world.gales?.length) weatherStep(this.world, this.weatherDt);
-        this.weatherDt = 0;
-      }
-      seismoSample(this.world); // (the seismograph's trace)
-      if (this.frame % 3 === 0) watchProbeHeat(this.world); // (probes catch a passing blast or pyroclastic flow's heat)
-      if (this.frame % 300 === 150) clearPillars(this.world); // (no columns of built ground left standing)
-      if (this.frame % 30 === 21) levelWaterSpikes(this.world); // (no columns of water standing up out of a lake or river)
-      if (!(this.world.despiked >= 4)) despike(this.world); // (once per world: lone one-cell needles left by older versions smoothed down)
-      if (this.sim.dropletsPerFrame > 0) runDroplets(this.world, this.sim.dropletsPerFrame);
-      // Landslides keep pace with the water: faster sim speed means more relaxation per frame
-      if (this.sim.thermal && this.frame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
-      if (this.frame % 10 === 0) {
-        if (this.sim.vegetation) vegetationStep(this.world); // also refreshes temperature
-        else { updateTemperature(this.world); updatePrecip(this.world); updateSnow(this.world, 1, true); } // terrain may have changed
-        if (seasonParams.enabled || this.seasonWasOn) this.world.dirty = true;
-        this.seasonWasOn = seasonParams.enabled;
-      }
-      // (the other every-ten-frames steps each on a frame of its own, so no one frame carries them all)
-      if (this.frame % 10 === 1) { phenologyStep(this.world); glacierBalance(this.world); }
-      if (this.frame % 6 === 4) flourStep(this.world); // (glacial flour carried down the meltwater rivers)
-      if (this.frame % 20 === 13) avalancheStep(this.world); // (deep snow on steep slopes lets go)
-      if (this.frame % 10 === 6) coastStep(this.world);
-      // Look for slopes about to fail a few times a second (scaled with sim speed)
-      if (this.frame % 10 === 5 && this.sim.vegetation) compositionStep(this.world);
-      if (this.frame % 10 === 3) seaStep(this.world);
-      // Wind (recomputed only when the wind, sea or land changes) and its very slow erosion
-      if (this.frame % 30 === 15) {
-        civStep(this.world); this.addTownParks(); gridTick(this);
-        if (this.world.footpathsChanged) { this.world.footpathsChanged = false; this.toolbox.renderFootpaths?.(); } // (trails no one walks have grown over)
-        this.washAway(); // (towns, roads and parks the sea has covered)
-        carbonStep(this.world); // (the land's carbon: released by clearing and fire, taken up by regrowth)
-        // (climate change: the sea creeps up as it warms, applied a little at a time)
-        this.seaRise = (this.seaRise || 0) + climateChangeStep(this.world, this.sim.seaEnabled);
-        if (this.seaRise >= 0.05) { this.sim.seaLevel += this.seaRise; this.seaRise = 0; this.applySea(); }
-        // (climate change moves the settings themselves: show it on the sliders)
-        if (Math.abs((this.world.warmed || 0) - (this._shownWarmed || 0)) > 0.02) { this._shownWarmed = this.world.warmed || 0; document.querySelectorAll('[data-sync]').forEach((el) => el.sync()); }
-      } // (towns, farms, roads and their pollution)
-      if (this.frame % 30 === 25) diseaseStep(this.world); // (tree diseases you have introduced)
-      if (this.frame % 30 === 5) steadySiteInputs(this.world); // (year-averaged wetness for the tree species)
-      if (this.frame % 30 === 28) fireFollowerStep(this.world);
-      if (this.frame % 30 === 27) { vzoneStep(this.world); if (this.world.vzNews) { this.setSaveStatus(this.world.vzNews); this.world.vzNews = null; }  if (this.world.civNews) { this.setSaveStatus(this.world.civNews); this.world.civNews = null; } } // (volcanic zones: chambers, springs, vents, quakes, eruptions) // (fireweed and fire poppies on recent small burns)
-      if (this.frame % 30 === 18) drownedGrassStep(this.world); // (grassland the sea covers becomes beach)
-      if (this.frame % 30 === 22) fungiStep(this.world); // (fungal diversity, and honey-mushroom root rot)
-      if (this.frame % 30 === 24) riverStep(this.world); // (rivers fed by their catchments)
-      if (this.frame % 30 === 12) { // (floods, quakes, beetles, trade and the rest, sim/dynamics.js)
-        const news = dynamicsStep(this.world);
-        if (news.length) this.setSaveStatus(news[news.length - 1]);
-      }
-      if (MOD.steps.length) runModSteps(this); // (what the mods do each step)
-      if (this.frame % 30 === 0) pollinatorStep(this.world); // (bees and the like: where they live, pesticides)
-      if (this.frame % 30 === 10) groundwaterStep(this.world); // (the aquifer: recharge, seepage, base flow, wells)
-      if (this.frame % 30 === 20) fuelStep(this.world, civParams.enabled ? this.world.towns : [], { suppression: civParams.fireSuppression ?? 0.5, prescribed: civParams.prescribedBurns, fireSeason: drySeason() > 0.2 }); // (fuel on the forest floor, firefighting, prescribed burns)
-      if (this.frame % 10 === 9) { this.ecoPart = ((this.ecoPart ?? -1) + 1) % 3; ecologyStep(this.world, this.ecoPart); }
-      if (this.frame % 10 === 7) { updateWind(this.world); if (this.world.erosionEnabled) windErosion(this.world); }
-      // Glacier ice creeps a little every frame (faster at higher sim speed)
-      if (this.world.ice) glacierFlow(this.world, this.sim.substeps / 6);
-      if (this.frame % 5 === 0) landslideCheck(this.world, 0.25 * this.sim.substeps / 6);
-      // Eruptions, intrusions and faults advance in simulated time, faster at higher sim speed, and
-      // by the clock, not the frame: 20 steps a second at standard speed (2 seconds of eruption a
-      // second: a VEI 8 lasts about a quarter of a minute), however many frames there are, so a
-      // heavy eruption slowing the frame rate doesn't drag it out (up to 6 steps a frame: below a
-      // few frames a second it slows after all, rather than stall)
-      const steps = Math.max(1, Math.round(this.sim.substeps / 3));
-      this.eventAcc = Math.min(steps * 6, (this.eventAcc || 0) + Math.min(rawDt, 0.25) * 20 * steps);
-      const todo = Math.floor(this.eventAcc);
-      this.eventAcc -= todo;
-      for (let k = 0; k < todo; k++) {
-        const w = this.world;
-        for (let e = w.events.length - 1; e >= 0; e--) if (w.events[e].update(w, 0.05)) w.events.splice(e, 1);
-        lavaStep(w, 0.05);
-        flowStep(w, 0.05);
-        debrisStep(w, 0.05);
-        fireStep(w, 0.05);
-        trackFires(w);
-      }
+      this.ticksAvg = (this.ticksAvg ?? this.ticksDone) * 0.9 + this.ticksDone * 0.1;
     }
 
     checkSpotlight(this); // (a highlighted zone, park or path deleted while highlighted: the map comes back)
@@ -1160,7 +1179,7 @@ class App {
     // (paused: everything in the world stands still, the eruption's particles, ash clouds and
     // bombs, the steam, the clouds and storms, the animals, the currents and the boats; only the
     // camera and your own drawing still move)
-    const simDt = this.sim.running ? dt : 0;
+    const simDt = this.sim.running ? Math.min(0.3, dt * Math.max(1, this.ticksDone)) : 0; // (fast-forwarded: the clouds, animals and boats keep pace)
     // (the effects also get the real time that passed, so the clouds of a big eruption clear in the
     // same number of seconds whether or not the eruption itself is slowing the frame rate down)
     this.effects.update(simDt, this.sim.running ? Math.min(rawDt, 0.5) : 0);
