@@ -417,5 +417,10 @@
     "version": "2.0.3",
     "date": "2026-12-17",
     "notes": "Fast-forward slider on the season bar: the whole simulation (water, weather, plants, fires, towns, eruptions and the calendar) runs up to 10 times per frame drawn."
+  },
+  {
+    "version": "2.0.4",
+    "date": "2026-12-17",
+    "notes": "Lahars carve smooth ravines along their path, so eruptions no longer leave wave patterns on the flanks."
   }
 ]
