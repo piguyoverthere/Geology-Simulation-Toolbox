@@ -407,5 +407,10 @@
     "version": "2.0.1",
     "date": "2026-12-17",
     "notes": "Interstates follow the land: a cut depth limit, carriageways that split up steep valleys now and then, and routes you draw as a curve while paused. Volcanic zone heat fades out across the outline. Eruptions no longer leave the ground lumpy."
+  },
+  {
+    "version": "2.0.2",
+    "date": "2026-12-17",
+    "notes": "Longer natural succession: pioneer woodland and pole-stage young forest before mature forest. Above the tree line, alpine plant communities (fellfield, snowbed, sedge turf, wildflower meadow, alpine heath, sedge tundra) instead of one tundra, and subalpine parkland below it. New tree: five-needle high pine."
   }
 ]
