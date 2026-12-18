@@ -422,5 +422,10 @@
     "version": "2.0.4",
     "date": "2026-12-17",
     "notes": "Lahars carve smooth ravines along their path, so eruptions no longer leave wave patterns on the flanks."
+  },
+  {
+    "version": "2.0.5",
+    "date": "2026-12-17",
+    "notes": "Save fixes: reopening a simulation no longer drains its rivers (which killed beavers), beavers on new maps settle once the rivers run, and a tab left open on an old copy stops overwriting newer saves. Also fixes rollbacks being undone, failed opens being saved, world-grid travel rolling back the calendar and carbon, and lahar clean-up being skipped."
   }
 ]
