@@ -37,7 +37,7 @@ import { seismoSample } from './sim/seismo.js';
 import { carbonStep } from './sim/forestCarbon.js';
 import { pollinatorStep } from './sim/pollinators.js';
 import { recordProbes, watchProbeHeat } from './sim/probes.js';
-import { civParams, civStep, washAway as washAwayCiv } from './sim/civilization.js';
+import { civParams, civStep, washAway as washAwayCiv, buildInterstateAlong } from './sim/civilization.js';
 import { TownLabels } from './render/townLabels.js';
 import { PathLabels } from './render/pathLabels.js';
 import { Boats } from './render/boats.js';
@@ -273,6 +273,31 @@ class App {
     this.scene.add(this.linePreview);
   }
 
+  /**
+   * A curve laid out for an interstate while paused (the Interstate tool dragged with the
+   * simulation paused): drawn on the map until the simulation runs again, when the interstate is
+   * built along it (buildInterstateAlong).
+   */
+  trailLine(trail, color = 0xffd27a) {
+    const pts = trail.map((p) => this.renderer.toWorld(p.x, p.z, this.world.sampleHeight(p.x, p.z) + 0.6));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }));
+    line.renderOrder = 11;
+    this.scene.add(line);
+    return line;
+  }
+
+  buildPendingInterstates() {
+    for (const p of this.pendingInterstates || []) {
+      this.scene.remove(p.line); p.line.geometry.dispose();
+      if (p.world !== this.world) continue; // (laid out on a map since closed)
+      this.history.push(this.world);
+      const r = buildInterstateAlong(this.world, p.trail);
+      if (r) this.setSaveStatus(r.split ? 'Interstate built along your curve (its carriageways part up a steep valley)' : 'Interstate built along your curve');
+    }
+    this.pendingInterstates = [];
+    this.world.dirty = true;
+  }
+
   updateLinePreview(a, b) {
     this.linePreview.visible = !!(a && b);
     if (!this.linePreview.visible) return;
@@ -346,6 +371,8 @@ class App {
       if (t.line) {
         // Drag tools: remember the start; placed on release
         this.lineStart = hit;
+        // (an interstate dragged while paused: the whole curve you draw is its route)
+        this.lineTrail = this.tool === 'interstate' && !this.sim.running && !e.shiftKey ? [{ x: hit.x, z: hit.z }] : null;
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -366,11 +393,18 @@ class App {
       if (this.lineStart) {
         const end = this.pick() || this.lastHit || this.lineStart;
         const t = TOOLS[this.tool];
-        if (t.line) {
+        if (this.lineTrail && this.lineTrail.length > 1) {
+          // (laid out now, built when the simulation runs again)
+          this.lineTrail.push({ x: end.x, z: end.z });
+          (this.pendingInterstates ||= []).push({ trail: this.lineTrail, line: this.trailLine(this.lineTrail), world: this.world });
+          this.setSaveStatus('Interstate route laid out: it is built along your curve when you unpause');
+        } else if (t.line) {
           if (t.editsTerrain) this.history.push(this.world);
           t.place(this.brushCtx(this.lineStart, 0), this.lineStart, end);
           this.world.dirty = true;
         }
+        if (this.trailPreview) { this.scene.remove(this.trailPreview); this.trailPreview.geometry.dispose(); this.trailPreview = null; }
+        this.lineTrail = null;
         this.lineStart = null;
         this.updateLinePreview(null, null);
       }
@@ -998,7 +1032,15 @@ class App {
     const hit = this.pick();
     if (hit) this.lastHit = hit;
     this.updateCursor(hit);
-    if (this.lineStart) {
+    if (this.lineStart && this.lineTrail) {
+      // (the curve as you draw it)
+      const q = this.lineTrail[this.lineTrail.length - 1];
+      if (hit && Math.hypot(hit.x - q.x, hit.z - q.z) >= 1) {
+        this.lineTrail.push({ x: hit.x, z: hit.z });
+        if (this.trailPreview) { this.scene.remove(this.trailPreview); this.trailPreview.geometry.dispose(); }
+        this.trailPreview = this.trailLine(this.lineTrail);
+      }
+    } else if (this.lineStart) {
       this.updateLinePreview(this.lineStart, hit || this.lastHit);
       // The cross-section follows the line live while dragging
       if (this.tool === 'section' && this.frame % 3 === 0) this.section.show(this.lineStart, hit || this.lastHit);
@@ -1009,6 +1051,7 @@ class App {
     // a stroke appears as you make it even with the simulation paused.
     if (this.painting && hit) { this.applyBrush(TOOLS[this.tool], this.brushCtx(hit, dt)); this.world.dirty = true; }
 
+    if (this.sim.running && this.pendingInterstates && this.pendingInterstates.length) this.buildPendingInterstates();
     if (this.sim.running) {
       advanceSeason(dt);
       // Tides: the sea rises and falls about its mean level
