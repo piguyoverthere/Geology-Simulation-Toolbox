@@ -4253,3 +4253,12 @@ other steps on that tick, which made a regular hitch. Its two halves now run on 
 the climate the plants feel (temperature, rain, snow, moisture), then three ticks later the growing.
 With four towns on the map, the slowest ticks went from about 85 ms to about 55 ms, against a
 median of about 33 ms.
+
+## Towns and roads on the topographic map
+
+The topographic overlay draws the ground as it looks in the natural view, with contour lines on it.
+But towns, fields, roads, interstates, plantations, quays and logging roads were drawn only in the
+natural view's own code, after the shared ground colour, so on the topographic map they dropped
+out. Built-up land then showed as the bare, cleared ground under it: towns looked barren and
+interstates like dirt strips. That drawing is now one shared function (`drawBuilt` in
+`render/terrainRenderer.js`) that both views call, and footpaths show on the topographic map too.

@@ -383,6 +383,8 @@ export class TerrainRenderer {
           // band of colour over it, so the forest, bare rock, sand, snow, rivers and towns between
           // the lines read just as they do in the natural view
           col = this.naturalColor(h, slope, tan, h - BASE[i], DD[i], i); // (writes S1-S4; returns S3)
+          drawBuilt(col, F, x, z, i); // (towns, fields, roads and interstates show on the map too)
+          if (F.footpath && F.footpath[i]) mix(col, FOOTPATH, 0.75, col);
           if (h >= topoSea) {
             // A line on the cell just above each contour level; every 5th is bold
             const k = Math.floor(h / topoInt);
@@ -659,36 +661,7 @@ export class TerrainRenderer {
           if (F.thermoMat && F.thermoMat[i] > 0) mix(col, matColor(F.thermoMat[i]), 0.8, col);
           if (F.fumarole && F.fumarole[i] > 0) mix(col, SULFUR, 0.7, col);
           if (F.hotSpring && F.hotSpring[i] > 0) mix(col, SPRING, 0.75, col);
-          // Civilization: fields in a patchwork of crops, towns, roads
-          if (F.landUse && F.landUse[i]) {
-            const lu = F.landUse[i];
-            if (lu === 1) { mix(col, ((x >> 1) + (z >> 1)) & 1 ? FIELD_A : FIELD_B, 0.65, col); if (F.cropPest && F.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, F.cropPest[i] * 0.8), col); }
-            else if (lu === 2 && F.townCore && F.townCore[i]) mix(col, (x % 3 === 0 || z % 3 === 0) ? CORE_STREET : ((x * 5 + z * 11) % 4 === 0 ? CORE_ROOF : CORE_BLOCK), 0.97, col); // (downtown: solid blocks and streets)
-            else if (lu === 2) mix(col, ((x * 7 + z * 13) % 5) < 2 ? TOWN_ROOF : TOWN_PAVE, 0.9 * F.paved[i], col);
-            else if (lu === 7) mix(col, DAM, 0.95, col);
-            else if (lu === 8) mix(col, CANAL, 0.85, col);
-            else if (lu === 9) mix(col, SEWER, 0.9, col);
-            else if (lu === 11) mix(col, (x + z) & 1 ? MINE_A : MINE_B, 0.9, col);
-            else if (lu === 12) mix(col, SPOIL, 0.9, col);
-            else if (lu === 10) {
-              // A timber plantation: even rows of planted trees; felled stands bare, brown with slash
-              const v = F.vegetation[i];
-              if (v < 0.5) mix(col, CLEARCUT, Math.min(0.85, (0.55 - v) * 1.8), col);
-              else mix(col, (x + 2 * z) % 3 === 0 ? PLANTATION_ROW : PLANTATION, 0.4, col);
-            }
-            else if (lu === 14) mix(col, ((x * 7 + z * 5) % 3) === 0 ? QUAY_DARK : BOULDER, 0.95, col);
-            else if (lu === 6) mix(col, (x * 5 + z * 3) % 3 === 0 ? QUAY_DARK : QUAY, 0.92, col);
-            else if (lu === 5) mix(col, (x + z) & 1 ? HARBOR_A : HARBOR_B, 0.9, col);
-            else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * F.paved[i], col);
-            else if (lu === 3 && F.interstate && F.interstate[i]) { if (F.istDamage && F.istDamage[i]) mix(col, ((x + z) % 4 === 0) ? INTERSTATE_LINE : ASH_GROUND, 0.6, col); else mix(col, F.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); } // (dark asphalt, dashed centre line; closed under ash: grey, the odd cone)
-            else if (lu === 3 && F.paved[i] > 0.1) {
-              // A worn road fades and cracks toward the ground beside it
-              const rc = F.roadCond ? F.roadCond[i] : 1;
-              mix(col, rc > 0.5 ? ROAD : ROAD_WORN, 0.9 * Math.min(1, rc * 1.6), col);
-            }
-          }
-          // Logging roads: rutted dirt tracks (sim/civilization.js)
-          if (F.dirtRoad && F.dirtRoad[i] > 0.05 && !(F.landUse && F.landUse[i] === 3)) mix(col, (x * 3 + z * 7) % 5 === 0 ? DIRT_RUT : DIRT_ROAD, 0.85 * Math.min(1, F.dirtRoad[i] * 1.3), col);
+          drawBuilt(col, F, x, z, i); // (fields, towns, roads, interstates, plantations, logging roads)
           // Trees killed by animals (bark beetles and the like): red-brown dying stands, grey snags
           if (this.showVegetation && F.deadWood) {
             const dw = F.deadWood[i], tk = F.treeKill ? F.treeKill[i] : 0;
@@ -1508,6 +1481,42 @@ const LU_OPEN = [0.86, 0.85, 0.80], LU_WILD = [0.62, 0.70, 0.56], LU_IRRIGATED =
 const BOULDER = [0.56, 0.55, 0.52];
 const INTERSTATE = [0.16, 0.16, 0.18], INTERSTATE_LINE = [0.82, 0.78, 0.48];
 const LU_COLORS = { 11: [0.30, 0.27, 0.25], 12: [0.85, 0.50, 0.20], 1: [0.95, 0.80, 0.30], 2: [0.86, 0.28, 0.22], 3: [0.30, 0.30, 0.34], 4: [0.58, 0.36, 0.74], 5: [0.98, 0.55, 0.15], 6: [0.70, 0.70, 0.72], 7: [0.95, 0.95, 0.95], 8: [0.25, 0.80, 0.90], 9: [0.35, 0.25, 0.15], 10: [0.09, 0.48, 0.20], 13: [0.55, 0.42, 0.30], 14: [0.48, 0.48, 0.46] };
+/** What people have built or planted on a cell, drawn over its ground colour `col` (in place):
+ * fields, towns, roads, interstates, plantations, quays and the rest, and logging roads. The natural
+ * view and the topographic map both draw it. */
+function drawBuilt(col, F, x, z, i) {
+  // Civilization: fields in a patchwork of crops, towns, roads
+  if (F.landUse && F.landUse[i]) {
+    const lu = F.landUse[i];
+    if (lu === 1) { mix(col, ((x >> 1) + (z >> 1)) & 1 ? FIELD_A : FIELD_B, 0.65, col); if (F.cropPest && F.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, F.cropPest[i] * 0.8), col); }
+    else if (lu === 2 && F.townCore && F.townCore[i]) mix(col, (x % 3 === 0 || z % 3 === 0) ? CORE_STREET : ((x * 5 + z * 11) % 4 === 0 ? CORE_ROOF : CORE_BLOCK), 0.97, col); // (downtown: solid blocks and streets)
+    else if (lu === 2) mix(col, ((x * 7 + z * 13) % 5) < 2 ? TOWN_ROOF : TOWN_PAVE, 0.9 * F.paved[i], col);
+    else if (lu === 7) mix(col, DAM, 0.95, col);
+    else if (lu === 8) mix(col, CANAL, 0.85, col);
+    else if (lu === 9) mix(col, SEWER, 0.9, col);
+    else if (lu === 11) mix(col, (x + z) & 1 ? MINE_A : MINE_B, 0.9, col);
+    else if (lu === 12) mix(col, SPOIL, 0.9, col);
+    else if (lu === 10) {
+      // A timber plantation: even rows of planted trees; felled stands bare, brown with slash
+      const v = F.vegetation[i];
+      if (v < 0.5) mix(col, CLEARCUT, Math.min(0.85, (0.55 - v) * 1.8), col);
+      else mix(col, (x + 2 * z) % 3 === 0 ? PLANTATION_ROW : PLANTATION, 0.4, col);
+    }
+    else if (lu === 14) mix(col, ((x * 7 + z * 5) % 3) === 0 ? QUAY_DARK : BOULDER, 0.95, col);
+    else if (lu === 6) mix(col, (x * 5 + z * 3) % 3 === 0 ? QUAY_DARK : QUAY, 0.92, col);
+    else if (lu === 5) mix(col, (x + z) & 1 ? HARBOR_A : HARBOR_B, 0.9, col);
+    else if (lu === 4) mix(col, ((x * 3 + z * 5) % 4) === 0 ? INDUSTRY_DARK : INDUSTRY, 0.95 * F.paved[i], col);
+    else if (lu === 3 && F.interstate && F.interstate[i]) { if (F.istDamage && F.istDamage[i]) mix(col, ((x + z) % 4 === 0) ? INTERSTATE_LINE : ASH_GROUND, 0.6, col); else mix(col, F.interstate[i] === 2 ? INTERSTATE_LINE : INTERSTATE, 0.95, col); } // (dark asphalt, dashed centre line; closed under ash: grey, the odd cone)
+    else if (lu === 3 && F.paved[i] > 0.1) {
+      // A worn road fades and cracks toward the ground beside it
+      const rc = F.roadCond ? F.roadCond[i] : 1;
+      mix(col, rc > 0.5 ? ROAD : ROAD_WORN, 0.9 * Math.min(1, rc * 1.6), col);
+    }
+  }
+  // Logging roads: rutted dirt tracks (sim/civilization.js)
+  if (F.dirtRoad && F.dirtRoad[i] > 0.05 && !(F.landUse && F.landUse[i] === 3)) mix(col, (x * 3 + z * 7) % 5 === 0 ? DIRT_RUT : DIRT_ROAD, 0.85 * Math.min(1, F.dirtRoad[i] * 1.3), col);
+}
+
 const BURN_SCAR = [0.16, 0.13, 0.12], DIRT_ROAD = [0.52, 0.41, 0.28], DIRT_RUT = [0.42, 0.33, 0.22], FIELD_A = [0.78, 0.70, 0.38], FIELD_B = [0.52, 0.62, 0.30], TOWN_PAVE = [0.62, 0.60, 0.57], TOWN_ROOF = [0.66, 0.40, 0.32], ROAD = [0.30, 0.30, 0.32], ROAD_WORN = [0.55, 0.52, 0.46], INDUSTRY = [0.50, 0.53, 0.57], HARBOR_A = [0.46, 0.34, 0.22], QUAY = [0.66, 0.65, 0.61], DAM = [0.78, 0.77, 0.74], CANAL = [0.56, 0.52, 0.44], SEWER = [0.30, 0.26, 0.20], PLANTATION = [0.16, 0.30, 0.15], PLANTATION_ROW = [0.11, 0.22, 0.11], CLEARCUT = [0.47, 0.39, 0.27], BRIDGE = [0.36, 0.34, 0.33], QUAY_DARK = [0.46, 0.45, 0.43], HARBOR_B = [0.60, 0.58, 0.55], INDUSTRY_DARK = [0.24, 0.25, 0.28], DIRTY_RIVER = [0.58, 0.47, 0.16], POLLUTED_BANK = [0.42, 0.36, 0.20];
 const TREES_NONE = [0.86, 0.84, 0.78], TREES_SPARSE = [0.78, 0.84, 0.58], TREES_MID = [0.36, 0.62, 0.30], TREES_DENSE = [0.06, 0.26, 0.12];
 const HEALTH_BAD = [0.80, 0.25, 0.18], HEALTH_MID = [0.92, 0.78, 0.30], HEALTH_GOOD = [0.18, 0.60, 0.28];
