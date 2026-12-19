@@ -4281,3 +4281,18 @@ blurred so wide it hardly bent them. A line you drew yourself was followed exact
 Tested with an interstate drawn straight across a lake 40 cells wide. Before, it would have bridged
 the whole lake, about 160 bridge cells. Now it follows the north shore around it, with about 125
 cells within 5 of the shoreline and 6 bridge cells (a river crossing elsewhere on its way).
+
+## Volcanic zone controls kept in step
+
+A volcanic zone's "Next eruption", "Next eruption VEI" and "Next sideways blast" go back to
+automatic after each eruption. But the menus were built once and kept showing the old choice. They
+then disagreed with what the zone would do. Picking the option a menu already showed didn't count
+as a change, so you couldn't set it again. Now:
+
+- **Menus and sliders follow the zone:** each time the zone's readout refreshes, its menus and
+  sliders show what the zone is set to now. A slider you are dragging is left alone.
+- **Type changes show at once:** changing "Eruption type" or "Next eruption" updates the readout's
+  "Next" line straight away, as the VEI menu already did.
+- **Strength and stability re-roll the next size:** the next eruption's size is rolled when the
+  chamber starts filling. Changing "Average strength" or "Stability" now rolls it again, so the next
+  eruption follows what you set.

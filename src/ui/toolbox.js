@@ -10,7 +10,7 @@ import { PRESETS } from '../core/generate.js';
 import { OVERLAYS, sortedOverlays } from '../render/terrainRenderer.js';
 import { ROCKS } from '../core/rocks.js';
 import { ERUPTION_TYPES, INTRUSION_TYPES, stopEruption } from '../sim/volcanism.js';
-import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones } from '../sim/vzones.js';
+import { vzParams, NEXT_TYPES, NEXT_VEI, veiOf, ensureZones, rollNext } from '../sim/vzones.js';
 import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN, hardinessText } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
@@ -984,10 +984,12 @@ export class Toolbox {
       head.append(el('b', '', z.name));
       card.append(head,
         slider('Eruptions per decade', z, 'freq', 0, 10, 0.1, 'How fast the chamber refills: how many eruptions a decade on average (stable zones fewer but bigger).', this),
-        slider('Average strength', z, 'strength', 0.3, 2.5, 0.1, 'How big its eruptions are on average (the size of the Erupt tool), and how deep and big its chamber is.', this, () => { this.app.world.vzKey = null; }),
-        slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this),
-        select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this),
-        select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this),
+        // (the next eruption's size is rolled from these: changing them rolls it again, so the
+        // readout's "Next" follows what you set)
+        slider('Average strength', z, 'strength', 0.3, 2.5, 0.1, 'How big its eruptions are on average (the size of the Erupt tool), and how deep and big its chamber is.', this, () => { this.app.world.vzKey = null; rollNext(z); this.updateZones(); }),
+        slider('Stability', z, 'stability', 0, 1, 0.05, 'Restless (0): small, frequent eruptions. Stable (1): the magma builds up longer and erupts bigger and less often, and giant eruptions are more likely.', this, () => { rollNext(z); this.updateZones(); }),
+        select('Eruption type', types, z, 'type', 'What kind of magma it erupts.', this, () => this.updateZones()),
+        select('Next eruption', NEXT_TYPES, z, 'next', 'Override the type for the next eruption only (then it goes back to the zone\'s type).', this, () => this.updateZones()),
         ((z.nextLateral ??= 'auto'), select('Next sideways blast', { auto: 'By chance', yes: 'Yes', no: 'No' }, z, 'nextLateral', 'Whether the zone\'s next eruption blasts out sideways, as at Mount St Helens: a whole flank of the volcano gives way in a giant landslide, leaving a horseshoe crater, and the blast bursts out through the gap, at full force that way and far beyond (at VEI 6 the rest of the mountain is stripped down too). By chance: more likely the bigger it is (8% at VEI 4, 25% at VEI 5, 40% at VEI 6, × Sideways blast chance under Erupt), and always when a big landslide sets it off. For explosive eruptions only (not basaltic, nor giant ones, which bring the whole mountain down). Goes back to By chance after the eruption.', this, () => this.updateZones())),
         ((z.lateralDir ??= 'auto'), select('Blast direction', Object.assign({ auto: 'Down the steepest flank' }, Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => ['a' + d, `Towards ${d}°`]))), z, 'lateralDir', 'Which way the zone\'s sideways blasts go: down the volcano\'s steepest, lowest flank (as it would), or the way you choose, in degrees the same way as the Wind direction setting. A landslide that sets one off sends it out the side it took away.', this)),
         ((z.nextVEI ??= 'auto'), select('Next eruption VEI', NEXT_VEI, z, 'nextVEI', 'How big the next eruption will be (its Volcanic Explosivity Index), for that eruption only: Rolled lets the zone decide from its Average strength and Stability. The ground swells to match as the chamber fills. VEI 4+ rhyolite blasts the land flat (the whole map at 6+), VEI 7–8 are giant eruptions whose sulfur cools the climate and whose ash darkens the sky.', this, () => this.updateZones())),
@@ -1002,6 +1004,7 @@ export class Toolbox {
         button('Remove', () => { const s = this.app.drawings.shapes.find((q) => q.vzone === z.id); if (s) this.app.drawings.remove(s.id); else { const k = zs.indexOf(z); if (k >= 0) zs.splice(k, 1); this.app.world.vzKey = null; } this.app.world.dirty = true; this.renderZones(); }, '', 'Remove this zone and its outline (what it made stays).', this));
       card.append(row);
       L.append(card);
+      (this.zoneCards ||= new Map()).set(z.id, card);
     }
     this.updateZones();
   }
@@ -1020,6 +1023,11 @@ export class Toolbox {
     for (const z of w.vzones || []) {
       const ro = this.zoneReadouts && this.zoneReadouts.get(z.id);
       if (!ro) continue;
+      // (the zone's menus and sliders show what it is set to now: after an eruption its "next"
+      // choices go back to automatic, and a menu still showing the old choice would neither be
+      // true nor let you pick that choice again; the one you are using is left alone)
+      const card = this.zoneCards && this.zoneCards.get(z.id);
+      if (card) { const a = document.activeElement; for (const r of card.querySelectorAll('[data-sync]')) if (r.sync && !(a && a.tagName === 'INPUT' && r.contains(a))) r.sync(); }
       if (!z.ch) { try { ensureZones(w); } catch { /* none */ } }
       const ch = z.ch;
       if (!ch) { ro.textContent = 'Too small: draw it bigger.'; continue; }
