@@ -4296,3 +4296,19 @@ as a change, so you couldn't set it again. Now:
 - **Strength and stability re-roll the next size:** the next eruption's size is rolled when the
   chamber starts filling. Changing "Average strength" or "Stability" now rolls it again, so the next
   eruption follows what you set.
+
+## Clouds no longer pile up at the map's edges
+
+The weather clouds are placed every 2 seconds where clouds are forming and drift with the wind in
+between. Each placement reset a drift timer but not the drift itself (`c.ox`, `c.oz` in
+`render/effects.js`). So the offset grew for as long as the simulation ran, and every puff was drawn
+farther and farther downwind of the cloud it belonged to. After a few minutes on a 256 map it was
+about 107 cells. In a world left running a long time the clouds, such as the big ones that form
+over an erupting volcano, hung off the map's edges and stayed there. They looked like eruption
+clouds that never cleared.
+
+The drift now starts again with each placement. Tested over 30 seconds at 4× speed, the offset
+stayed under 4 cells.
+
+(Checked at the same time: after a VEI 6 rhyolitic eruption near the map's edge, the pyroclastic
+flows, lahars, surge heat, fires and every layer of the eruption's own ash cloud all cleared.)

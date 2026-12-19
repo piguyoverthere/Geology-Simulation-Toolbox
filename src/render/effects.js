@@ -339,7 +339,10 @@ export class Effects {
         k++;
       }
       for (let j = k; j < c.M; j++) c.anchor[j * 3 + 1] = -9999;
-      c.drift = 0;
+      // (the drift starts again from where the clouds are now: it used to run on and on, so the
+      // puffs were drawn farther and farther downwind of the clouds they belong to, until they hung
+      // off the map's edges and stayed there)
+      c.drift = 0; c.ox = 0; c.oz = 0;
     }
     // Drift gently downwind
     c.drift += dt;
