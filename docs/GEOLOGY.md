@@ -4162,3 +4162,29 @@ then settle on the streams that flow.
 - When several lahars ran before the debris settled, only the last one's area was tidied; and a
   reload during lahars skipped tidying altogether. The areas are now merged and saved.
 - The Sea view toggle is saved with the level.
+
+### One fire at a time, by how hot it burnt
+
+On the **Historic wildfires** overlay, hovering a fire in the list (Climate → Wildfire) now shows
+that fire alone. Every other fire's ground, and every other fire's label, goes plain grey. The
+hovered fire's ground is coloured by how hot it burnt each place: pale yellow where a light surface
+fire crept through, then orange and red, to near-black red where it ran as a crown fire. Each cell
+keeps the strongest flame the last fire to burn it reached (`world.fireHeat`, saved with the level).
+Fires from before this version have no such record and show in plain yellow.
+
+(The whole map is recoloured at once on hover. On bigger maps a frame recolours only a share of the
+rows, which while paused left the hover half drawn, in stripes.)
+
+### Firestorms
+
+Most big fires burn patchily, leaving islands of unburnt forest in damp hollows, on rocky ground and
+in stands of thick-barked trees. A share of them (`fireParams.sweep`, 20%, more in a dry season,
+decided when a fire grows big enough to be named) instead turn into **firestorms**: driven by a
+wind of their own making, they run through grass, brush and forest alike at full heat, climb into
+every crown and spare almost nothing. A firestorm runs for a spell, a few hundred fire steps, until
+its wind drops or turns. Then it burns on as an ordinary fire, patchy at its edges. The fire list
+marks them "firestorm".
+
+Tested by lighting the same fire in the same forest both ways. An ordinary fire left about 25% of
+the ground inside its burn with fuel on it unburnt. A firestorm left 1.5–2%. (Bare rock and water
+inside a burn stay unburnt either way: there is nothing there to burn.)

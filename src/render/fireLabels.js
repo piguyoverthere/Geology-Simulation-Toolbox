@@ -14,7 +14,9 @@ export class FireLabels {
   update() {
     const app = this.app, w = app.world;
     const on = app.renderer.colorMode === 'fires';
-    const fires = on ? (w.fireLog || []).filter((f) => f.name && f.cells).sort((a, b) => b.cells - a.cells) : [];
+    // (while a fire in the fire list is hovered, only its label)
+    const hl = w.fireHighlight;
+    const fires = on ? (w.fireLog || []).filter((f) => f.name && f.cells && (!hl || f.id === hl)).sort((a, b) => b.cells - a.cells) : [];
     const placed = []; // (labels already shown: a smaller fire's label that would overlap one is hidden)
     const seen = new Set();
     const rect = app.gl.domElement.getBoundingClientRect();

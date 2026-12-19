@@ -8,7 +8,7 @@
 // fires ({ id, name, year, endYear, cells, sx, sz, x, z, active, last }). Shown in the *Historic
 // wildfires* overlay, with labels on the named fires, and listed under Climate → Wildfire.
 
-import { seasonParams } from './climate.js';
+import { seasonParams, drySeason } from './climate.js';
 import { fireParams } from './fire.js';
 
 /** Cells a fire must burn before it is given a name. */
@@ -21,6 +21,8 @@ const WORDS = ['Bear', 'Elk', 'Cedar', 'Pine', 'Eagle', 'Wolf', 'Copper', 'Lost'
 function ensure(world) {
   const n = world.N * world.N;
   if (!world.fireScar || world.fireScar.length !== n) world.fireScar = new Uint16Array(n);
+  // (how hot the last fire burnt each cell, 0…255: its strongest flame there)
+  if (!world.fireHeat || world.fireHeat.length !== n) world.fireHeat = new Uint8Array(n);
   if (!world.fireLog) world.fireLog = [];
   if (world.fireCount === undefined) world.fireCount = world.fireLog.reduce((m, f) => Math.max(m, f.id), 0);
 }
@@ -28,9 +30,11 @@ function ensure(world) {
 /** The record of fire `id`, if it is still in the log. */
 export function fireById(world, id) {
   if (!id || !world.fireLog) return null;
-  if (!world._fireIndex || world._fireIndexN !== world.fireLog.length) {
+  // (rebuilt when fires are added or dropped, or the whole log is replaced, as on loading a level)
+  if (!world._fireIndex || world._fireIndexN !== world.fireLog.length || world._fireIndexOf !== world.fireLog) {
     world._fireIndex = new Map(world.fireLog.map((f) => [f.id, f]));
     world._fireIndexN = world.fireLog.length;
+    world._fireIndexOf = world.fireLog;
   }
   return world._fireIndex.get(id) || null;
 }
@@ -60,7 +64,7 @@ function nameFire(world, f) {
 export function trackFires(world) {
   const cells = world.fireCells;
   ensure(world);
-  const N = world.N, F = world.fire, SC = world.fireScar;
+  const N = world.N, F = world.fire, SC = world.fireScar, FH = world.fireHeat;
   world.fireTick = (world.fireTick || 0) + 1;
   const tick = world.fireTick;
   const isActive = (id) => { const f = id && fireById(world, id); return f && f.active ? f : null; };
@@ -69,7 +73,7 @@ export function trackFires(world) {
     for (const i of cells) {
       if (!(F[i] > 0)) continue;
       const own = isActive(SC[i]);
-      if (own) { own.last = tick; addHeat(own, F[i]); continue; }
+      if (own) { own.last = tick; addHeat(own, F[i]); const q = Math.min(255, Math.round(F[i] * 255)); if (q > FH[i]) FH[i] = q; continue; }
       // A newly burning patch: gather it, and look for a fire still going right next to it
       const group = [i];
       SC[i] = TEMP;
@@ -103,9 +107,9 @@ export function trackFires(world) {
         f = { id: world.fireCount, name: null, year: seasonParams.year || 1, endYear: null, cells: 0, sx: 0, sz: 0, x: i % N, z: (i / N) | 0, active: true, t0: tick, last: tick };
         world.fireLog.push(f);
       }
-      for (const j of group) { SC[j] = f.id; f.cells++; f.sx += j % N; f.sz += (j / N) | 0; addHeat(f, F[j]); }
+      for (const j of group) { SC[j] = f.id; FH[j] = Math.min(255, Math.round(F[j] * 255)); f.cells++; f.sx += j % N; f.sz += (j / N) | 0; addHeat(f, F[j]); }
       f.last = tick;
-      if (!f.name && f.cells >= NAME_AT) f.name = nameFire(world, f);
+      if (!f.name && f.cells >= NAME_AT) { f.name = nameFire(world, f); decideSweep(f, tick); }
     }
   }
   // Fires that have gone quiet are out
@@ -126,10 +130,24 @@ export function trackFires(world) {
     const old = new Set(world.fireLog.filter((f) => !f.active && yr - (f.endYear ?? f.year) > keepYears).map((f) => f.id));
     if (old.size) {
       world.fireLog = world.fireLog.filter((f) => !old.has(f.id));
-      for (let i = 0; i < SC.length; i++) if (SC[i] && (old.has(SC[i]) || !fireById(world, SC[i]))) SC[i] = 0;
+      for (let i = 0; i < SC.length; i++) if (SC[i] && (old.has(SC[i]) || !fireById(world, SC[i]))) { SC[i] = 0; FH[i] = 0; }
       world.dirty = true;
     }
   }
+}
+
+/**
+ * Whether a fire that has grown big enough to be named turns into a sweeping, wind-driven
+ * firestorm (fireParams.sweep of them, more in a dry season): one that runs through grass, brush
+ * and forest alike and leaves next to nothing unburnt behind it (see fire.js).
+ */
+function decideSweep(f, tick) {
+  if (f.sweep !== undefined) return;
+  const share = fireParams.sweep ?? 0.2;
+  f.sweep = Math.random() < Math.min(0.8, share * (0.5 + 2.5 * drySeason()));
+  // (the run lasts a spell, a few hundred fire steps, until the wind drops or turns: then it burns
+  // on as an ordinary fire, patchy at its edges)
+  if (f.sweep) { f.sweepFrom = tick; f.sweepFor = Math.round(120 + Math.random() * 240); }
 }
 
 // Fire intensity: how hot each fire ran, from the flame intensity of every cell on every step it
@@ -161,7 +179,7 @@ export function clearFireHistory(world) {
   ensure(world);
   const keep = new Set(world.fireLog.filter((f) => f.active).map((f) => f.id));
   const SC = world.fireScar;
-  for (let i = 0; i < SC.length; i++) if (!keep.has(SC[i])) SC[i] = 0;
+  for (let i = 0; i < SC.length; i++) if (!keep.has(SC[i])) { SC[i] = 0; world.fireHeat[i] = 0; }
   world.fireLog = world.fireLog.filter((f) => keep.has(f.id));
   world.fireCount = world.fireLog.reduce((m, f) => Math.max(m, f.id), 0);
   world._fireIndex = null;
@@ -244,7 +262,8 @@ export function mergeFires(world) {
         else if (bb) box.set(A.id, bb);
         box.delete(B.id);
         log.splice(b, 1);
-        if (!A.name && A.cells >= NAME_AT) A.name = nameFire(world, { ...A, x: Math.round(A.sx / A.cells), z: Math.round(A.sz / A.cells) });
+        A.sweep = A.sweep || B.sweep;
+        if (!A.name && A.cells >= NAME_AT) { A.name = nameFire(world, { ...A, x: Math.round(A.sx / A.cells), z: Math.round(A.sz / A.cells) }); decideSweep(A, world.fireTick); }
         merged = true;
         break;
       }

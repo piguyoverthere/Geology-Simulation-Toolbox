@@ -448,7 +448,15 @@ export class TerrainRenderer {
           // their own colour, small ones a dull brown, fires still burning orange) over pale ground
           const fid = F.fireScar ? F.fireScar[i] : 0;
           col = mix(FIRE_BG_LO, FIRE_BG_HI, Math.min(1, F.vegetation[i]), S3);
-          if (fid) mix(col, fireColor(w, fid, FIRE_TMP), 0.85, col);
+          if (w.fireHighlight) {
+            // (the fire the mouse is over in the fire list, alone: its ground coloured by how hot
+            // it burnt there, everything else plain grey)
+            mix(col, ONE_LIGHT, 0.6, col);
+            if (fid === w.fireHighlight) {
+              const q = F.fireHeat ? F.fireHeat[i] / 255 : 0;
+              if (q > 0) fireHeatColor(q, col); else { col[0] = FIRE_HL[0]; col[1] = FIRE_HL[1]; col[2] = FIRE_HL[2]; }
+            }
+          } else if (fid) mix(col, fireColor(w, fid, FIRE_TMP), 0.85, col);
           shade(col, 0.72 + 0.28 * ny, col);
         } else if (mode === 'parasites') {
           // Tree parasites: forest pale green; bark beetles orange-red (stronger = heavier attack),
@@ -1136,6 +1144,7 @@ export class TerrainRenderer {
       fireGuard: null,
       firePoppy: null,
       fireScar: null,
+      fireHeat: null,
       fireSmoke: null,
       fireweed: null,
       fishStock: null,
@@ -1260,6 +1269,7 @@ export class TerrainRenderer {
     F.fireGuard = w.fireGuard;
     F.firePoppy = w.firePoppy;
     F.fireScar = w.fireScar;
+    F.fireHeat = w.fireHeat;
     F.fireSmoke = w.fireSmoke;
     F.fireweed = w.fireweed;
     F.fishStock = w.fishStock;
@@ -1482,6 +1492,17 @@ const LU_CORE = [0.55, 0.10, 0.12];
 const CORE_STREET = [0.34, 0.34, 0.36], CORE_BLOCK = [0.52, 0.51, 0.50], CORE_ROOF = [0.42, 0.36, 0.34];
 const FU_NONE = [0.86, 0.84, 0.78], FU_SOME = [0.45, 0.66, 0.40], FU_RICH = [0.40, 0.22, 0.55], FU_ROT = [0.95, 0.62, 0.20], FU_KILL = [0.80, 0.18, 0.12];
 const FF_BG = [0.74, 0.78, 0.70], FF_ASH = [0.62, 0.58, 0.54], FF_BIG = [0.30, 0.29, 0.29], FF_FIRE = [0.95, 0.35, 0.10], FF_WEED = [0.85, 0.20, 0.62], FF_POPPY = [0.98, 0.58, 0.10];
+// How hot a fire burnt a cell (0…1), for the hovered fire on the Historic wildfires overlay: a
+// cool creeping surface fire pale yellow, through orange and red, to the near-black red of a crown fire
+export const FIRE_HEAT_RAMP = [[0, [1.0, 0.93, 0.55]], [0.35, [0.99, 0.70, 0.20]], [0.6, [0.90, 0.30, 0.08]], [0.85, [0.62, 0.06, 0.08]], [1, [0.30, 0.02, 0.08]]];
+export function fireHeatColor(q, out) {
+  const R = FIRE_HEAT_RAMP;
+  let k = 1;
+  while (k < R.length - 1 && q > R[k][0]) k++;
+  const [a0, c0] = R[k - 1], [a1, c1] = R[k], t = Math.max(0, Math.min(1, (q - a0) / (a1 - a0)));
+  for (let c = 0; c < 3; c++) out[c] = c0[c] + (c1[c] - c0[c]) * t;
+  return out;
+}
 const FISH_LAND = [0.70, 0.70, 0.68], FISH_GONE = [0.80, 0.20, 0.15], FISH_LOW = [0.95, 0.80, 0.30], FISH_FULL = [0.10, 0.30, 0.65], FISH_RESERVE = [0.20, 0.80, 0.50], POL_NONE = [0.55, 0.55, 0.57], POL_FULL = [1.0, 0.80, 0.15], POL_FIELD = [0.35, 0.22, 0.10], FUEL_NONE = [0.80, 0.80, 0.78], FUEL_LOW = [0.35, 0.65, 0.35], FUEL_MID = [0.95, 0.80, 0.25], FUEL_HIGH = [0.80, 0.15, 0.10], FUEL_GUARD = [0.20, 0.40, 0.90], CARB_LOW = [0.90, 0.88, 0.80], CARB_MID = [0.55, 0.70, 0.35], CARB_HIGH = [0.05, 0.22, 0.12], GW_DRY = [0.86, 0.76, 0.55], GW_MID = [0.55, 0.72, 0.80], GW_FULL = [0.10, 0.28, 0.62], GW_SAME = [0.84, 0.86, 0.88], GW_DOWN = [0.80, 0.15, 0.12], GW_SUNK = [0.25, 0.10, 0.08], POP_BG = [0.55, 0.56, 0.58], POP_HEAT = [[0.25, 0.10, 0.45], [0.80, 0.15, 0.25], [0.98, 0.55, 0.10], [1.0, 0.95, 0.60]], ONE_LIGHT = [0.86, 0.86, 0.88], ONE_DARK = [0.26, 0.27, 0.30], FOOTPATH = [0.80, 0.68, 0.48], INVASIVE = [0.10, 0.26, 0.28], INV_OPEN = [0.86, 0.85, 0.80], INV_NATIVE = [0.30, 0.62, 0.30], INV_FULL = [0.66, 0.16, 0.38], MINE_A = [0.30, 0.27, 0.25], MINE_B = [0.38, 0.33, 0.29], SPOIL = [0.70, 0.48, 0.26], DEGRADED = [0.82, 0.72, 0.52], AIR_CLEAN = [0.86, 0.90, 0.92], DIS_HEALTHY = [0.55, 0.70, 0.52], FIRE_BG_LO = [0.86, 0.84, 0.80], FIRE_BG_HI = [0.70, 0.78, 0.68], FIRE_TMP = [0, 0, 0], FIRE_HL = [1.0, 0.85, 0.2], BASALT_FLOW = [0.13, 0.12, 0.12], LICHEN = [0.52, 0.56, 0.47], PAR_DEAD = [0.55, 0.50, 0.46], PAR_ROT = [0.52, 0.30, 0.62], PAR_DISEASE = [0.88, 0.78, 0.25], PAR_BEETLE = [0.90, 0.30, 0.12], AIR_DIRTY = [0.35, 0.28, 0.22];
 const LU_OPEN = [0.86, 0.85, 0.80], LU_WILD = [0.62, 0.70, 0.56], LU_IRRIGATED = [0.55, 0.80, 0.45], LU_FELLED = [0.70, 0.60, 0.36], LU_EDGE = [0.02, 0.18, 0.06], LU_RESTING = [0.56, 0.80, 0.56];
 const BOULDER = [0.56, 0.55, 0.52];

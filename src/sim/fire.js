@@ -33,6 +33,7 @@ export const fireParams = {
   minFuel: 0.12,    // cover below this cannot carry fire
   deadFuel: 1,      // how much dead and sick forest (snags, logs, needles dropped by trees parasites are killing) adds to the fuel
   resiliency: 0,
+  sweep: 0.2,       // share of big fires that become sweeping, wind-driven firestorms (more in a dry season): they leave almost nothing unburnt
   historyYears: 30, // fires out for longer than this are dropped from the fire history and the Historic wildfires map (0 = keep all)
   mergeGap: 4,      // fires burning at the same time this close (cells) count as one (Fire history)    // how much a big fire shrugs off rain (0 = rain puts any fire out as well; 1+ = big fires burn on through it)
 };
@@ -96,7 +97,11 @@ export function fireStep(world, dt) {
   const needlesAt = (j) => df * Math.max(BBf ? BBf[j] : 0, 0.7 * (DLf ? DLf[j] : 0), 0.5 * (RRf ? RRf[j] : 0)) * (CFf ? 0.4 + 0.6 * CFf[j] : 1);
   const coverAt = (j) => Math.min(1, V[j] + 0.7 * deadAt(j) + 0.3 * needlesAt(j));
   const burntSoFar = new Map();
-  for (const f of world.fireLog || []) if (f.active) burntSoFar.set(f.id, f.cells || 0);
+  // Sweeping fires (fireHistory.js decides which): a wind-driven firestorm that runs through grass,
+  // brush and forest alike at full heat, so it leaves next to no unburnt islands behind it
+  const sweeping = new Set();
+  const tick = world.fireTick || 0;
+  for (const f of world.fireLog || []) if (f.active) { burntSoFar.set(f.id, f.cells || 0); if (f.sweep && tick - (f.sweepFrom ?? tick) < (f.sweepFor ?? 240)) sweeping.add(f.id); }
   cells.length = 0;
   let any = false;
 
@@ -106,6 +111,7 @@ export function fireStep(world, dt) {
       const hotLava = L[i] > 0.02 && T[i] > 0.25;
       if (F[i] <= 0 && !hotLava) continue;
       any = true;
+      const sw = sweeping.size > 0 && SCAR && sweeping.has(SCAR[i]);
 
       // Snow smothers fire completely
       if (F[i] > 0 && SN && SN[i] > SNOWED) { F[i] = 0; continue; }
@@ -114,14 +120,14 @@ export function fireStep(world, dt) {
         // what the fuel can sustain (a grass fire never gets as hot as a crown fire)
         if (D[i] > 0.05) F[i] -= (dt * 6) / resist(i);
         else if (rainingAt(i)) F[i] -= (dt * 1.2) / (resist(i) * bigFire); // (a big fire makes its own weather: rain hardly reaches it)
-        else F[i] = Math.min(Math.min(1, 0.2 + V[i] * 1.2 + 0.9 * deadAt(i) + 0.5 * needlesAt(i)), F[i] + dt * 2);
+        else F[i] = Math.min(Math.min(1, 0.2 + V[i] * 1.2 + 0.9 * deadAt(i) + 0.5 * needlesAt(i) + (sw ? 0.35 : 0)), F[i] + dt * 2);
         // Firefighters: near a town (world.fireGuard) small fires are put out (a big one overwhelms them)
         if (GD && GD[i] > 0) F[i] -= dt * 5 * GD[i] * (cells.length > 300 ? 0.2 : 1);
         // A surface fire (light fuel): the undergrowth burns, the trees live and the stand keeps its
         // age; it dies down once the fuel is gone
         // (light fuel only saves a stand while the fire is not running hard, and heavy dead wood or
         // a fierce flame front carries it into the crowns anyway)
-        const crowning = hard > 0.4 + 0.45 * survivor(i) || deadAt(i) > 0.25 || needlesAt(i) > 0.35;
+        const crowning = sw || hard > 0.4 + 0.45 * survivor(i) || deadAt(i) > 0.25 || needlesAt(i) > 0.35;
         if (!crowning && FU && FU[i] < 0.35 && V[i] > 0.5) {
           FU[i] = Math.max(0, FU[i] - dt * 0.8 * F[i]);
           V[i] = Math.max(Math.min(V[i], 0.68), V[i] - p.burnRate * dt * F[i] * 0.1); // (the canopy stays: still forest)
@@ -132,7 +138,7 @@ export function fireStep(world, dt) {
         } else if (FPR && FPR[i] > 0.15 && V[i] > 0.5 && (crowning
           // (a crown fire takes nearly everything: only the odd thick-barked stand in a damp hollow
           // comes through it, leaving the unburnt islands a big burn is left dotted with)
-          ? survivor(i) < 0.16 * FPR[i] * (1 - 0.5 * Math.min(1, hard))
+          ? survivor(i) < (sw ? 0.025 : 0.16) * FPR[i] * (1 - 0.5 * Math.min(1, hard))
           : fireSize < megafire && !(SCAR && (burntSoFar.get(SCAR[i]) || 0) >= megaBurnt) || survivor(i) < 0.2 * FPR[i])) {
           // (in a megafire only about a third of even the thickest-barked stands live through it)
           // Fire-resistant trees (thick bark, crowns high above the flames): in a smaller fire the
@@ -209,7 +215,11 @@ export function fireStep(world, dt) {
         const uphill = 1 + Math.min(2, Math.max(0, H[j] - H[i]) * 1.5);
         const diag = k < 4 ? 1 : 0.7;
         // Late-summer fire season: bone-dry fuels let fire run several times faster
-        const chance = hotLava ? 0.5 * fuel : p.spread * dt * heat * fuel * damp * uphill * diag * (1 + 4 * drought);
+        // (a sweeping fire: driven by its own wind, it carries through grass and brush as readily as
+        // through forest, and the damp only slows it)
+        const chance = hotLava ? 0.5 * fuel
+          : sw ? p.spread * dt * Math.max(0.6, heat) * Math.max(fuel, 0.55) * Math.max(0.5, damp) * uphill * diag * 3.5 * (1 + 2 * drought)
+          : p.spread * dt * heat * fuel * damp * uphill * diag * (1 + 4 * drought);
         if (Math.random() < chance) ignite[j] = 1;
       }
       // Spotting: in the fire season, burning embers blow downwind and start new fires ahead of the

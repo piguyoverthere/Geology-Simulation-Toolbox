@@ -702,11 +702,13 @@ export class Toolbox {
       const sw = el('span', 'tb-swatch');
       sw.style.background = rgb(fireColor(w, f.id, [0, 0, 0]));
       const fi = fireIntensity(f);
-      row.append(sw, el('span', 'tb-animal-name', `${f.name}${f.active ? ' (burning)' : ''}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells${fi ? ` · intensity ${fi.index.toFixed(1)}` : ''}`));
-      row.title = `Fire #${f.id}: started in year ${f.year}${f.active ? ', still burning' : f.endYear ? `, out in year ${f.endYear}` : ''}; ${f.cells} cells burnt.${fi ? ` Intensity ${fi.index.toFixed(1)}/10 (${fi.word}): ${fi.crown}% of it burnt as a crown fire.` : ''} Hover to light up its ground on the map.`;
+      row.append(sw, el('span', 'tb-animal-name', `${f.name}${f.active ? ' (burning)' : ''}`), el('span', 'tb-animal-status', `#${f.id} · yr ${f.year} · ${f.cells} cells${fi ? ` · intensity ${fi.index.toFixed(1)}` : ''}${f.sweep ? ' · firestorm' : ''}`));
+      row.title = `Fire #${f.id}: started in year ${f.year}${f.active ? ', still burning' : f.endYear ? `, out in year ${f.endYear}` : ''}; ${f.cells} cells burnt.${fi ? ` Intensity ${fi.index.toFixed(1)}/10 (${fi.word}): ${fi.crown}% of it burnt as a crown fire.` : ''}${f.sweep ? ' A firestorm: it swept the land, leaving almost nothing unburnt.' : ''} Hover to show it alone on the map, coloured by how hot it burnt each place (on the Historic wildfires overlay: pale yellow a light surface fire, through orange and red, to dark red a crown fire).`;
       // (hovering a fire lights up the ground it burnt)
-      row.addEventListener('mouseenter', () => { w.fireHighlight = f.id; w.dirty = true; });
-      row.addEventListener('mouseleave', () => { if (w.fireHighlight === f.id) { w.fireHighlight = 0; w.dirty = true; } });
+      // (the whole map recoloured at once: on bigger maps a frame recolours only a share of the rows,
+      // which while paused would leave the change half drawn, in stripes)
+      row.addEventListener('mouseenter', () => { w.fireHighlight = f.id; w.dirty = true; this.app.renderer.update(true); });
+      row.addEventListener('mouseleave', () => { if (w.fireHighlight === f.id) { w.fireHighlight = 0; w.dirty = true; this.app.renderer.update(true); } });
       L.append(row);
     }
   }
