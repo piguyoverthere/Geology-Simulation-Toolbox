@@ -14,6 +14,7 @@ import { addSiltAt } from './waterQuality.js';
 import { waterParams } from './water.js';
 import { thermalParams, thermalStep } from './thermal.js';
 import { breachDepressions } from '../core/grid.js';
+import { logPop, logPopEvent } from './popLog.js';
 
 export const landslideParams = {
   enabled: true,
@@ -234,6 +235,7 @@ export function despikeArea(world, cx, cz, r) {
 /** Move debris avalanches: they run downhill, slow on gentle ground and pile up as a debris fan. */
 export function debrisStep(world, dt) {
   const N = world.N, D = world.debris;
+  world.debrisTick = (world.debrisTick || 0) + 1;
   if (!D.length) {
     // (lahars that were running when the level was saved: tidy their ravines now)
     if (world.laharArea) { const L = world.laharArea; world.laharArea = null; despikeArea(world, L.x, L.z, L.r); world.dirty = true; }
@@ -291,7 +293,9 @@ export function debrisStep(world, dt) {
         world.vegetation[i] *= 0.4; if (world.forestAge) world.forestAge[i] = 0;
         world.water[i] += 0.05 * load;
       }
-      for (const t of world.towns || []) if (Math.hypot(t.x - p.x, t.z - p.z) < r + 2) t.pop *= 0.97;
+      // (a town in a lahar's path loses some of its people: once a step however many parcels of the
+      // mudflow reach it, so a big lahar doesn't take 3% over and over in the same step)
+      for (const t of world.towns || []) if (t.laharStep !== world.debrisTick && Math.hypot(t.x - p.x, t.z - p.z) < r + 2) { t.laharStep = world.debrisTick; const b = t.pop; t.pop *= 0.97; logPop(world, t, 'lahar', t.pop - b); logPopEvent(world, t, 'lahars ran through it'); }
     }
     // Debris that runs into the sea churns up a cloud of mud
     if (!out && world.meanSea > -999 && world.sampleHeight(p.x, p.z) < world.meanSea + 0.5) addSiltAt(world, p.x, p.z, load * 0.6, r + 3);

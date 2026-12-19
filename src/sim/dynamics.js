@@ -23,6 +23,7 @@ import { ecoParams, newAnimal, animalField, canLive, ensureEcology } from './eco
 import { civParams } from './civilization.js';
 import { SPECIES, treeShares } from './species.js';
 import { seedBankStep } from './seedBank.js';
+import { logPop, logPopEvent } from './popLog.js';
 
 export const dynParams = {
   floods: true, floodRate: 1,     // river floods in storms and wet seasons
@@ -137,7 +138,7 @@ function floodStep(world, news) {
       if (top > H[i] - 0.05 && rnd() < 0.05) {
         H[i] -= LV[i]; world.prevHeight[i] = H[i]; LV[i] = 0;
         const t = (world.towns || []).find((u) => u.num === world.civOwner[i]);
-        if (t && !t.breachNews) { t.breachNews = true; t.pop *= 0.97; news.push(`The levee at ${t.name} has breached`); }
+        if (t && !t.breachNews) { t.breachNews = true; const b = t.pop; t.pop *= 0.97; logPop(world, t, 'levee', t.pop - b); logPopEvent(world, t, 'its levee breached'); news.push(`The levee at ${t.name} has breached`); }
       }
     }
     if (!(world.flood > 0)) for (const t of world.towns) t.breachNews = false;
@@ -324,7 +325,7 @@ function quakeStep(world, news) {
     const d = Math.hypot(t.x - ex, t.z - ez);
     if (d > R * 1.5) continue;
     const loss = Math.min(0.15, 0.03 * (M - 5) * (1 - d / (R * 1.5)));
-    t.pop *= 1 - loss; hit++;
+    { const b = t.pop; t.pop *= 1 - loss; logPop(world, t, 'quake', t.pop - b); if (loss > 0.03) logPopEvent(world, t, 'shaken by an earthquake'); } hit++;
   }
   // Undersea: a tsunami
   let tsunami = false;
@@ -347,7 +348,7 @@ function quakeStep(world, news) {
     }
     for (const t of world.towns || []) {
       const d = Math.hypot(t.x - ex, t.z - ez);
-      if (d < reach && H[t.z * N + t.x] < sea + run * (1 - d / (reach + 1))) t.pop *= 0.8;
+      if (d < reach && H[t.z * N + t.x] < sea + run * (1 - d / (reach + 1))) { const b = t.pop; t.pop *= 0.8; logPop(world, t, 'tsunami', t.pop - b); logPopEvent(world, t, 'struck by a tsunami'); }
     }
   }
   world.lastQuake = { M: Math.round(M * 10) / 10, x: ex, z: ez, year: seasonParams.year || 1, tsunami };
@@ -714,7 +715,7 @@ function heatStep(world) {
     }
     for (const t of world.towns || []) {
       const s = AP[t.z * N + t.x];
-      if (s > 0.6) t.pop *= 1 - 0.003 * Math.min(1, s - 0.6); // (smog sickens people)
+      if (s > 0.6) { const b = t.pop; t.pop *= 1 - 0.003 * Math.min(1, s - 0.6); logPop(world, t, 'smog', t.pop - b); } // (smog sickens people)
     }
   }
 }

@@ -15,6 +15,7 @@ import { FAULT_TYPES } from '../sim/tectonics.js';
 import { SPECIES, OPEN, hardinessText } from '../sim/species.js';
 import { DISEASES, DISEASE_BY_ID } from '../sim/disease.js';
 import { NAME_AT, fireColor, fireIntensity } from '../sim/fireHistory.js';
+import { POP_CAUSES } from '../sim/popLog.js';
 import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
@@ -511,6 +512,14 @@ export class Toolbox {
       this.townList,
     );
     this.renderTowns();
+    // Population log: what is changing each town's population, year by year (expandable)
+    this.popLogBox = el('details', 'tb-poplog');
+    const pls = el('summary', '', 'Population log');
+    this.popLogBody = el('div', 'tb-poplog-body');
+    this.popLogBox.append(pls, this.popLogBody);
+    this.helpOn(pls, '<b>Population log</b> — what has been changing each town\'s population, year by year, newest first: births and newcomers, people leaving when there are more than the land feeds, moving between towns, settlers sent out, and the disasters (wildfire, flood, lava, the sea, epidemics, earthquakes…), with how many people each gained or cost it. Those who fled a disaster are counted again when they come back.');
+    this.popLogBox.addEventListener('toggle', () => { this.popLogKey = null; this.renderPopLog(); });
+    civ.append(this.popLogBox);
     civ.append(el('div', 'tb-legend-sub', 'Footpaths'), this.pathList);
     this.renderFootpaths();
     const view = this.section('View', false);
@@ -843,12 +852,43 @@ export class Toolbox {
     }
   }
 
+  /** The population log (Civilization → Population log), while it is open. */
+  renderPopLog() {
+    const box = this.popLogBox, B = this.popLogBody;
+    if (!box || !box.open) return;
+    const L = this.app.world.popLog || [];
+    const key = `${L.length}|${L.length ? JSON.stringify(L[L.length - 1]) : ''}`;
+    if (key === this.popLogKey) return;
+    this.popLogKey = key;
+    B.innerHTML = '';
+    if (!L.length) { B.append(el('div', 'tb-note', 'Nothing yet: the log fills in as towns grow, shrink, move and meet disasters.')); return; }
+    const fmt = (v) => `${v > 0 ? '+' : '−'}${Math.abs(v) >= 1000 ? `${(Math.abs(v) / 1000).toFixed(1)}k` : Math.round(Math.abs(v))}`;
+    const order = Object.keys(POP_CAUSES);
+    let year = null, shown = 0;
+    for (let k = L.length - 1; k >= 0 && shown < 160; k--) {
+      const e = L[k];
+      if (e.y !== year) { year = e.y; B.append(el('div', 'tb-poplog-year', `Year ${year}`)); }
+      const parts = order.filter((c) => e.c[c] && Math.abs(e.c[c]) >= 0.5).sort((a, b) => Math.abs(e.c[b]) - Math.abs(e.c[a]));
+      if (!parts.length && !(e.e && e.e.length)) continue;
+      const net = Object.values(e.c).reduce((s, v) => s + v, 0);
+      const row = el('div', 'tb-poplog-row');
+      const head = el('div', 'tb-poplog-head');
+      head.append(el('span', 'tb-poplog-town', e.n), el('span', `tb-poplog-net ${net >= 0 ? 'up' : 'down'}`, Math.abs(net) >= 0.5 ? fmt(net) : '±0'));
+      row.append(head);
+      if (e.e && e.e.length) row.append(el('div', 'tb-poplog-events', e.e.join('; ')));
+      if (parts.length) row.append(el('div', 'tb-poplog-causes', parts.map((c) => `${POP_CAUSES[c]} ${fmt(e.c[c])}`).join(' · ')));
+      B.append(row);
+      shown++;
+    }
+  }
+
   /** Redraw the population graphs (sparklines, and the expanded charts that are open). */
   drawGraphs() {
     const w = this.app.world, hist = w.popHistory || {};
     this.updateDiseaseCounts();
     // Towns (rebuild the list when towns come and go)
     if ((w.towns || []).map((t) => t.id).join(',') !== this.townKey) this.renderTowns();
+    this.renderPopLog();
     for (const g of this.townGraphs || []) {
       const fmtP = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
       g.val.textContent = fmtP(g.t.pop);

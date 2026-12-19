@@ -639,8 +639,8 @@ export class TerrainRenderer {
           shade(col, 0.72 + 0.28 * ny, col);
         } else {
           col = this.naturalColor(h, slope, tan, h - BASE[i], DD[i], i);
-          // Stained, fouled banks along polluted rivers
-          if (F.riverPollution && F.riverPollution[i] > 0.05 && DD[i] < 0.1) mix(col, POLLUTED_BANK, Math.min(0.5, Math.sqrt(F.riverPollution[i]) * 0.45), col);
+          // (no stained banks: pollution washing off fields, streets and works runs unseen through the
+          // ground and the runoff to the rivers and the sea, and shows only in their water)
           // Forest taken over by the invasive pine: a darker, bluer, uniform green
           if (F.invasive && F.invasive[i] > 0.05 && F.vegetation[i] > 0.5 && !(F.landUse && F.landUse[i])) mix(col, INVASIVE, Math.min(0.6, F.invasive[i] * 0.6), col);
           // Land worn out by overgrazing: bare, sandy, desert-like
@@ -737,7 +737,6 @@ export class TerrainRenderer {
         this.wPos[i3] = x - off;
         this.wPos[i3 + 2] = z - off;
         // Thin runoff films just darken the ground; draw a water surface only where it's a real stream/lake
-        const dirtyStream = mode !== 'landuse' && F.riverPollution && F.riverPollution[i] > 0.05 && d > 0.02;
         // (hysteresis: water comes into view above 0.1 deep and only goes again below 0.06, so a
         // sheet hovering around the line doesn't blink)
         if (!this.wVis || this.wVis.length !== D.length) this.wVis = new Uint8Array(D.length);
@@ -752,7 +751,7 @@ export class TerrainRenderer {
         const sheetK = h < sea || bigRiver ? 1
           : (RIN && RIN[i] > 0 ? 1 : visK) * (still ? 1 : 1 + 9 * smooth(0.04, 0.2, tan));
         this.wVis[i] = d > 0.1 * sheetK ? 1 : d < 0.06 * sheetK ? 0 : this.wVis[i];
-        if ((this.wVis[i] || dirtyStream) && ice < 0.2 && (this.showSea || !(h < sea))) { // (meltwater under a glacier stays hidden)
+        if (this.wVis[i] && ice < 0.2 && (this.showSea || !(h < sea))) { // (meltwater under a glacier stays hidden)
           this.wPos[i3 + 1] = h + d;
           const mud = Math.min(1, (S[i] / Math.max(d, 0.05)) * 4);
           const deep = Math.min(1, d / 6);
@@ -810,8 +809,9 @@ export class TerrainRenderer {
             const b = BRIDGE;
             this.wCol[i4] = b[0] * b[0]; this.wCol[i4 + 1] = b[1] * b[1]; this.wCol[i4 + 2] = b[2] * b[2]; this.wCol[i4 + 3] = 0.97;
           }
-          // (polluted river water is murky: opaque even in a thin stream, so it shows)
-          if (mode !== 'landuse' && !isSea && F.riverPollution && F.riverPollution[i] > 0.05) this.wCol[i4 + 3] = Math.max(this.wCol[i4 + 3], Math.min(0.92, 0.55 + Math.sqrt(F.riverPollution[i]) * 0.5));
+          // (polluted river water is murky: a little more opaque, in rivers and lakes deep enough to
+          // show at all; it no longer makes thin runoff over the land show as brown sheets)
+          if (mode !== 'landuse' && !isSea && d > 0.3 && F.riverPollution && F.riverPollution[i] > 0.05) this.wCol[i4 + 3] = Math.max(this.wCol[i4 + 3], Math.min(0.85, 0.45 + Math.sqrt(F.riverPollution[i]) * 0.4));
           // (the mangrove canopy stands above the tide)
           if (F.mangrove && F.mangrove[i] > 0.05) this.wCol[i4 + 3] *= 1 - 0.85 * Math.min(1, F.mangrove[i] * 1.2);
           // (the temperature map colours the sea by its water temperature: let it show through)

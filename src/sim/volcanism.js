@@ -30,6 +30,7 @@ import { ensureQuality } from './waterQuality.js';
 import { createNoise2D, fbm } from '../core/noise.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
+import { logPop, logPopEvent } from './popLog.js';
 
 export const ERUPTION_TYPES = {
   basaltic: {
@@ -722,7 +723,7 @@ function blastRing(world, ev, r0, r1) {
   }
   for (const t of world.towns || []) {
     const d = Math.hypot(t.x - v.x, t.z - v.z);
-    if (d >= r0 && d < r1) t.pop *= 1 - Math.min(0.9, 0.9 * Math.max(0, 1 - d / Math.max(R, N * 0.3)) + 0.1);
+    if (d >= r0 && d < r1) { const b = t.pop; t.pop *= 1 - Math.min(0.9, 0.9 * Math.max(0, 1 - d / Math.max(R, N * 0.3)) + 0.1); logPop(world, t, 'eruption', t.pop - b); logPopEvent(world, t, 'hit by an eruption'); }
   }
   world.dirty = true;
 }

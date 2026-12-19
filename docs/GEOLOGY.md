@@ -4188,3 +4188,68 @@ marks them "firestorm".
 Tested by lighting the same fire in the same forest both ways. An ordinary fire left about 25% of
 the ground inside its burn with fuel on it unburnt. A firestorm left 1.5–2%. (Bare rock and water
 inside a burn stay unburnt either way: there is nothing there to burn.)
+
+## Towns that last, and the population log
+
+### Disasters reach a town by how much of it they cover
+
+A town used to lose a share of its people for every one of its streets under fire or flood, added
+up cell by cell, so a wildfire across a small village's twenty streets could kill most of it in one
+step. In one test run, one town in four died out within 26 years that way. Now a disaster is
+weighed by the share of the town it covers. Most people get out of its way and come home once it's
+over. A few are killed:
+
+| on the town | killed a step (whole town covered) | fled |
+|---|---|---|
+| wildfire | 3% | 30% |
+| flood | 0.8% | 12% |
+| the sea coming in | 2% | 25% |
+| lava | 12% | 40% |
+
+Those who fled (`t.displaced`) come back once the danger is gone, about 12% of them a step. A town
+is abandoned only when there are fewer than 8 people left with nobody due back. A burnt field is
+sown again the next season and yields 65% of a good one, not 20%. A lahar costs a town 3% of its
+people once a step, however many parcels of mud reach it.
+
+Tested on a 94-cell wildfire over a 90-person town, which kept growing. Then a town's streets were
+held under water for 25 steps: about 30 people fled each year, 1–2 were killed, and all came back
+within a year of the water going down.
+
+### Population log
+
+**Life → Civilization → Population log** (expandable) lists, year by year with the newest first,
+what changed each town's population and by how much:
+
+- births and newcomers, and people leaving when there are more than the land feeds;
+- moving between towns, and settlers sent out to found villages;
+- wildfire, flood, the sea, lava, eruptions, lahars, earthquakes, tsunamis, levee breaches;
+- epidemics, smoke, smog, clearing the invasive pine;
+- people who fled a disaster, and those who came back.
+
+Events such as a town's founding, its abandonment, an outbreak or a disaster that cost it a fifth
+of its people are listed with them. The log (`world.popLog`, from `sim/popLog.js`) keeps 40 years
+and is saved with the level.
+
+## Pollution unseen on land
+
+Pollution washing off fields, streets and works no longer stains the river banks or shows thin
+runoff over the land as brown sheets. It runs unseen through the ground and the runoff to the
+rivers and the sea. It shows only in their water: rivers and lakes deep enough to be drawn at all,
+and plumes at sea. The pollution overlays still show all of it.
+
+## Grassland seeded by the wind
+
+Open grassland that could carry forest turned to forest only within about 4 cells of a forest edge,
+because tree seed reached no farther. Beyond that it regrew at 15% of the normal rate and could stay
+grassland for many decades. The light seed of the pioneer trees (birch, aspen, willow, pine) now
+reaches about 14 cells on the wind, more thinly. Any forest sheds seed, with a healthy one shedding
+more, and the slowest regrowth far from forest is 30% of normal, not 15%. On a test map, 76% of
+grassland that could carry forest had been held below half rate; 38% now is.
+
+## Smoother running
+
+The vegetation step, about 45 ms on a 256 map, ran all at once every tenth tick, together with
+other steps on that tick, which made a regular hitch. Its two halves now run on ticks of their own:
+the climate the plants feel (temperature, rain, snow, moisture), then three ticks later the growing.
+With four towns on the map, the slowest ticks went from about 85 ms to about 55 ms, against a
+median of about 33 ms.

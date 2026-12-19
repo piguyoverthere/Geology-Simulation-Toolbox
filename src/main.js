@@ -1095,11 +1095,12 @@ class App {
     // Landslides keep pace with the water: faster sim speed means more relaxation per frame
     if (this.sim.thermal && this.simFrame % 2 === 0) thermalStep(this.world, null, Math.min(1, 0.25 * this.sim.substeps / 6 * 2));
     if (this.simFrame % 10 === 0) {
-      if (this.sim.vegetation) vegetationStep(this.world); // also refreshes temperature
+      if (this.sim.vegetation) vegetationStep(this.world, 'climate'); // (temperature, rain, snow; the growing itself is three frames on)
       else { updateTemperature(this.world); updatePrecip(this.world); updateSnow(this.world, 1, true); } // terrain may have changed
       if (seasonParams.enabled || this.seasonWasOn) this.world.dirty = true;
       this.seasonWasOn = seasonParams.enabled;
     }
+    if (this.simFrame % 10 === 3 && this.sim.vegetation && this.simFrame > 3) vegetationStep(this.world, 'grow');
     // (the other every-ten-frames steps each on a frame of its own, so no one frame carries them all)
     if (this.simFrame % 10 === 1) { phenologyStep(this.world); glacierBalance(this.world); }
     if (this.simFrame % 6 === 4) flourStep(this.world); // (glacial flour carried down the meltwater rivers)

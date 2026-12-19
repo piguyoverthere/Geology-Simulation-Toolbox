@@ -32,6 +32,7 @@ import { dynParams, cropHealth } from './dynamics.js';
 import { tourismFor } from './vzones.js';
 import { FOREST_TYPES } from './forests.js';
 import { BIOMES, classifyBiome } from '../render/biomes.js';
+import { logPop, logPopEvent } from './popLog.js';
 
 export const civParams = {
   enabled: true,
@@ -1368,11 +1369,13 @@ export function foundTown(world, i, pop = 60) {
   const t = { id: 't' + Math.random().toString(36).slice(2, 8), num, name: townName(world), x: i % N, z: (i / N) | 0, pop, history: [pop], founded: seasonParams.year || 1, links: [] };
   world.towns.push(t);
   pave(world, i, t.num, 2);
+  logPopEvent(world, t, `founded with ${pop} people`);
   return t;
 }
 
 /** Abandon town t: its people leave; its land is left to recover. */
-export function removeTown(world, t) {
+export function removeTown(world, t, why = 'abandoned') {
+  logPopEvent(world, t, why);
   world.towns = world.towns.filter((u) => u !== t);
   for (const u of world.towns) u.links = u.links.filter((id) => id !== t.id);
   const n = world.N * world.N;
@@ -1783,7 +1786,8 @@ export function civStep(world) {
   for (const t of [...towns]) {
     const ci = t.z * N + t.x;
     // Its land: town cells and farms (owner = t.num)
-    let townCells = 0, farmCells = 0, indCells = 0, food = 0, hurt = 0;
+    let townCells = 0, farmCells = 0, indCells = 0, food = 0;
+    let burning = 0, flooded = 0, drowned = 0, lavaHit = 0; // (town cells hit by each disaster this step)
     const exhausted = [];
     // (how far out the town reaches: farmers can only work fields within a day's walk or so)
     const R = (4 + 2.8 * Math.sqrt(t.pop / PER_FARM_CELL)) * Math.max(1, civParams.growth);
@@ -1796,9 +1800,10 @@ export function civStep(world) {
       if (LU[i] === 2) {
         townCells++;
         // Disasters on the town: floods, fire, lava, the sea
-        if (world.water[i] > 0.6 || H[i] < (world.seaLevel ?? -1e9)) hurt += 0.02;
-        if (world.fire[i] > 0) hurt += 0.04;
-        if (world.lava && world.lava[i] > 0.05) { hurt += 0.1; LU[i] = 0; P[i] = 0; OW[i] = 0; }
+        if (H[i] < (world.seaLevel ?? -1e9)) drowned++;
+        else if (world.water[i] > 0.6) flooded++;
+        if (world.fire[i] > 0) burning++;
+        if (world.lava && world.lava[i] > 0.05) { lavaHit++; LU[i] = 0; P[i] = 0; OW[i] = 0; }
       } else if (LU[i] === 1) {
         farmCells++;
         // Irrigation: water drawn from the nearest river or lake (depleting it); if that has run
@@ -1829,7 +1834,9 @@ export function civStep(world) {
         if (fSlope > (world.terraform[i] === 1 ? Math.max(1, Math.tan((civParams.farmSlope * Math.PI) / 180) * 1.3) : Math.tan((civParams.farmSlope * Math.PI) / 180) * 1.3)) { LU[i] = 0; OW[i] = 0; world.irrigated[i] = 0; markOldField(world, i); continue; }
         const f = fertility(world, i, fSlope) * (watered ? 1.2 : 1) * (0.15 + 0.85 * FS[i]);
         // (burnt, flooded or snowbound fields yield little)
-        const lost = world.fire[i] > 0 || world.burnt[i] > 0.5 || world.water[i] > 0.4 || (world.snow && world.snow[i] > 0.5 && ph > 0.1 && ph < 0.55) ? 0.2 : 1;
+        // (a burnt field is replanted the next season, in the ash: it yields well short of a good
+        // field but far from nothing)
+        const lost = world.fire[i] > 0 || world.water[i] > 0.4 || (world.snow && world.snow[i] > 0.5 && ph > 0.1 && ph < 0.55) ? 0.2 : world.burnt[i] > 0.5 ? 0.65 : 1;
         food += PER_FARM_CELL * f * lost * cropFactor(world, i) * cropHealth(world, i); // (and how well the pollinators reach it; pests and salt)
         if (world.vegetation[i] > 0.45) world.vegetation[i] = 0.45; // (crops, not forest)
       }
@@ -1978,7 +1985,23 @@ export function civStep(world) {
     const r = 0.02 * civParams.popRate;
     // (an overcrowded town shrinks as people drift away, a little at a time, not all at once)
     const change = Math.max(-0.02 * t.pop, r * t.pop * (1 - t.pop / K));
-    t.pop = Math.max(0, t.pop + change - hurt * t.pop);
+    // Disasters on the town, by how much of it they reach: most people get out of the way (fled,
+    // they come back once it's over), a few are killed. (It used to add up per cell hit, so a fire
+    // across a small village's twenty streets killed most of it in a single step.)
+    const tc = Math.max(1, townCells), share = (k) => Math.min(1, k / tc);
+    const killed = { fire: 0.03 * share(burning), flood: 0.008 * share(flooded), sea: 0.02 * share(drowned), lava: 0.12 * share(lavaHit) };
+    const flee = Math.min(0.6, 0.3 * share(burning) + 0.12 * share(flooded) + 0.25 * share(drowned) + 0.4 * share(lavaHit));
+    const before = t.pop;
+    t.pop = Math.max(0, t.pop + change);
+    logPop(world, t, change >= 0 ? 'births' : 'hunger', change);
+    for (const k in killed) if (killed[k] > 0) { const d = killed[k] * t.pop; t.pop -= d; logPop(world, t, k, -d); }
+    if (flee > 0) { const f = flee * t.pop; t.pop -= f; t.displaced = (t.displaced || 0) + f; logPop(world, t, 'fled', -f); }
+    else if (t.displaced > 0) {
+      // (the danger past, those who fled come home, a share each step)
+      const back = t.displaced < 2 ? t.displaced : t.displaced * 0.12;
+      t.displaced -= back; t.pop += back; logPop(world, t, 'returned', back);
+    }
+    if (t.pop < before * 0.8 && before > 20) logPopEvent(world, t, burning ? 'a wildfire swept through it' : lavaHit ? 'lava ran into it' : drowned ? 'the sea came in' : flooded ? 'flooded' : 'hard times');
     t.capacity = K; t.farm = farmCells; t.cells = townCells;
     // Build out: more town for more people (spreading along its roads where they run), and
     // farmland to feed them
@@ -2032,7 +2055,7 @@ export function civStep(world) {
       const overseas = site && COMP && COMP[site.i] !== COMP[ci];
       if (site && (!overseas || t.boats)) {
         const v = foundTown(world, site.i, 60);
-        t.pop -= 60;
+        t.pop -= 60; logPop(world, t, 'settlers', -60); logPopEvent(world, t, `founded ${v.name}`);
         if (overseas) { v.byBoat = true; t.links.push(v.id); v.links.push(t.id); } // (a sea route, no road)
         else linkTowns(world, t, v);
       }
@@ -2044,7 +2067,7 @@ export function civStep(world) {
       const site = bestSite(world, t.x + Math.cos(ang) * d, t.z + Math.sin(ang) * d, 30, fields);
       if (site && !settled.has(COMP[site.i])) {
         const v = foundTown(world, site.i, 50);
-        t.pop -= 50;
+        t.pop -= 50; logPop(world, t, 'settlers', -50); logPopEvent(world, t, `founded ${v.name} by boat`);
         v.byBoat = true; t.links.push(v.id); v.links.push(t.id);
       }
     }
@@ -2062,7 +2085,7 @@ export function civStep(world) {
       if (pos >= 0 && bd < 120) {
         if (!world.settlersOut) world.settlersOut = [];
         world.settlersOut.push({ toCell: world.gridSides[side], side, pos, pop: 50, fromId: t.id });
-        t.pop -= 50;
+        t.pop -= 50; logPop(world, t, 'settlers', -50);
       }
     }
     // Big neighbours build roads to each other
@@ -2086,8 +2109,8 @@ export function civStep(world) {
     }
     t.history.push(Math.round(t.pop));
     if (t.history.length > 300) t.history.splice(0, t.history.length - 300);
-    // A town that dwindles away is abandoned
-    if (t.pop < 8) removeTown(world, t);
+    // A town that dwindles away is abandoned (not while those who fled a disaster may yet come back)
+    if (t.pop + (t.displaced || 0) < 8) removeTown(world, t);
     else total += t.pop;
   }
   world.civPop = total;
@@ -2257,6 +2280,7 @@ function migrationStep(world, towns) {
       const move = Math.min(from.pop * 0.025, Math.abs(diff) * 0.02 * from.pop) * civParams.growth;
       if (move < 0.5) continue;
       from.pop -= move; to.pop += move;
+      logPop(world, from, 'migOut', -move); logPop(world, to, 'migIn', move);
       to.migrants = (to.migrants || 0) + move; from.migrants = (from.migrants || 0) - move;
     }
   }
@@ -2274,12 +2298,13 @@ function epidemicStep(world, towns) {
     if (!(t.sick > 0)) {
       const crowd = t.pop / Math.max(20, t.capacity || t.pop);
       const dirty = Math.min(1, (RP[t.z * N + t.x] || 0) + (world.pollution ? (world.pollution[t.seaOutfall] || 0) * 0.1 : 0));
-      if (t.pop > 300 && Math.random() < 0.0012 * crowd * crowd * (1 + 3 * dirty) * (1 - t.immune)) { t.sick = 0.02; t.outbreaks = (t.outbreaks || 0) + 1; t.lastOutbreak = seasonParams.year || 1; }
+      if (t.pop > 300 && Math.random() < 0.0012 * crowd * crowd * (1 + 3 * dirty) * (1 - t.immune)) { t.sick = 0.02; t.outbreaks = (t.outbreaks || 0) + 1; t.lastOutbreak = seasonParams.year || 1; logPopEvent(world, t, 'an epidemic broke out'); }
       continue;
     }
     // Spreads through the town, kills some, the rest recover immune
     const deaths = t.pop * t.sick * 0.06;
     t.pop -= deaths;
+    logPop(world, t, 'epidemic', -deaths);
     t.died = (t.died || 0) + deaths;
     t.sick += t.sick * 0.5 * Math.max(0, 1 - t.sick * 4 - t.immune);
     const recovered = t.sick * 0.2;
@@ -2347,7 +2372,7 @@ function airPollutionStep(world) {
   for (const t of world.towns || []) {
     const i = t.z * N + t.x, s = S[i] || 0;
     t.smoky = s > 0.1;
-    if (s > 0.1) t.pop = Math.max(20, t.pop * (1 - 0.004 * Math.min(2, s)));
+    if (s > 0.1) { const b = t.pop; t.pop = Math.max(Math.min(b, 20), t.pop * (1 - 0.004 * Math.min(2, s))); logPop(world, t, 'smoke', t.pop - b); }
   }
 }
 
@@ -2474,7 +2499,9 @@ function clearInvasives(world, t, R) {
   }
   if (!cleared) return;
   const lost = cleared / 0.4;
-  t.pop = Math.max(20, t.pop - lost);
+  const b0 = t.pop;
+  t.pop = Math.max(Math.min(b0, 20), t.pop - lost);
+  logPop(world, t, 'invasive', t.pop - b0);
   t.invCleared = (t.invCleared || 0) + cleared;
   t.invLost = (t.invLost || 0) + lost;
 }

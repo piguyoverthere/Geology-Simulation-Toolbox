@@ -230,8 +230,14 @@ function neighbourhood(world) {
  */
 function forestSeedRain(world, N) {
   const n = N * N, V = world.vegetation, FH = world.forestHealth, src = new Float32Array(n);
-  for (let i = 0; i < n; i++) src[i] = smoothstep(0.62, 0.85, V[i]) * (0.25 + 0.75 * (FH ? FH[i] : 0.7));
-  return boxBlur(src, N, 4);
+  // (any forest sheds seed; a healthy one, full of seed trees, sheds more)
+  for (let i = 0; i < n; i++) src[i] = smoothstep(0.62, 0.85, V[i]) * (0.5 + 0.5 * (FH ? FH[i] : 0.7));
+  // Heavy seed falls close (a few cells); the light seed of the pioneers (birch, aspen, willow,
+  // pine), carried on the wind and by birds, reaches well out over open country, so grassland
+  // within a dozen cells or so of a forest is seeded too, more thinly
+  const near = boxBlur(src, N, 4), far = boxBlur(src, N, 14);
+  for (let i = 0; i < n; i++) near[i] = Math.max(near[i], 0.6 * far[i]);
+  return near;
 }
 
 /** The cover a cell can support (0..1), given the neighbourhood fields `f`. */
@@ -394,17 +400,22 @@ function potential(world, i, f) {
 }
 
 /** Update soil water, then grow/decay vegetation one step. */
-export function vegetationStep(world) {
+export function vegetationStep(world, part = 'all') {
   cacheFields(world); // (the grids, gathered once: see cacheFields)
   const V = G.vegetation, H = G.height, P = G.prevHeight, S = G.soil;
   if (!V || !S || !H) return; // (a world still being built or loaded: nothing to grow yet)
   const p = vegetationParams;
-  updateNearWater(world);
-  updateTemperature(world);
-  updatePrecip(world);
-  driftMoisture(world);
-  updateSnow(world, 1, true);
-  adaptTemperature(world);
+  // (the main loop runs the two halves, the climate the plants feel and the growing itself, on
+  // frames of their own, so no one frame carries both and the view doesn't hitch every tenth frame)
+  if (part !== 'grow') {
+    updateNearWater(world);
+    updateTemperature(world);
+    updatePrecip(world);
+    driftMoisture(world);
+    updateSnow(world, 1, true);
+    adaptTemperature(world);
+    if (part === 'climate') return;
+  }
   cacheFields(world); // again: the climate steps above may have just made their grids
   const VT = G.vegTemp;
   // With seasons on, plants grow in the warm season and rest in the cold
@@ -672,7 +683,7 @@ export function vegetationStep(world) {
     // Open ground that could grow forest: next to (healthy) forest the seeds rain in and it fills
     // with trees fast; on plains far from any forest only a few stray seeds arrive, so it's slow
     if (target > v && target > 0.62 && v < 0.66 && salt === 0) {
-      rate *= 0.15 + 4 * Math.min(1, f.forestSeed[i] * 1.6);
+      rate *= 0.3 + 4 * Math.min(1, f.forestSeed[i] * 1.6);
       // Nurse logs: in wet, cool forest seedlings take on the rotting logs (moist, above the moss
       // and the competition), so a stand comes back faster where logs lie
       if (LOGS[i] > 0.05) rate *= 1 + 2 * Math.min(1, LOGS[i] * 2) * smoothstep(0.45, 0.75, S[i]) * (1 - smoothstep(14, 22, VT[i]));
