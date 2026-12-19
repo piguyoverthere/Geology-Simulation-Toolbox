@@ -4462,7 +4462,24 @@ export function buildInterstateAlong(world, trail) {
   const he = edgeSpan(N, head, hd[0], hd[1]), te = edgeSpan(N, tail, td[0], td[1]);
   const route = [];
   if (he && he[1] > 4) route.push(...interstateRoute(world, { x: head.x + hd[0] * he[1], z: head.z + hd[1] * he[1] }, head).slice(0, -1));
-  route.push(...path);
+  // Where what you drew runs over water (a lake, a bay, along a river), that stretch is routed again
+  // close by: round the water along its shore if it can, or across it at its narrowest; the rest
+  // keeps to your curve
+  const wetAt = (p) => { const x = Math.round(p.x), z = Math.round(p.z); if (x < 0 || z < 0 || x >= N || z >= N) return false; const i = z * N + x; return world.height[i] < seaOf(world) || world.water[i] > 0.4; };
+  const wetK = path.map(wetAt);
+  let doneTo = 0; // (path points before this are already on the route, possibly as a detour)
+  for (let k = 0; k < path.length;) {
+    if (!wetK[k]) { route.push(path[k]); k++; continue; }
+    // (the wet stretch, and some dry ground either side of it to come back to)
+    let e = k; while (e < path.length && wetK[e]) e++;
+    const s0 = Math.max(doneTo, k - 8), s1 = Math.min(path.length - 1, e + 7);
+    while (route.length && path.indexOf(route[route.length - 1]) >= s0) route.pop();
+    const from = path[s0], to = path[s1];
+    const span = Math.hypot(to.x - from.x, to.z - from.z);
+    const detour = interstateRoute(world, from, to, { devScale: Math.max(10, span * 0.6) });
+    route.push(...detour);
+    k = doneTo = s1 + 1;
+  }
   if (te && te[1] > 4) route.push(...interstateRoute(world, tail, { x: tail.x + td[0] * te[1], z: tail.z + td[1] * te[1] }).slice(1));
   return layInterstate(world, route);
 }
@@ -4608,8 +4625,15 @@ function layInterstate(world, route) {
  * the footpaths, the shores of lakes and the sea, and parks. A slow, broad wobble in the costs keeps
  * it from running ruler-straight over open plains. Smoothed into long curves at the end.
  */
-function interstateRoute(world, a, b) {
+function interstateRoute(world, a, b, opts = {}) {
   const N = world.N, H = world.height, sea = seaOf(world);
+  // Water: an interstate goes round a lake or a bay rather than across it if it reasonably can
+  // (a long bridge is the dearest thing on the road), and where it does have to cross (a river, a
+  // strait) it crosses at the narrowest place. Along the water's edge, on the dry ground of a lake
+  // shore, a river bank or the coast, it is cheap: flat, and what the road is there to serve.
+  const wetF = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) wetF[i] = H[i] < sea || world.water[i] > 0.4 ? 1 : 0;
+  const wetNear = boxBlur(wetF, N, 3);
   const s = Math.max(1, Math.round(N / 128)), M = Math.ceil(N / s), m = M * M;
   // What draws the road: a field 0…1 of the places worth passing
   const pull = new Float32Array(N * N);
@@ -4626,11 +4650,14 @@ function interstateRoute(world, a, b) {
   let top = 0; for (let i = 0; i < near.length; i++) if (near[i] > top) top = near[i];
   if (top > 0) for (let i = 0; i < near.length; i++) near[i] = Math.min(1, (near[i] / top) * 1.6);
   // The coarse grid's heights, water and pull
-  const ch = new Float32Array(m), cw = new Uint8Array(m), cp = new Float32Array(m);
+  const ch = new Float32Array(m), cw = new Uint8Array(m), cp = new Float32Array(m), cs = new Float32Array(m);
   for (let Z = 0; Z < M; Z++) for (let X = 0; X < M; X++) {
     const x = Math.min(N - 1, X * s), z = Math.min(N - 1, Z * s), i = z * N + x;
-    ch[Z * M + X] = H[i]; cw[Z * M + X] = H[i] < sea || world.water[i] > 0.4 ? 1 : 0; cp[Z * M + X] = near[i];
+    ch[Z * M + X] = H[i]; cw[Z * M + X] = wetF[i]; cp[Z * M + X] = near[i];
+    // (how much of a shore this dry cell is: water within a few cells of it)
+    cs[Z * M + X] = wetF[i] ? 0 : Math.min(1, wetNear[i] * 5);
   }
+  const devScale = opts.devScale || 0.2 * N;
   const seed = Math.random() * 1000;
   const wob = (X, Z) => 0.8 + 0.4 * (0.5 + 0.25 * Math.sin(X * 0.09 + seed) + 0.25 * Math.sin(Z * 0.07 + seed * 1.7));
   const clampC = (v) => Math.max(0, Math.min(M - 1, Math.round(v / s)));
@@ -4652,10 +4679,10 @@ function interstateRoute(world, a, b) {
       const j = nz * M + nx, len = (ox && oz ? 1.414 : 1) * s;
       const grade = Math.abs(ch[j] - ch[c]) / len;
       let cost = len * (1 + 90 * grade * grade + (grade > 0.12 ? 35 * (grade - 0.12) : 0));
-      if (cw[j]) cost += len * 5;
-      cost *= (1 - 0.55 * cp[j]) * wob(nx, nz);
+      if (cw[j]) cost += len * 30;
+      cost *= (1 - 0.55 * cp[j]) * (1 - 0.4 * cs[j]) * wob(nx, nz);
       // (it doesn't stray far from the way it's going, nor run along the map's edge)
-      const dev = Math.abs((nx * s - a.x) * lz - (nz * s - a.z) * lx) / (0.2 * N);
+      const dev = Math.abs((nx * s - a.x) * lz - (nz * s - a.z) * lx) / devScale;
       cost *= 1 + 2 * dev * dev;
       const edge = Math.min(nx, nz, M - 1 - nx, M - 1 - nz) * s;
       if (edge < 14 && Math.hypot(nx * s - a.x, nz * s - a.z) > 20 && Math.hypot(nx * s - b.x, nz * s - b.z) > 20) cost *= 1 + 3 * (1 - edge / 14);

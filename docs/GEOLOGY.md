@@ -4262,3 +4262,22 @@ natural view's own code, after the shared ground colour, so on the topographic m
 out. Built-up land then showed as the bare, cleared ground under it: towns looked barren and
 interstates like dirt strips. That drawing is now one shared function (`drawBuilt` in
 `render/terrainRenderer.js`) that both views call, and footpaths show on the topographic map too.
+
+## Interstates around water, along the shore
+
+An interstate's route is the cheapest way across a coarse grid. Water there cost only 5 times a
+step on land, so roads ran straight over lakes on long bridges, and the pull of the shore was
+blurred so wide it hardly bent them. A line you drew yourself was followed exactly, water or not.
+
+- **Water is dear:** a step over a lake, river or the sea costs about 30 times one on land. A road
+  goes round a lake or bay unless the detour is very long. Where it can't go round, as with a river
+  or a strait, it bridges it at the narrowest place.
+- **Shores are cheap:** dry ground within a few cells of water is up to 40% cheaper, so the road
+  runs along lake shores, river banks and the coast.
+- **Drawn interstates:** where a stretch of the line you drew crosses water, that stretch, with a
+  little dry ground either side, is routed again close by: round the water along its shore, or
+  across at its narrowest. The rest of the road keeps to your line.
+
+Tested with an interstate drawn straight across a lake 40 cells wide. Before, it would have bridged
+the whole lake, about 160 bridge cells. Now it follows the north shore around it, with about 125
+cells within 5 of the shoreline and 6 bridge cells (a river crossing elsewhere on its way).
