@@ -444,5 +444,11 @@
     "date": "2026-12-19",
     "notes": "Towns, fields, roads and interstates show on the topographic map; interstates go round lakes along the shore and bridge only where they must",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.3",
+    "date": "2026-12-19",
+    "notes": "Volcanic zone menus stay in step: after an eruption the next-eruption choices show as automatic again, type changes show at once, and strength or stability changes re-roll the next eruption",
+    "prerelease": true
   }
 ]
