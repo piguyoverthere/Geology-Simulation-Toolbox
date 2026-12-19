@@ -438,5 +438,11 @@
     "date": "2026-12-19",
     "notes": "Towns survive disasters (people flee and come back), with an expandable population log under Civilization; pollution no longer shows on land; tree seed reaches farther, so grassland turns to forest sooner; smoother running (no hitch every tenth tick)",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.2",
+    "date": "2026-12-19",
+    "notes": "Towns, fields, roads and interstates show on the topographic map; interstates go round lakes along the shore and bridge only where they must",
+    "prerelease": true
   }
 ]
