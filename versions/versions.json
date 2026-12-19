@@ -432,5 +432,11 @@
     "version": "2.0.6",
     "date": "2026-12-18",
     "notes": "Hovering a fire in the fire list on the Historic wildfires overlay shows that fire alone, coloured by how hot it burnt each place. Some big fires become firestorms that sweep the land, leaving almost nothing unburnt."
+  },
+  {
+    "version": "2.1.0-beta.1",
+    "date": "2026-12-19",
+    "notes": "Towns survive disasters (people flee and come back), with an expandable population log under Civilization; pollution no longer shows on land; tree seed reaches farther, so grassland turns to forest sooner; smoother running (no hitch every tenth tick)",
+    "prerelease": true
   }
 ]
