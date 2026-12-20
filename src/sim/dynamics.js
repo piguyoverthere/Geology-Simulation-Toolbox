@@ -15,6 +15,7 @@
 import { recordShock } from './seismo.js';
 import { ashCropFactor } from './vzones.js';
 import { boxBlur } from '../core/grid.js';
+import { ensureGroundwater } from './groundwater.js';
 import { seasonParams, seasonalAt, climateParams } from './climate.js';
 import { waterParams } from './water.js';
 import { coastParams, SHORE } from './coast.js';
@@ -515,12 +516,24 @@ function wetlandStep(world) {
  * turns to heath shrubland. On a map that has never had bogs, the ones the land would have built up
  * over thousands of years are there from the start.
  */
+let bogLand = null, bogTick = 0;
 function bogStep(world) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
+  // (wait for the soil, climate and water table: the bogs a new map starts with are worked out from them)
+  if (!world.soil || !(world.vegTemp || world.temperature) || !world.precip || !world.valley) return;
+  ensureGroundwater(world);
   const fresh = !world.peat || world.peat.length !== n;
   const PT = field(world, 'peat'), soil = world.soil, T = world.vegTemp || world.temperature, P = world.precip;
-  if (!soil || !T) return;
-  const DR = world.drained, LU = world.landUse;
+  const DR = world.drained, LU = world.landUse, GW = world.groundwater, FA = world.flowAvg;
+  const ss = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+  // (the lie of the land, worked out every few steps: how flat the ground is all around, and how far
+  // each spot sits below the ground just around it)
+  if (!bogLand || bogLand.N !== N || bogTick++ % 8 === 0) {
+    const SL = new Float32Array(n);
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) { const i = z * N + x; SL[i] = Math.hypot(H[i + 1] - H[i - 1], H[i + N] - H[i - N]) * 0.5; }
+    bogLand = { N, broad: boxBlur(SL, N, 6), near: boxBlur(H, N, 2) };
+  }
+  const BROAD = bogLand.broad, NEAR = bogLand.near;
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
     const pt = PT[i];
@@ -535,17 +548,35 @@ function bogStep(world) {
       continue;
     }
     const slope = Math.hypot(H[i + 1] - H[i - 1], H[i + N] - H[i - N]) * 0.5;
-    const t = T[i];
+    const t = T[i], pr = P ? P[i] : 0.5;
+    // What keeps peat from forming everywhere that is cool, flat and damp:
+    // • Water balance: more rain must fall than the warmth evaporates and the plants give off, year
+    //   after year, or the moss dries in summer and rots instead of piling up.
+    const surplus = pr - (0.35 + 0.035 * Math.max(0, t));
+    // • Drainage: the water has to be held at the surface. Fens form in basins and valley floors
+    //   where the water table stands at the ground (fed from below); raised bogs grow up out of
+    //   them on the rain alone. Open flat ground that drains away, even in a wet climate, stays
+    //   mineral soil under grass or forest. (In the wettest, coolest, most oceanic climates the
+    //   rain alone keeps flat ground wet enough, hollow or not.)
+    // (held: wide flat ground, a plain or a basin floor the water can't drain off, or a hollow
+    // sitting below the ground around it; and fed: the water table up at the surface, or rain enough)
+    const broadFlat = 1 - ss(0.025, 0.06, BROAD[i]);
+    const hollow = ss(0.01, 0.06, NEAR[i] - H[i]);
+    const table = GW ? ss(0.77, 0.88, GW[i]) : 0.5;
+    const impeded = Math.max(broadFlat, hollow) * Math.max(table, ss(0.1, 0.3, surplus));
+    // • Running water: a stream carries oxygen and silt through the ground, and the moss can't
+    //   take hold; a floodplain buries what does grow under mud each flood.
+    const still = FA ? 1 - ss(0.03, 0.12, FA[i]) : 1;
     // Cool (not frozen solid, not warm enough to rot it), flat and wet
     const cool = t < -4 || t > 15 ? 0 : t < 0 ? (t + 4) / 4 : t > 11 ? (15 - t) / 4 : 1;
-    // (flat ground; in a very wet climate gentle slopes too, blanketed in peat)
-    const pr = P ? P[i] : 0.5, maxSlope = 0.22 + 0.3 * Math.min(1, Math.max(0, (pr - 0.6) / 0.6));
-    const flat = slope > maxSlope ? 0 : 1 - slope / maxSlope;
+    // • Flat ground only: on any slope the water runs off and the peat never builds up
+    const flat = 1 - ss(0.05, 0.1, slope);
+    // (a bog creeps out only over neighbouring ground that is itself waterlogged, and slowly)
     let edge = 0;
-    if (pt < 1) edge = Math.max(PT[i - 1], PT[i + 1], PT[i - N], PT[i + N]) > 1 ? 0.15 : 0; // (a bog spreads out over the wet ground beside it)
-    const wet = Math.min(1, Math.max(0, (soil[i] - 0.62 + edge) / 0.25)) * Math.min(1, pr / 0.45 + (pt > 1 ? 0.5 : 0));
-    const cond = cool * flat * wet;
-    if (fresh) { if (cond > 0.55) PT[i] = 3 * (cond - 0.45); continue; }
+    if (pt < 1 && impeded > 0.3) edge = Math.max(PT[i - 1], PT[i + 1], PT[i - N], PT[i + N]) > 1 ? 0.1 : 0;
+    const wet = Math.min(1, Math.max(0, (soil[i] - 0.62 + edge) / 0.25)) * ss(0, 0.2, surplus + (pt > 1 ? 0.1 : 0));
+    const cond = cool * flat * wet * impeded * still;
+    if (fresh) { if (cond > 0.45) PT[i] = 3 * (cond - 0.35); continue; }
     // A pond filling in: in a cool, wet climate a mat of sedge and bog moss creeps out over still
     // open water from its shores, floating at first, and the dead moss under it fills the pond
     // with peat. Open water, then a quaking fen mat, then (once the peat is thick and lifts the
@@ -566,6 +597,14 @@ function bogStep(world) {
       PT[i] = Math.min(5, pt + grow);
       H[i] += grow * 0.3; world.prevHeight[i] = H[i]; // (a raised bog slowly domes up)
     } else if (pt > 0 && cond < 0.05 && pt < 1) PT[i] = Math.max(0, pt - 0.0002); // (a thin skin of peat on ground that dried out rots)
+    else if (pt > 0 && cond < 0.08 && impeded * still * flat < 0.15) {
+      // (peat on ground that can't hold a bog, the water draining off it or a stream through it,
+      // dries out and slowly oxidises away, the ground sinking as it goes: on maps where bogs had
+      // spread over well-drained ground before, they shrink back to the hollows)
+      const lost = Math.min(pt, 0.015);
+      PT[i] -= lost; H[i] -= lost * 0.3; world.prevHeight[i] = H[i];
+      if (PT[i] < 0.01) PT[i] = 0;
+    }
     // The sponge: a bog keeps itself wet
     if (PT[i] > 0.6) soil[i] = Math.max(soil[i], Math.min(0.95, 0.7 + 0.06 * PT[i]));
   }

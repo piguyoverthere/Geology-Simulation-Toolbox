@@ -93,7 +93,7 @@ export const vegetationParams = {
  * than on growing anything. (Grids the step creates or writes stay on the world.)
  */
 let G = null;
-const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'beaverPond', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
+const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'beaverPond', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paveScar', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
 function cacheFields(world) {
   if (!G) { G = {}; for (const k of G_KEYS) G[k] = null; }
   for (let k = 0; k < G_KEYS.length; k++) G[G_KEYS[k]] = world[G_KEYS[k]];
@@ -605,6 +605,13 @@ export function vegetationStep(world, part = 'all') {
       : p.growth * (1 - 0.75 * age);
     // (bare ground is colonised only as fast as there's seed for it: its seed bank, sim/seedBank.js)
     if (target > v && G.seedBank) rate *= seedFactor(world, i);
+    // Ground a pavement was torn off or broke up on (sim/civilization.js breakLot): packed hard and
+    // scraped of its soil, it takes decades to grow anything much again
+    if (G.paveScar && G.paveScar[i] > 0) {
+      const sc = G.paveScar[i];
+      target *= 1 - 0.85 * sc; if (target > v) rate *= 1 - 0.75 * sc;
+      G.paveScar[i] = sc < 0.005 ? 0 : Math.max(0, sc - dYear / 60);
+    }
     if (burnt > 0) {
       if (target > v) rate *= 1 - 0.8 * burnt;
       // (a deep burn scar, where the soil itself went: the ash and char stay bare far longer)

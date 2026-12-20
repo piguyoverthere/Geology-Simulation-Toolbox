@@ -4312,3 +4312,26 @@ stayed under 4 cells.
 
 (Checked at the same time: after a VEI 6 rhyolitic eruption near the map's edge, the pyroclastic
 flows, lahars, surge heat, fires and every layer of the eruption's own ash cloud all cleared.)
+
+## What keeps peat bogs from forming everywhere
+
+Cool, flat, damp ground is not enough for a bog. In real life peat builds up only where dead sphagnum moss stays waterlogged all year, so it can't rot. Most land fails one of these conditions, and the simulation now checks all of them (`bogStep` in `src/sim/dynamics.js`):
+
+- **Flat ground only.** On any slope the water runs off and no peat builds up. There is no blanket bog on hillsides.
+- **The water has to be held.** Peat needs wide flat ground the water can't drain off (a plain or basin floor), or a hollow lower than the ground around it. Ground that drains freely stays mineral soil under grass or forest, even in a wet climate.
+- **It has to be fed.** The water table must stand at the surface (groundwater), or enough rain must fall to keep the moss wet.
+- **A water surplus.** More rain must fall than the warmth dries off in evaporation and through plants. Warm or dry climates have no surplus, so the moss dries in summer and rots.
+- **Still water.** A stream carries oxygen and silt through the ground, so moss can't take hold there.
+
+Peat already lying on ground that can't hold a bog (a slope, freely drained ground, or a stream bed) dries out and rots away over about a decade, and the ground sinks a little as it goes. Maps where bogs had spread too far shrink back to the wet hollows and flats. A new map seeds its starting bogs only once the water table is known.
+
+Fixed along the way: groundwater filled up on ridges instead of in hollows, and spring water seeped out of ridges instead of valley floors. The valley sign was the wrong way round. Older maps have their natural groundwater level worked out again.
+
+## Paved lots and the Pave tool
+
+Paved lots are parking lots, works yards and plazas (land use 15). They are paved: nothing grows on them, and rain runs straight off.
+
+- **Pave tool** (Civilization): paint open ground or fields to pave them. The nearest town within reach keeps the paving up. With no town near, no one does. Hold Shift to tear paving up.
+- **Towns pave lots too.** Once a town passes about 250 people, it paves parking lots beside its downtown and busy streets, and yards beside its industry, adding more as it grows. The **Paved lots** slider in the Civilization settings sets how much (0 = none).
+- **Upkeep.** Frost, water, fire and steep ground wear a lot down, much as they wear roads, and the owning town patches it. A lot that no one keeps up, because its town is gone or none is near, cracks within years and grows weeds in the cracks. In the end it breaks up.
+- **Slow recovery.** Paving that breaks up, or is bulldozed or torn up, leaves bare, packed ground with the topsoil scraped off (`world.paveScar`). Plants grow back there far more slowly and sparsely, and the ground takes about sixty years to recover fully. The Inspector shows it as "Old pavement".

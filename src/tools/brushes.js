@@ -13,7 +13,7 @@ import { ensureQuality } from '../sim/waterQuality.js';
 import { ensureOcean, advect } from '../sim/ocean.js';
 import { ensureEcology, animalField, canLive } from '../sim/ecology.js';
 import { addProbe, removeProbesNear } from '../sim/probes.js';
-import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear, eraseInterstateAt } from '../sim/civilization.js';
+import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear, eraseInterstateAt, paveLot, breakLot, lotOwner } from '../sim/civilization.js';
 import { createNoise2D } from '../core/noise.js';
 import { runDroplets } from '../sim/droplet.js';
 import { thermalStep } from '../sim/thermal.js';
@@ -813,7 +813,9 @@ TOOLS.bulldoze = {
       if (lu === 7) { const lo = Math.min(H[i - 1] ?? H[i], H[i + 1] ?? H[i], H[i - N] ?? H[i], H[i + N] ?? H[i]); H[i] = Math.min(H[i], lo); if (world.dam) world.dam[i] = 0; }
       if (lu === 8 || (world.channel && world.channel[i])) { H[i] = Math.max(H[i], avg); if (world.channel) world.channel[i] = 0; }
       if (world.prevHeight) world.prevHeight[i] = H[i];
+      const wasPaved = world.paved[i] > 0.3 || lu === 15;
       LU[i] = 0; world.civOwner[i] = 0; world.paved[i] = 0;
+      if (wasPaved) breakLot(world, i); // (paving torn up: bare, packed ground, slow to grow back)
       if (world.roadCond) world.roadCond[i] = 0;
       if (world.roadCore) world.roadCore[i] = 0;
       if (world.bridge) world.bridge[i] = 0;
@@ -827,6 +829,21 @@ TOOLS.bulldoze = {
       const built = new Set();
       for (let i = 0; i < N * N; i++) if (LU[i] === 2 || LU[i] === 4) built.add(world.civOwner[i]);
       for (const t of near) if (!built.has(t.num)) removeTown(world, t);
+    }
+    world.dirty = true;
+  },
+};
+TOOLS.pave = {
+  label: 'Pave', group: 'Civilization', icon: '⬛', editsTerrain: true,
+  help: 'Paint to pave open ground or fields over (a parking lot, a works yard, a plaza): levelled and sealed, nothing grows on it and rain runs straight off it. The nearest town within reach keeps it up; with no town near, no one does, and it cracks over the years, weeds come up through the cracks, and in the end it breaks up into bare, packed ground with its topsoil gone, which takes decades to grow back. Towns pave lots of their own as they grow (Civilization settings: Paved lots). Hold Shift to tear paving up (it leaves that same bare ground).',
+  apply({ world, x, z, radius, invert }) {
+    ensureCiv(world);
+    const LU = world.landUse;
+    if (invert) {
+      forEachCell(world, x, z, radius, (i, w) => { if (w > 0.3 && LU[i] === 15) breakLot(world, i); });
+    } else {
+      const t = lotOwner(world, x, z);
+      forEachCell(world, x, z, radius, (i, w) => { if (w > 0.3) paveLot(world, i, t ? t.num : 0); });
     }
     world.dirty = true;
   },

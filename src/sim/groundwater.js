@@ -28,7 +28,7 @@ function natural(world, i, sea) {
   if (world.height[i] < sea) return 1;
   const P = world.precip ? Math.min(1, world.precip[i]) : 0.5;
   const soil = world.soil ? world.soil[i] : 0.5;
-  const valley = world.valley ? -world.valley[i] : 0; // (hollows and valley floors fill highest)
+  const valley = world.valley ? world.valley[i] : 0; // (hollows and valley floors fill highest: world.valley is +1 on a valley floor, −1 on a ridge)
   return Math.max(0.05, Math.min(1, 0.15 + 0.5 * P + 0.25 * soil + 0.25 * Math.max(-0.4, Math.min(1, valley))));
 }
 
@@ -36,7 +36,9 @@ export function ensureGroundwater(world) { ensure(world); }
 
 function ensure(world) {
   const n = world.N * world.N, sea = seaOf(world);
-  if (!world.gwNatural || world.gwNatural.length !== n) {
+  // (gwNatV 2: worked out again on older maps, where it was filled from the ridges instead of the hollows)
+  if (!world.gwNatural || world.gwNatural.length !== n || world.gwNatV !== 2) {
+    world.gwNatV = 2;
     world.gwNatural = new Float32Array(n);
     for (let i = 0; i < n; i++) world.gwNatural[i] = natural(world, i, sea);
   }
@@ -64,7 +66,7 @@ export function groundwaterStep(world) {
       G[i] += (target - G[i]) * (0.004 + 0.01 * rain) * seal + (D[i] > 0.05 ? 0.002 : 0);
     } else G[i] -= (G[i] - target) * 0.02;
     // Base flow: a full water table in a valley bottom seeps out into the stream
-    if (G[i] > 0.75 && world.valley && world.valley[i] < -0.1) {
+    if (G[i] > 0.75 && world.valley && world.valley[i] > 0.1) {
       const out = (G[i] - 0.75) * 0.004;
       D[i] += out * 2;
       G[i] -= out;

@@ -35,6 +35,8 @@ import { BIOMES, classifyBiome } from '../render/biomes.js';
 import { logPop, logPopEvent } from './popLog.js';
 
 export const civParams = {
+  pavedLots: true,   // towns pave parking lots and works yards as they grow
+  lotShare: 1,       // how much of it (× the usual)
   enabled: true,
   growth: 1,      // how fast towns spread: new villages, hunting
   popRate: 1,     // how fast their populations increase
@@ -1403,6 +1405,72 @@ function pave(world, i, owner, use) {
   world.forestAge[i] = 0;
 }
 
+// --- Paved lots ------------------------------------------------------------------------------------
+/** A town paves k more lots: next to its downtown, its industry or its town streets, on flat, dry ground. */
+function buildLots(world, t, k, R) {
+  const N = world.N, LU = world.landUse, OW = world.civOwner, H = world.height, sea = seaOf(world), CORE = world.townCore;
+  const cand = [];
+  const x0 = Math.max(2, Math.floor(t.x - R)), x1 = Math.min(N - 3, Math.ceil(t.x + R));
+  const z0 = Math.max(2, Math.floor(t.z - R)), z1 = Math.min(N - 3, Math.ceil(t.z + R));
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const i = z * N + x;
+    if ((LU[i] && LU[i] !== 1) || H[i] < sea || world.water[i] > 0.1) continue;
+    if (Math.abs(H[i + 1] - H[i - 1]) + Math.abs(H[i + N] - H[i - N]) > 0.9) continue; // (flat ground only)
+    let score = 0;
+    for (const j of [i - 1, i + 1, i - N, i + N]) {
+      if (OW[j] !== t.num && LU[j] !== 3) continue;
+      if (LU[j] === 4) score += 3; // (a works yard, a loading lot)
+      else if (LU[j] === 2) score += CORE && CORE[j] ? 3 : 1; // (parking downtown, then by the streets)
+      else if (LU[j] === 15) score += 1.5; // (a lot grows)
+      else if (LU[j] === 3) score += 0.5;
+    }
+    if (score >= 1) cand.push([i, score + Math.random()]);
+  }
+  cand.sort((a, b) => b[1] - a[1]);
+  let made = 0;
+  for (const [i] of cand) { if (made >= k) break; if (paveLot(world, i, t.num)) made++; }
+  return made;
+}
+
+// Parking lots, yards, plazas (landUse 15): asphalt laid over the ground, nothing grows on it. Frost,
+// heat, water and roots crack it (world.roadCond is its condition); the town that owns it patches it
+// up. One that nobody keeps up (its town gone, or none near enough) cracks, weeds come up through the
+// cracks, and in the end it breaks up, leaving bare, packed ground with the topsoil scraped off
+// (world.paveScar, 1 → 0 over about sixty years), where plants come back only very slowly.
+
+/** The town that would keep up a lot at (x, z): the nearest one within its upkeep reach, or null. */
+export function lotOwner(world, x, z) {
+  let best = null, bd = Infinity;
+  for (const t of world.towns || []) {
+    const d = Math.hypot(t.x - x, t.z - z), reach = 14 + 4 * Math.sqrt(t.pop / 100);
+    if (d < reach && d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+/** Pave cell i as a lot, kept up by `owner` (a town's num; 0 for none). Over open ground or fields only. */
+export function paveLot(world, i, owner = 0) {
+  ensureCiv(world);
+  const LU = world.landUse;
+  if (LU[i] && LU[i] !== 1 && LU[i] !== 15) return false;
+  if (world.height[i] < seaOf(world) || world.water[i] > 0.3 || (world.lava && world.lava[i] > 0.05)) return false;
+  pave(world, i, owner, 15);
+  world.roadCond[i] = 1;
+  if (world.paveScar) world.paveScar[i] = 0;
+  return true;
+}
+
+/** A lot torn up or broken up: bare, packed ground, scraped of its topsoil, slow to grow back. */
+export function breakLot(world, i) {
+  const n = world.N * world.N;
+  world.landUse[i] = 0; world.paved[i] = 0; world.roadCond[i] = 0; world.civOwner[i] = 0;
+  world.vegetation[i] = 0; if (world.forestAge) world.forestAge[i] = 0;
+  if (world.humus) world.humus[i] = 0;
+  if (world.sinceBare) world.sinceBare[i] = 0;
+  if (!world.paveScar || world.paveScar.length !== n) world.paveScar = new Float32Array(n);
+  world.paveScar[i] = 1;
+}
+
 /**
  * Logging roads: dirt tracks the towns push out to their timber plantations, so the timber can be
  * hauled out. Each plantation gets a track from the nearest road or track (or the town); then, now
@@ -1769,6 +1837,22 @@ export function civStep(world) {
     P[i] = Math.min(1, RC[i] * 1.6); // (a broken road loses its paving: plants creep back)
     if (RC[i] <= 0.03) { LU[i] = world.channel[i] ? (world.channel[i] === 1 ? 8 : 9) : 0; P[i] = 0; RC[i] = 0; world.roadCore[i] = 0; world.bridge[i] = 0; } // (a fallen bridge leaves its canal)
   }
+  // Paved lots: worn by frost, water and roots, patched by the town that owns them; left alone,
+  // they crack (weeds in the cracks, as the paving thins), then break up into bare, packed ground
+  {
+    const live = new Set(towns.map((t) => t.num)), OWN = world.civOwner;
+    for (let i = 0; i < n; i++) {
+      if (LU[i] !== 15) continue;
+      const kept = OWN[i] && live.has(OWN[i]) ? 1 : 0;
+      if (!kept) OWN[i] = 0;
+      const slope = slopeAt(world, i);
+      const wear = 0.002 * (1 + 3 * slope) * (world.water[i] > 0.3 && H[i] >= sea ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.4 : 1)
+        * (world.fire[i] > 0 ? 3 : 1) * (Math.abs(H[i] - world.prevHeight[i]) > 0.3 ? 10 : 1);
+      RC[i] = Math.max(0, Math.min(1, RC[i] - wear + 0.03 * kept));
+      P[i] = Math.min(1, RC[i] * 1.6);
+      if (RC[i] <= 0.03 || H[i] < sea || (world.lava && world.lava[i] > 0.05)) breakLot(world, i);
+    }
+  }
   fishStockStep(world); // (the sea's fish breed back, and drift)
   if (civParams.nationalForests && towns.length) nationalForestStep(world); // (only once there is a civilization to set them aside)
   if (!towns.length) { world.civPop = 0; if (world.popDensity) world.popDensity.fill(0); airPollutionStep(world); desertStep(world); invasiveStep(world); return; } // (the smoke, worn land and pine carry on without towns)
@@ -1786,7 +1870,7 @@ export function civStep(world) {
   for (const t of [...towns]) {
     const ci = t.z * N + t.x;
     // Its land: town cells and farms (owner = t.num)
-    let townCells = 0, farmCells = 0, indCells = 0, food = 0;
+    let townCells = 0, farmCells = 0, indCells = 0, lotCells = 0, food = 0;
     let burning = 0, flooded = 0, drowned = 0, lavaHit = 0; // (town cells hit by each disaster this step)
     const exhausted = [];
     // (how far out the town reaches: farmers can only work fields within a day's walk or so)
@@ -1796,6 +1880,7 @@ export function civStep(world) {
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const i = z * N + x;
       if (OW[i] !== t.num) continue;
+      if (LU[i] === 15) { lotCells++; continue; }
       if (LU[i] === 4) { indCells++; if (world.lava && world.lava[i] > 0.05) { LU[i] = 0; P[i] = 0; OW[i] = 0; } continue; }
       if (LU[i] === 2) {
         townCells++;
@@ -2031,6 +2116,13 @@ export function civStep(world) {
     const wantInd = Math.max(0, Math.floor((t.pop - 400) / 110));
     t.industry = indCells;
     if (indCells < wantInd && roomForTown > 0) buildIndustry(world, t, Math.min(3, wantInd - indCells, roomForTown), NW);
+    // Paved lots: a town past ~250 people paves parking beside its busiest streets and its downtown,
+    // and yards beside its industry, more as it grows (Civilization: Paved lots)
+    t.lots = lotCells;
+    if (civParams.pavedLots !== false && (civParams.lotShare ?? 1) > 0 && t.pop > 250) {
+      const wantLots = Math.floor(((t.pop - 250) / 140) * (civParams.lotShare ?? 1));
+      if (lotCells < wantLots) buildLots(world, t, Math.min(2, wantLots - lotCells), R);
+    }
     if (farmCells < wantFarm) expand(world, t, 1, Math.max(Math.round(14 * Math.max(1, civParams.growth)), Math.ceil((wantFarm - farmCells) / 2)), R * 2, fields, NW);
     // (and the farmers keep clearing a little more each year even when the town isn't growing:
     // new holdings, pasture, land for the next generation)
