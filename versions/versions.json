@@ -468,5 +468,11 @@
     "date": "2026-12-19",
     "notes": "Bogs gather into a few mires in waterlogged basins instead of splotches; lone patches dry out and rot; Clear all civilization and Clear all invasive trees buttons",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.7",
+    "date": "2026-12-19",
+    "notes": "Clear panel: a checklist of what to clear off the map (towns, farmland, plantations, roads, interstates, logging roads, harbours, mines, dams, canals, trails, footpaths, invasive trees and weeds, pollution)",
+    "prerelease": true
   }
 ]
