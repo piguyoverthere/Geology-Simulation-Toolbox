@@ -84,6 +84,7 @@ export class MenuBar {
         toggle('Show town labels', r, 'showTownLabels'),
         toggle('Show park names', r, 'showParkNames'),
         toggle('Show trail names', r, 'showTrailNames'),
+        toggle('Show road names', r, 'showRoadNames'),
         toggle('Show compass', r, 'showCompass'),
         { label: 'Running-slowly warning', checked: () => !app.perfWarning?.off, action: () => { const pw = app.perfWarning; if (!pw) return; pw.off = !pw.off; if (pw.off) pw.hideAll(); else pw.dismissed = false; try { localStorage.setItem('geo.perfWarning', pw.off ? 'off' : 'on'); } catch { /* storage blocked */ } } },
         '-',

@@ -37,7 +37,7 @@ import { seismoSample } from './sim/seismo.js';
 import { carbonStep } from './sim/forestCarbon.js';
 import { pollinatorStep } from './sim/pollinators.js';
 import { recordProbes, watchProbeHeat } from './sim/probes.js';
-import { civParams, civStep, washAway as washAwayCiv, buildInterstateAlong } from './sim/civilization.js';
+import { civParams, civStep, washAway as washAwayCiv, buildInterstateAlong, roadCellLives } from './sim/civilization.js';
 import { TownLabels } from './render/townLabels.js';
 import { PathLabels } from './render/pathLabels.js';
 import { Boats } from './render/boats.js';
@@ -141,6 +141,17 @@ class App {
     this.wildlife = new WildlifeMarkers(this.scene, this.world, this.renderer);
     this.townLabels = new TownLabels(document.getElementById('labels'), this);
     this.pathLabels = new PathLabels(document.getElementById('labels'), this);
+    // (road names, written along the roads: View → Show road names; click one to rename it)
+    this.roadLabels = new PathLabels(document.getElementById('labels'), this, {
+      items: (w) => w.roadNames,
+      show: (app) => !!app.renderer.showRoadNames,
+      cls: 'path-label road-label',
+      alive: (w, r, x, z) => roadCellLives(w, r.kind, Math.round(z) * w.N + Math.round(x)),
+      onClick: (r) => {
+        const name = prompt(`Rename ${r.name}:`, r.name);
+        if (name && name.trim()) { r.name = name.trim().slice(0, 60); this.world.roadNamesChanged = true; }
+      },
+    });
     this.fireLabels = new FireLabels(document.getElementById('labels'), this);
     this.topoLabels = new TopoLabels(document.getElementById('labels'), this);
     this.boats = new Boats(this.scene, this);
@@ -1222,6 +1233,7 @@ class App {
     this.fireLabels.update();
     this.topoLabels.update();
     this.pathLabels.update();
+    this.roadLabels.update();
     this.boats.update(simDt);
     if (this.frame % 30 === 0) { this.toolbox.drawGraphs(); this.toolbox.drawStats(); } // (population and map graphs)
     if (this.frame % 120 === 90) this.biomeChart.update(); // (biome and tree-species shares, recorded always, drawn while that window is open)

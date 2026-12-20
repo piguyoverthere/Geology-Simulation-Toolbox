@@ -1,3 +1,4 @@
+import { roadNameAt } from '../sim/civilization.js';
 import { volcanicHeatAt } from '../sim/volcanism.js';
 import { crustAgeAt, ageText } from '../sim/crustAge.js';
 // Readout for the Inspect tool: everything the simulation knows about the cell under the cursor.
@@ -109,6 +110,7 @@ export class Inspector {
         v > 0.3 && !luHere ? ['Forest health', `${bar(fh, fh > 0.6 ? '#4caf50' : fh > 0.35 ? '#d8b84a' : '#c96a4a')} ${dim(fh > 0.6 ? 'young trees replacing old' : fh > 0.35 ? 'few seedlings' : 'not renewing: thinning')}`] : null,
         w.fishStock && w.height[i] < (w.meanSea > -999 ? w.meanSea : -1e9) ? ['Fish', `${bar(w.fishStock[i], w.fishStock[i] < 0.2 ? '#c0392b' : '#2e6fb0')} ${dim(w.fishStock[i] < 0.2 ? 'collapsed: too few to spawn well' : 'of what the water can hold')}`] : null,
         w.replanted && w.replanted[i] ? ['Restored', dim('replanted with native trees by the town')] : null,
+        w.roadNames && ((w.landUse && w.landUse[i] === 3) || (w.dirtRoad && w.dirtRoad[i] > 0.3)) && roadNameAt(w, x, z) ? ['Road name', `${esc(roadNameAt(w, x, z).name)} ${dim(roadNameAt(w, x, z).kind === 'fs' ? '(forest service road)' : roadNameAt(w, x, z).kind === 'interstate' ? '(interstate)' : '')}`] : null,
         w.landUse && w.landUse[i] === 3 && w.roadTraffic ? ['Road', `${dim(`${Math.round(w.roadTraffic[i])} people a day · ${w.crossing && w.crossing[i] ? 'wildlife crossing: animals cross safely' : `kills ${Math.round(Math.min(0.6, 0.04 + w.roadTraffic[i] / 3000) * 100)}% of the animals crossing`}`)}`] : null,
         w.landUse && w.landUse[i] === 7 ? ['Dam', dim(w.fishLadder && w.fishLadder[i] ? 'with a fish ladder: most of a run gets past' : 'no fish ladder: runs cannot get past')] : null,
         w.burnSuit && w.burnSuit[i] > 0.05 ? ['Fire followers', `${bar(Math.min(1, w.burnSuit[i]), '#9a9088')} ${dim(`small burn (${Math.round(w.burnSize[i] || 0)} cells)${w.fireweed[i] > 0.05 ? `, fireweed ${Math.round(w.fireweed[i] * 100)}%` : ''}${w.firePoppy[i] > 0.05 ? `, fire poppies ${Math.round(w.firePoppy[i] * 100)}%` : ''}`)}`] : null,

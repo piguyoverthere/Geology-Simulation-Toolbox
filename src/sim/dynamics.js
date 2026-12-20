@@ -37,6 +37,7 @@ export const dynParams = {
   permafrost: true,               // frozen ground thaws as it warms
   barkBeetles: true,              // native bark beetle outbreaks
   beetleYears: 1,                 // how long an outbreak lasts in a stand (years)
+  beetleEpidemics: 1,             // how readily a rare landscape-wide epidemic takes off when the conditions line up (× the usual; 0 = never)
   wetlandDrainage: true,          // towns drain wetlands for farmland
   rewetWetlands: false,           // towns block the ditches: drained wetlands fill back up
   seedDispersal: true,            // trees spread from where they grow (sim/species.js)
@@ -399,6 +400,19 @@ function permafrostStep(world) {
  * going red then grey. Outbreaks crash after a few years: the old trees are dead, or a hard winter
  * kills the larvae.
  */
+/** How much of the land is big, old conifer forest of the kind bark beetles erupt in: as a share
+ * of the forest (mature) and of all the land (land). */
+function matureConiferShare(world) {
+  const V = world.vegetation, A = world.forestAge, CF = world.conifer, H = world.height, sea = seaOf(world);
+  let land = 0, forest = 0, big = 0;
+  for (let i = 0; i < V.length; i += 7) {
+    if (H[i] < sea) continue;
+    land++;
+    if (V[i] > 0.6) { forest++; if (CF[i] > 0.5 && A[i] > 0.5) big++; }
+  }
+  return { mature: forest ? big / forest : 0, land: land ? big / land : 0 };
+}
+
 function beetleStep(world, news) {
   const N = world.N, n = N * N, V = world.vegetation, A = world.forestAge, CF = world.conifer;
   if (!CF) return;
@@ -413,11 +427,54 @@ function beetleStep(world, news) {
       if (V[i] > 0.65 && CF[i] > 0.5 && A[i] > 0.4 && (drought || winterMin(i) > -12)) { BB[i] = 0.4; if (drought) news.push('Bark beetles are breaking out in the drought-stressed conifers'); break; }
     }
   }
-  // A hard winter or the end of a drought knocks them back (once a year)
+  // Once a year: the winter, and whether the conditions have lined up for an epidemic
+  const epi = world.beetleEpi || 0;
   if (world.beetleYear !== year) {
     world.beetleYear = year;
-    if (!drought) for (let i = 0; i < n; i++) if (BB[i] > 0) BB[i] *= winterMin(i) < -25 ? 0.2 : 0.6;
+    const kind = seasonParams.enabled ? seasonParams.yearKind : 'normal';
+    // (a hard cold snap, the deep cold that kills the larvae under the bark: only in an ordinary
+    // year, and rarer where the climate has warmed)
+    let taigaT = 0, nT = 0;
+    for (let i = 0; i < n; i += 13) if (CF[i] > 0.5 && V[i] > 0.5) { taigaT += winterMin(i); nT++; }
+    taigaT = nT ? taigaT / nT : -20;
+    const coldSnap = kind === 'normal' && rnd() < Math.min(0.7, Math.max(0.1, 0.45 - 0.03 * (taigaT + 15)));
+    world.beetleWarmRun = coldSnap ? 0 : (world.beetleWarmRun || 0) + 1; // (winters in a row the larvae came through)
+    if (kind === 'hot') world.beetleDroughtYear = year;
+    if (kind === 'windy') world.beetleWindYear = year; // (blowdown: fallen spruce the beetles breed in)
+    if (epi > 0) {
+      // An epidemic: a hard winter or running out of big trees ends it; otherwise it runs its years
+      const host = matureConiferShare(world);
+      world.beetleEpi = coldSnap || host.mature < 0.08 || epi <= 1 ? 0 : epi - 1;
+      for (let i = 0; i < n; i++) if (BB[i] > 0) BB[i] *= coldSnap ? 0.1 : 0.9;
+      if (!world.beetleEpi) { world.beetleEpiEnd = year; news.push(coldSnap ? 'A hard winter has broken the bark beetle epidemic' : 'The bark beetle epidemic has burnt itself out: the old conifers are dead'); }
+    } else {
+      if (!drought) for (let i = 0; i < n; i++) if (BB[i] > 0) BB[i] *= winterMin(i) < -25 || coldSnap ? 0.2 : 0.6;
+      // What sets one off, as with the mountain pine beetle in British Columbia (1999–2015) and
+      // the spruce beetle in Alaska (1990s): several winters running with no killing cold, then a
+      // drought (trees too dry to pitch the beetles out) or a windstorm (blown-down trees to breed
+      // in), in a landscape of big, old, even-aged conifers, mile after mile of the size they like
+      // (after a long spell without fire). All of these at once is rare: a few times a century.
+      const recent = (y) => y !== undefined && year - y <= 2;
+      const trigger = recent(world.beetleDroughtYear) || recent(world.beetleWindYear);
+      const cool = world.beetleEpiEnd === undefined || year - world.beetleEpiEnd > 25; // (the forest needs to grow back first)
+      const rate = dynParams.beetleEpidemics ?? 1;
+      if (rate > 0 && trigger && cool && world.beetleWarmRun >= 2) {
+        const host = matureConiferShare(world);
+        if (host.mature > 0.35 && host.land > 0.05) {
+          const p = rate * 0.25 * Math.min(1.5, 0.4 + (host.mature - 0.35) / 0.3) * (world.beetleWarmRun >= 3 ? 1.5 : 1);
+          if (rnd() < p) {
+            world.beetleEpi = 6 + Math.floor(rnd() * 5);
+            for (let t = 0, seeded = 0; t < 400 && seeded < 25; t++) {
+              const i = Math.floor(rnd() * n);
+              if (V[i] > 0.6 && CF[i] > 0.5 && A[i] > 0.4) { BB[i] = Math.max(BB[i], 0.6); seeded++; }
+            }
+            news.push('A bark beetle epidemic is breaking out across the conifer forest: warm winters and ' + (recent(world.beetleDroughtYear) ? 'drought' : 'windthrow') + ' have let the beetles multiply past anything the trees can fight off');
+          }
+        }
+      }
+    }
   }
+  const epidemic = (world.beetleEpi || 0) > 0;
   // How long they've been in each stand (world.beetleAge, years) and how long a stand they've
   // been through stays clear of them (world.beetleRest): an outbreak in a stand runs its course in
   // about a year (the trees they could kill are dead, the survivors are the ones that fought them
@@ -431,8 +488,8 @@ function beetleStep(world, news) {
   // collapses everywhere at once, as an outbreak does when its predators and a bad winter catch up)
   let anyBeetles = false;
   for (let i = 0; i < n; i++) if (BB[i] > 0.003) { anyBeetles = true; break; }
-  world.beetleClock = anyBeetles ? (world.beetleClock || 0) + dY : 0;
-  const over = world.beetleClock > LIFE;
+  world.beetleClock = anyBeetles && !epidemic ? (world.beetleClock || 0) + dY : 0;
+  const over = !epidemic && world.beetleClock > LIFE;
   const next = BB.slice();
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
@@ -440,10 +497,12 @@ function beetleStep(world, news) {
     // (a stand they've thinned: once the trees stand too far apart, the beetles can't find enough
     // hosts close together to mass-attack them, and they die out there)
     const stand = (V[i] + 0.5 * (V[i - 1] + V[i + 1] + V[i - N] + V[i + N]) * 0.25) / 1.5;
-    const dense = stand > 0.6;
-    const host = V[i] > 0.5 && dense && REST[i] <= 0 ? CF[i] * (0.3 + 0.7 * A[i]) * (drought ? 1.4 : 1) : 0;
+    // (in an epidemic there are so many beetles they mass-attack healthy and younger trees too, in
+    // thinner stands, and pour from stand to stand)
+    const dense = stand > (epidemic ? 0.5 : 0.6);
+    const host = V[i] > (epidemic ? 0.45 : 0.5) && dense && REST[i] <= 0 ? CF[i] * (epidemic ? 0.6 + 0.4 * A[i] : 0.3 + 0.7 * A[i]) * (drought ? 1.4 : 1) : 0;
     let b = next[i];
-    const near = (BB[i - 1] + BB[i + 1] + BB[i - N] + BB[i + N]) * 0.25;
+    const near = (BB[i - 1] + BB[i + 1] + BB[i - N] + BB[i + N]) * (epidemic ? 0.75 : 0.25);
     if (host > 0.1 && AGE[i] < LIFE && !over) { b += 0.3 * near * host * (1 - b) + 0.12 * b * (1 - b) * (host - 0.3); }
     else b -= b * Math.min(1, (AGE[i] >= LIFE || over ? 8 : 4) * Math.max(dY, 1 / 40));
     if (b > 0.003) AGE[i] += dY;
@@ -451,14 +510,15 @@ function beetleStep(world, news) {
     next[i] = b < 0.003 ? 0 : b > 1 ? 1 : b;
     // they kill the conifers they're in
     if (BB[i] > 0.3 && V[i] > 0.35) {
-      const kill = 0.03 * (BB[i] - 0.3) * CF[i];
+      const kill = (epidemic ? 0.05 : 0.03) * (BB[i] - 0.3) * CF[i];
       V[i] -= kill; A[i] = Math.max(0, A[i] - kill * 2);
       if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + kill * 6);
       if (world.treeKill) world.treeKill[i] = Math.min(1, world.treeKill[i] + kill * 20);
     }
   }
-  // (now and then they fly far)
-  for (let t = 0; t < 4; t++) { const i = Math.floor(rnd() * n); if (BB[i] > 0.6) { const j = Math.floor(rnd() * n); if (CF[j] > 0.5 && V[j] > 0.6) next[j] = Math.max(next[j], 0.2); } }
+  // (now and then they fly far; in an epidemic, clouds of them ride the wind over the ridges and
+  // land in the next valley's conifers)
+  for (let t = 0; t < (epidemic ? 160 : 4); t++) { const i = Math.floor(rnd() * n); if (BB[i] > 0.6) { const j = Math.floor(rnd() * n); if (CF[j] > 0.5 && V[j] > 0.6) next[j] = Math.max(next[j], 0.2); } }
   world.barkBeetle = next;
 }
 

@@ -760,7 +760,7 @@ function quarry(world, t) {
     t.quarrySite = best; t.quarryR = 4;
     // (a haul road out to it)
     const path = routeRoad(world, t, { x: best % N, z: (best / N) | 0 });
-    if (path && path.length > 1) buildRoad(world, path);
+    if (path && path.length > 1) buildRoad(world, path, `${t.name} Quarry Road`);
     face = pick();
     if (face < 0) return 0;
   }
@@ -1496,6 +1496,7 @@ function layDirt(world, path) {
     DR[i] = 1;
     V[i] = Math.min(V[i], 0.1); if (TD) TD[i] *= 0.15; world.forestAge[i] = 0;
   }
+  if (laid > 2) addNamedRoad(world, 'fs', path.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) })));
   world.dirty = true;
   return laid;
 }
@@ -1591,7 +1592,7 @@ function dirtRoadStep(world) {
  * Build a road along points [{x, z}…]: terrace the hills along the route to an even grade (cut and
  * fill), pave it, bridge any rivers. Roads let towns grow out along them.
  */
-export function buildRoad(world, pts) {
+export function buildRoad(world, pts, name = null) {
   ensureCiv(world);
   const N = world.N, H = world.height, sea = seaOf(world);
   // Sample the route every half cell
@@ -1627,6 +1628,7 @@ export function buildRoad(world, pts) {
     pave(world, i, 0, 3);
     world.roadCore[i] = 1; // (the road's centre line: lanes are added beside it)
   }
+  addNamedRoad(world, 'road', cells.map((i) => ({ x: i % N, z: (i / N) | 0 })), name);
   world.dirty = true;
   return cells.length;
 }
@@ -1854,6 +1856,8 @@ export function civStep(world) {
     }
   }
   fishStockStep(world); // (the sea's fish breed back, and drift)
+  if (!world.roadNames) nameExistingRoads(world); // (an older map: its roads named now)
+  if ((world._roadPrune = ((world._roadPrune || 0) + 1) % 20) === 0) pruneRoadNames(world); // (roads gone: their names dropped)
   if (civParams.nationalForests && towns.length) nationalForestStep(world); // (only once there is a civilization to set them aside)
   if (!towns.length) { world.civPop = 0; if (world.popDensity) world.popDensity.fill(0); airPollutionStep(world); desertStep(world); invasiveStep(world); return; } // (the smoke, worn land and pine carry on without towns)
   // (the site fields change slowly: refresh them every few steps)
@@ -2330,7 +2334,7 @@ function mineStep(world, t, R) {
   // (the haul road runs up to the pit's edge, on the town's side, not into it)
   const ang = Math.atan2(t.z - bz, t.x - bx);
   const path = routeRoad(world, t, { x: Math.round(bx + Math.cos(ang) * 3.5), z: Math.round(bz + Math.sin(ang) * 3.5) });
-  if (path && path.length > 1) buildRoad(world, path);
+  if (path && path.length > 1) buildRoad(world, path, `${t.name} Mine Road`);
   world.dirty = true;
 }
 
@@ -2817,7 +2821,7 @@ function crossBorderRoad(world, t, f) {
 function linkTowns(world, a, b) {
   a.links.push(b.id); b.links.push(a.id);
   const path = routeRoad(world, a, b);
-  if (path && path.length > 1) buildRoad(world, path);
+  if (path && path.length > 1) buildRoad(world, path, `${b.name} Road`); // (named for where it goes)
 }
 
 /**
@@ -4702,6 +4706,7 @@ function layInterstate(world, route) {
     }
   });
   world.interstates = (world.interstates || 0) + 1;
+  addNamedRoad(world, 'interstate', pts.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) })));
   // (the interchanges: where towns like to spring up, interchangeTowns)
   for (const c of crossings) (world.interchanges ||= []).push(c);
   world.dirty = true;
@@ -5040,4 +5045,125 @@ export function clearCivilization(world, what = Object.fromEntries(CLEAR_ITEMS.m
   world._civFields = null; world._landComp = null;
   world.dirty = true;
   return done;
+}
+
+
+// --- Road names -------------------------------------------------------------------------------------
+// Every road gets a name when it is laid (world.roadNames: {id, kind, name, pts}): the roads of the
+// towns ordinary street and road names (a road between towns is named for the town it goes to),
+// forest service roads (the logging tracks) just a number, FS-####, as in the National Forests,
+// and the interstates I-numbers (odd running north–south, even east–west). Rename any road by
+// clicking its name on the map (Show road names). A road whose ground is no longer road anywhere
+// along it is dropped from the list.
+
+const STREET_WORDS = ['Maple', 'Oak', 'Pine', 'Cedar', 'Elm', 'Main', 'Lake', 'River', 'Hill', 'Park', 'Mill', 'Church', 'Spring', 'Ridge', 'Valley', 'Washington', 'Lincoln', 'Jefferson', 'Madison', 'Franklin', 'Highland', 'Sunset', 'Meadow', 'Forest', 'Willow', 'Birch', 'Aspen', 'Chestnut', 'Walnut', 'Cherry', 'Market', 'Bridge', 'Station', 'School', 'Union', 'Center', 'Front', 'Water', 'High', 'North', 'South', 'East', 'West', 'Harbor', 'Canyon', 'Summit', 'Prospect', 'Pleasant', 'Grove', 'Orchard', 'Fairview', 'Mountain View', 'Lakeview', 'Riverside', 'Old Mill', 'Ferry', 'Mission', 'Pioneer', 'Granite', 'Elk', 'Deer', 'Fox', 'Eagle', 'Hawk', 'Salmon', 'Alder', 'Hemlock', 'Spruce', 'Juniper', 'Laurel', 'Magnolia', 'Poplar', 'Sycamore', 'Hickory', 'Dogwood', 'Linden', 'Jackson', 'Adams', 'Monroe', 'Grant', 'Garfield', 'Kennedy', 'Wilson', 'Clay', 'Dewey', 'Academy', 'College', 'Depot', 'Quarry', 'Wharf', 'Bay', 'Cove', 'Brook', 'Creek', 'Falls', 'Glen', 'Hollow', 'Crest'];
+const STREET_KINDS = ['Street', 'Street', 'Street', 'Avenue', 'Avenue', 'Road', 'Drive', 'Lane', 'Way', 'Boulevard', 'Place', 'Court'];
+
+function newRoadName(world, kind, pts) {
+  const used = new Set((world.roadNames || []).map((r) => r.name));
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  for (let k = 0; k < 200; k++) {
+    let name;
+    if (kind === 'fs') name = `FS-${1000 + ((Math.random() * 9000) | 0)}`;
+    else if (kind === 'interstate') {
+      const a = pts[0], b = pts[pts.length - 1];
+      const ns = Math.abs(b.z - a.z) > Math.abs(b.x - a.x);
+      let num = 5 + ((Math.random() * 90) | 0);
+      if ((num % 2 === 1) !== ns) num++;
+      name = `I-${num}`;
+    } else name = `${pick(STREET_WORDS)} ${pts.length > 60 ? pick(['Road', 'Road', 'Highway', 'Avenue']) : pick(STREET_KINDS)}`;
+    if (!used.has(name)) return name;
+  }
+  return `${kind === 'fs' ? 'FS-' : 'Road '}${(world.roadNameId || 0) + 1}`;
+}
+
+/** Record a road just laid (kind 'road', 'fs' or 'interstate'), named `name` or given a fresh name. */
+export function addNamedRoad(world, kind, pts, name = null) {
+  if (!pts || pts.length < 2) return null;
+  if (!world.roadNames) world.roadNames = [];
+  // (kept light: every other point of a long road)
+  const step = pts.length > 300 ? 3 : pts.length > 120 ? 2 : 1;
+  const keep = pts.filter((_, k) => k % step === 0 || k === pts.length - 1).map((p) => ({ x: p.x, z: p.z }));
+  if (name && (world.roadNames || []).some((r) => r.name === name)) name = null;
+  const rec = { id: (world.roadNameId = (world.roadNameId || 0) + 1), kind, name: name || newRoadName(world, kind, keep), pts: keep };
+  world.roadNames.push(rec);
+  world.roadNamesChanged = true;
+  return rec;
+}
+
+/** Whether cell i is still road of this kind. */
+export function roadCellLives(world, kind, i) {
+  if (kind === 'fs') return !!(world.dirtRoad && world.dirtRoad[i] > 0.05);
+  if (!world.landUse || world.landUse[i] !== 3) return false;
+  return kind === 'interstate' ? !!(world.interstate && world.interstate[i]) : true;
+}
+
+/** Drop the named roads that are no longer there (none of their ground is road any more). */
+export function pruneRoadNames(world) {
+  const R = world.roadNames;
+  if (!R || !R.length) return;
+  const N = world.N;
+  const keep = R.filter((r) => r.pts.some((p) => roadCellLives(world, r.kind, p.z * N + p.x)));
+  if (keep.length !== R.length) { world.roadNames = keep; world.roadNamesChanged = true; }
+}
+
+/** The named road at cell (x, z), within a cell or so, or null (for the inspector). */
+export function roadNameAt(world, x, z) {
+  const R = world.roadNames;
+  if (!R || !R.length) return null;
+  const N = world.N, n = N * N;
+  if (!world._roadNameGrid || world._roadNameGrid.length !== n || world.roadNamesChanged) {
+    const G = new Int32Array(n);
+    R.forEach((r, k) => { for (const p of r.pts) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = p.x + dx, zz = p.z + dz; if (xx >= 0 && zz >= 0 && xx < N && zz < N && (!G[zz * N + xx] || (!dx && !dz))) G[zz * N + xx] = k + 1; } });
+    world._roadNameGrid = G; world.roadNamesChanged = false;
+  }
+  const k = world._roadNameGrid[Math.round(z) * N + Math.round(x)];
+  return k ? R[k - 1] : null;
+}
+
+/**
+ * A map whose roads were built before roads had names: each connected stretch of road is traced
+ * end to end (its two farthest-apart ends, and the way between them) and named, as a new road would
+ * be. Run once (world.roadNames still undefined).
+ */
+export function nameExistingRoads(world) {
+  if (world.roadNames) return;
+  world.roadNames = [];
+  const N = world.N, n = N * N;
+  const kinds = [
+    ['interstate', (i) => world.landUse && world.landUse[i] === 3 && world.interstate && world.interstate[i]],
+    ['road', (i) => world.landUse && world.landUse[i] === 3 && !(world.interstate && world.interstate[i])],
+    ['fs', (i) => world.dirtRoad && world.dirtRoad[i] > 0.3 && !(world.landUse && world.landUse[i] === 3)],
+  ];
+  const dist = new Int32Array(n), prev = new Int32Array(n), comp = new Int32Array(n);
+  for (const [kind, on] of kinds) {
+    comp.fill(0);
+    let c = 0;
+    for (let s0 = 0; s0 < n; s0++) {
+      if (comp[s0] || !on(s0)) continue;
+      c++;
+      // (one stretch: everything joined to it, 8-way)
+      const bfs = (start, mark) => {
+        dist.fill(-1); const q = [start]; dist[start] = 0; prev[start] = -1; let far = start;
+        for (let h = 0; h < q.length; h++) {
+          const i = q[h], x = i % N;
+          if (mark) comp[i] = c;
+          if (dist[i] > dist[far]) far = i;
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dz) continue;
+            const xx = x + dx, j = i + dz * N + dx;
+            if (xx < 0 || xx >= N || j < 0 || j >= n || dist[j] >= 0 || !on(j)) continue;
+            dist[j] = dist[i] + 1; prev[j] = i; q.push(j);
+          }
+        }
+        return { far, size: q.length };
+      };
+      const a = bfs(s0, true);
+      if (a.size < 4) continue;
+      const b = bfs(a.far, false);
+      const pts = [];
+      for (let i = b.far; i >= 0; i = prev[i]) pts.push({ x: i % N, z: (i / N) | 0 });
+      if (pts.length >= 3) addNamedRoad(world, kind, pts);
+    }
+  }
 }

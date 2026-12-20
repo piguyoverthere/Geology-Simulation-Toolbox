@@ -10,9 +10,15 @@ const CHAR_W = FONT * 0.56;   // rough width of a character (italic, semi-bold)
 const GAP = 170;              // px of trail between one label and the next
 
 export class PathLabels {
-  constructor(container, app) {
+  /**
+   * opts (all optional; the defaults are the footpaths): items(world) → [{pts, name}], show(app),
+   * cls (the labels' CSS class), alive(world, item, x, z) (is the line still there at that point:
+   * where not, no label), onClick(item) (a label clicked).
+   */
+  constructor(container, app, opts = {}) {
     this.container = container;
     this.app = app;
+    this.opts = opts;
     this.svg = document.createElementNS(NS, 'svg');
     this.svg.setAttribute('class', 'path-labels');
     container.append(this.svg);
@@ -30,23 +36,26 @@ export class PathLabels {
     path.setAttribute('id', `pl-${this.uid}-${k}`);
     this.defs.append(path);
     const text = document.createElementNS(NS, 'text');
-    text.setAttribute('class', 'path-label');
+    text.setAttribute('class', this.opts.cls || 'path-label');
+    const slotRec = {};
+    if (this.opts.onClick) text.addEventListener('click', (e) => { e.stopPropagation(); if (slotRec.item) this.opts.onClick(slotRec.item); });
     const tp = document.createElementNS(NS, 'textPath');
     tp.setAttribute('href', `#pl-${this.uid}-${k}`);
     tp.setAttribute('startOffset', '50%');
     tp.setAttribute('text-anchor', 'middle');
     text.append(tp);
     this.svg.append(text);
-    return (this.pool[k] = { path, text, tp });
+    return (this.pool[k] = Object.assign(slotRec, { path, text, tp }));
   }
 
   update() {
-    const app = this.app, w = app.world, paths = w.footpaths || [];
+    const app = this.app, w = app.world, paths = (this.opts.items ? this.opts.items(w) : w.footpaths) || [];
+    const alive = this.opts.alive;
     const rect = app.gl.domElement.getBoundingClientRect();
     this.svg.setAttribute('width', rect.width);
     this.svg.setAttribute('height', rect.height);
     let used = 0;
-    const show = app.renderer.showTrailNames !== false;
+    const show = this.opts.show ? this.opts.show(app) : app.renderer.showTrailNames !== false;
     if (show) for (const fp of paths) {
       if (!fp.pts || fp.pts.length < 2 || !fp.name) continue;
       // The trail on screen: projected, gaps where it goes off screen or behind the camera
@@ -56,7 +65,7 @@ export class PathLabels {
       for (let k = 0; k < fp.pts.length; k += step) {
         const p = fp.pts[k];
         this.v.copy(app.renderer.toWorld(p.x, p.z, w.sampleHeight(p.x, p.z) + 0.6)).project(app.camera);
-        const on = this.v.z < 1 && Math.abs(this.v.x) < 1.15 && Math.abs(this.v.y) < 1.15;
+        const on = this.v.z < 1 && Math.abs(this.v.x) < 1.15 && Math.abs(this.v.y) < 1.15 && (!alive || alive(w, fp, p.x, p.z));
         if (!on) { if (run.length > 1) runs.push(run); run = []; continue; }
         run.push([((this.v.x + 1) / 2) * rect.width, ((1 - this.v.y) / 2) * rect.height]);
       }
@@ -81,6 +90,7 @@ export class PathLabels {
           const sl = this.slot(used++);
           sl.path.setAttribute('d', 'M' + piece.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('L'));
           if (sl.tp.textContent !== fp.name) sl.tp.textContent = fp.name;
+          sl.item = fp;
           sl.text.style.display = '';
         }
       }

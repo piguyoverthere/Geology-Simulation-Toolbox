@@ -4369,3 +4369,31 @@ Under Life → Civilization, the **Clear…** panel lists what can be cleared of
 | Pollution | Smoke in the air and pollution in the rivers cleared |
 
 Paved ground that is cleared is left bare and packed, and is slow to grow back. Terraces and cuttings stay in the land. Afterwards the info box reports how much of each item was cleared. This replaces the earlier Clear all civilization and Clear all invasive trees buttons. The code is `clearCivilization(world, what)` and `CLEAR_ITEMS` in `src/sim/civilization.js`.
+
+## Bark beetle epidemics (rare, landscape-wide)
+
+Most bark beetle outbreaks stay local: a few stands go red and grey, and the outbreak collapses within a year or so. Rarely, an outbreak becomes an epidemic that sweeps most of the conifer forest, as the mountain pine beetle did in British Columbia (1999–2015) and the spruce beetle in Alaska in the 1990s. That needs several real-world conditions at once (`beetleStep` in `src/sim/dynamics.js`):
+
+- **Warm winters:** two or more winters running with no hard cold snap, the deep cold that kills the larvae under the bark. A cold snap can come only in an ordinary year, and is rarer where the climate is milder or has warmed (`world.beetleWarmRun`).
+- **A trigger in the last two years:** a drought (trees too dry to pitch the beetles out) or a windstorm (blown-down trees to breed in).
+- **Old forest:** more than 35% of the forest is big, old conifer (`matureConiferShare`).
+- **Recovery time:** no epidemic in the last 25 years.
+
+When all of these line up, an epidemic starts with a chance of about 25% a year (more with three or more warm winters). Over a century that works out to a few at most. While it lasts (6–10 years):
+
+- the beetles attack healthy and younger trees in thinner stands too;
+- they spread from stand to stand three times as fast, ride the wind across ridges into the next valley's conifers, and kill faster.
+
+It ends when a hard winter knocks the beetles back, when the big conifers are mostly dead, or when its years run out. The news reports it starting and ending. The **Beetle epidemics** slider (Land → dynamics, beside Outbreak length) sets how readily one starts; 0 = never.
+
+Test: with the conditions forced on a Cascades map, an epidemic broke out the next year and killed a quarter of the conifer forest within six years, and was still spreading. The spread and kill rates were then raised further.
+
+## Road names
+
+Every road gets a name when it is laid (`world.roadNames`):
+
+- The towns' roads get ordinary street and road names (Maple Street, River Avenue, Juniper Lane…). A road between towns is named for the town it goes to, and haul roads for their quarry or mine.
+- Forest service roads (the logging tracks out to the plantations and the forest) get only a number, **FS-####**.
+- Interstates get I-numbers: odd ones run north–south, even ones east–west.
+
+**Show road names** (in the View menu and beside Show trail names) writes the names along the roads. Click a name to rename that road. The Inspector shows the name of the road under the cursor. A road whose ground is gone is dropped from the list. On an older map, the roads already there are traced and named the first time the civilization steps.
