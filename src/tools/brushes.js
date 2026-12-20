@@ -13,7 +13,7 @@ import { ensureQuality } from '../sim/waterQuality.js';
 import { ensureOcean, advect } from '../sim/ocean.js';
 import { ensureEcology, animalField, canLive } from '../sim/ecology.js';
 import { addProbe, removeProbesNear } from '../sim/probes.js';
-import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear, eraseInterstateAt, paveLot, breakLot, lotOwner } from '../sim/civilization.js';
+import { bestSite, foundTown, removeTown, townNear, buildRoad, ensureCiv, placeHarbor, removeHarborNear, paintPlantation, addFootpath, removeFootpathsNear, markOldField, harvestPlantationAt, buildInterstate, removeInterstateNear, eraseInterstateAt, paveLot, breakLot, lotOwner, layLoggingRoad, removeLoggingRoadNear } from '../sim/civilization.js';
 import { createNoise2D } from '../core/noise.js';
 import { runDroplets } from '../sim/droplet.js';
 import { thermalStep } from '../sim/thermal.js';
@@ -870,6 +870,20 @@ TOOLS.footpath = {
     if (invert) removeFootpathsNear(world, a, b);
     else { const fp = addFootpath(world, a, b); if (fp) fp.user = true; } // (yours: kept even with no towns to walk it)
     app.toolbox.renderFootpaths?.();
+  },
+};
+TOOLS.loggingRoad = {
+  label: 'Logging road', group: 'Civilization', icon: '🚜', editsTerrain: false, line: true,
+  help: 'Drag from one point to another to lay a forest service road: a dirt logging track, not built or graded, that winds round the steepest ground and keeps to the tracks and roads already there, off fields and towns. It is numbered FS-#### (Show road names). Trees are cleared along it and nothing tall grows back on it. The towns\' own logging tracks grow over within a few years once their plantations are gone; the ones you lay are kept up by the Forest Service for good, unless lava, fresh rock or thick ash buries them or a real road is built over them. Hold Shift and drag across a logging road to tear up that stretch: it grows back over.',
+  place({ world, app, invert }, a, b) {
+    if (invert) {
+      const cut = removeLoggingRoadNear(world, a, b);
+      app.toolbox.setInfo(`<b>Logging road</b> — ${cut ? `tore up ${cut} cells of logging road.` : 'no logging road there.'}`);
+      return;
+    }
+    const laid = layLoggingRoad(world, a, b);
+    const r = world.roadNames && world.roadNames[world.roadNames.length - 1];
+    app.toolbox.setInfo(`<b>Logging road</b> — ${laid ? `laid ${laid} cells of dirt road${r && r.kind === 'fs' ? ` (${r.name})` : ''}.` : 'no way through there (water or too steep).'}`);
   },
 };
 TOOLS.harvest = {

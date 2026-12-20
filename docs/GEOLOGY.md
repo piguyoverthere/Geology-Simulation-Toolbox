@@ -4451,3 +4451,17 @@ Where loose ground is above 0.25, vegetation can't climb past grassland. Grassla
 On a fresh Cascades map, about 0.6% of the land was loose ground after 3 years, nearly all on valley floors and flats. A 2 m sediment fan dropped on grassland mostly washed off its slope within 3 years. The part left about 0.7 m thick became outwash meadow. Grassland aged past 30 years became perennial meadow, shown in flower in early summer.
 
 The **Loose ground & meadows** overlay shows loose ground from pale to dark gravel, and perennial meadow in green. The Inspector shows "Loose ground" and "Left as grassland" (years, with perennial meadow at 30).
+
+## Logging road tool
+
+**Logging road** (Civilization tools) lays a forest service road where you drag, from one point to another (`layLoggingRoad` in `src/sim/civilization.js`):
+
+- It is routed the way the towns' own logging tracks are. It winds round the steepest ground, keeps to the tracks and roads already there, and stays off fields and towns.
+- It is laid as a dirt track. It isn't graded or paved like the Road tool's roads.
+- Trees are cleared along it, nothing tall grows back on it, and it gets an FS-#### number, which shows with Show road names.
+
+The towns' own tracks grow over within a few years once their plantations are gone. The ones you lay are marked as kept up by the Forest Service (`world.dirtKeep`) and stay open with or without towns or plantations. Only lava, fresh rock or thick ash burying them, or a real road built over them, ends them.
+
+Hold Shift and drag across a logging road to tear up that stretch (a cell either side of the line). The ground grows back over it, and a road with nothing left loses its name. The Clear panel's Logging roads box clears these too.
+
+Test: on a forest map with no towns, a road dragged across the map laid 187 cells as FS-6100. All 187 were still open after 3 years. Shift-dragging across it tore up the 5 cells it crossed.

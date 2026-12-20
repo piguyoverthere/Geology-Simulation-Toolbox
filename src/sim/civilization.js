@@ -1501,6 +1501,46 @@ function layDirt(world, path) {
   return laid;
 }
 
+/**
+ * The Logging road tool: a dirt forest road from a to b, routed as the towns' own are (winding
+ * round the hills, keeping to the tracks already there, off fields and towns), numbered FS-####,
+ * and kept up for good by the Forest Service (world.dirtKeep), plantation or none. Returns the
+ * number of new cells laid, or 0 if no way could be found.
+ */
+export function layLoggingRoad(world, a, b) {
+  ensureCiv(world);
+  const N = world.N, n = N * N;
+  const A = { x: Math.max(1, Math.min(N - 2, Math.round(a.x))), z: Math.max(1, Math.min(N - 2, Math.round(a.z))) };
+  const B = { x: Math.max(1, Math.min(N - 2, Math.round(b.x))), z: Math.max(1, Math.min(N - 2, Math.round(b.z))) };
+  const path = routeRoad(world, A, B, false, { dirt: true });
+  if (!path || path.length < 2) return 0;
+  const laid = layDirt(world, path);
+  if (!world.dirtKeep || world.dirtKeep.length !== n) world.dirtKeep = new Uint8Array(n);
+  for (const p of path) { const i = Math.round(p.z) * N + Math.round(p.x); if (world.landUse[i] !== 3) world.dirtKeep[i] = 1; }
+  world.dirty = true;
+  return Math.max(laid, 1);
+}
+
+/** Tear up the logging roads along the line a–b (a cell either side): the ground is left to grow over. */
+export function removeLoggingRoadNear(world, a, b) {
+  const DR = world.dirtRoad;
+  if (!DR) return 0;
+  const N = world.N, DK = world.dirtKeep, len = Math.hypot(b.x - a.x, b.z - a.z);
+  let cut = 0;
+  for (let k = 0; k <= len * 2; k++) {
+    const x = Math.round(a.x + ((b.x - a.x) * k) / (len * 2 || 1)), z = Math.round(a.z + ((b.z - a.z) * k) / (len * 2 || 1));
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, zz = z + dz;
+      if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
+      const i = zz * N + xx;
+      if (DR[i] > 0) { DR[i] = 0; cut++; }
+      if (DK) DK[i] = 0;
+    }
+  }
+  if (cut) { pruneRoadNames(world); world.dirty = true; }
+  return cut;
+}
+
 /** The nearest cell within r of (x, z) that passes ok(j), or null. */
 function nearestCell(world, x, z, r, ok) {
   const N = world.N;
@@ -1565,6 +1605,7 @@ function dirtRoadStep(world) {
   const DR = world.dirtRoad;
   if (!DR || DR.length !== world.N * world.N) return;
   const N = world.N, n = N * N, V = world.vegetation, TD = world.treeDensity, L = world.lava, F = world.freshRock, ASH = world.ashFall, LU = world.landUse;
+  const DK = world.dirtKeep && world.dirtKeep.length === n ? world.dirtKeep : null; // (laid with the Logging road tool)
   // (the plantations: a track within 45 cells of one is in use)
   const pls = [];
   for (const t of world.towns || []) for (const pl of t.plantations || []) pls.push(pl);
@@ -1576,11 +1617,11 @@ function dirtRoadStep(world) {
     if (!(d > 0)) continue;
     any = true;
     // (buried: under lava, fresh rock or thick ash, or built over by a real road)
-    if ((L && L[i] > 0.05) || (F && F[i] > 0.6) || (ASH && ASH[i] > 0.6) || LU[i] === 3) { DR[i] = 0; continue; }
+    if ((L && L[i] > 0.05) || (F && F[i] > 0.6) || (ASH && ASH[i] > 0.6) || LU[i] === 3) { DR[i] = 0; if (DK) DK[i] = 0; continue; }
     // (in use or not: checked a sixteenth of the map a step)
     if ((i & 15) === tick) {
       const x = i % N, z = (i / N) | 0;
-      DR[i] = used(x, z) ? 1 : d - 0.02; // (abandoned: gone in a few years)
+      DR[i] = used(x, z) || (DK && DK[i]) ? 1 : d - 0.02; // (abandoned: gone in a few years; the ones you laid are kept up)
       if (DR[i] <= 0.02) { DR[i] = 0; continue; }
     }
     if (DR[i] > 0.3) { if (V[i] > 0.12) V[i] = 0.12; if (TD) TD[i] *= 0.9; }
@@ -5164,7 +5205,7 @@ export function clearCivilization(world, what = Object.fromEntries(CLEAR_ITEMS.m
     else if (lu === 11 || lu === 12) { if (what.mines) { wipe(i, false); count('mines'); } }
   }
   if (what.interstates) { world.istDamage = null; world.interchanges = []; }
-  if (what.loggingRoads && world.dirtRoad) { for (let i = 0; i < n; i++) if (world.dirtRoad[i] > 0.05) count('loggingRoads'); world.dirtRoad = null; }
+  if (what.loggingRoads && world.dirtRoad) { for (let i = 0; i < n; i++) if (world.dirtRoad[i] > 0.05) count('loggingRoads'); world.dirtRoad = null; world.dirtKeep = null; }
   if ((what.trails || what.myPaths) && world.footpaths) {
     const before = world.footpaths.length;
     world.footpaths = world.footpaths.filter((fp) => (fp.user ? !what.myPaths : !what.trails));
