@@ -462,5 +462,11 @@
     "date": "2026-12-19",
     "notes": "Peat bogs form only on flat, waterlogged ground and rot off ground that can't hold them; Pave tool and town parking lots that need upkeep and break up into slow-healing bare ground; groundwater fills hollows, not ridges",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.6",
+    "date": "2026-12-19",
+    "notes": "Bogs gather into a few mires in waterlogged basins instead of splotches; lone patches dry out and rot; Clear all civilization and Clear all invasive trees buttons",
+    "prerelease": true
   }
 ]
