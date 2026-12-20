@@ -516,7 +516,7 @@ function wetlandStep(world) {
  * turns to heath shrubland. On a map that has never had bogs, the ones the land would have built up
  * over thousands of years are there from the start.
  */
-let bogLand = null, bogTick = 0;
+let bogLand = null, bogTick = 0, bogQ = null;
 function bogStep(world) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
   // (wait for the soil, climate and water table: the bogs a new map starts with are worked out from them)
@@ -534,6 +534,24 @@ function bogStep(world) {
     bogLand = { N, broad: boxBlur(SL, N, 6), near: boxBlur(H, N, 2) };
   }
   const BROAD = bogLand.broad, NEAR = bogLand.near;
+  // How well each spot could hold a bog from the lie of the land, the water and the climate alone
+  // (not its soil, which a bog keeps wet itself)…
+  const BQ = bogQ && bogQ.length === n ? bogQ : (bogQ = new Float32Array(n));
+  BQ.fill(0);
+  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+    const i = z * N + x;
+    if (H[i] < sea) continue;
+    const t = T[i], pr = P ? P[i] : 0.5, surplus = pr - (0.35 + 0.035 * Math.max(0, t));
+    const slope = Math.hypot(H[i + 1] - H[i - 1], H[i + N] - H[i - N]) * 0.5;
+    const impeded = Math.max(1 - ss(0.025, 0.06, BROAD[i]), ss(0.01, 0.06, NEAR[i] - H[i])) * Math.max(GW ? ss(0.77, 0.88, GW[i]) : 0.5, ss(0.1, 0.3, surplus));
+    const cool = t < -4 || t > 15 ? 0 : t < 0 ? (t + 4) / 4 : t > 11 ? (15 - t) / 4 : 1;
+    BQ[i] = cool * (1 - ss(0.05, 0.1, slope)) * impeded * (FA ? 1 - ss(0.03, 0.12, FA[i]) : 1) * ss(0, 0.2, surplus);
+  }
+  // …and over the ground all around it. A bog is one wide waterlogged basin, a mire many hundreds of
+  // metres across that holds its water together; a damp spot on its own in a drained plain dries
+  // out each summer and never builds peat. So bogs form, and last, only where the whole
+  // neighbourhood is waterlogged: in a few big mires, not splotches here and there.
+  const BASIN = boxBlur(boxBlur(BQ, N, 4), N, 4);
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
     const pt = PT[i];
@@ -576,7 +594,9 @@ function bogStep(world) {
     if (pt < 1 && impeded > 0.3) edge = Math.max(PT[i - 1], PT[i + 1], PT[i - N], PT[i + N]) > 1 ? 0.1 : 0;
     const wet = Math.min(1, Math.max(0, (soil[i] - 0.62 + edge) / 0.25)) * ss(0, 0.2, surplus + (pt > 1 ? 0.1 : 0));
     const cond = cool * flat * wet * impeded * still;
-    if (fresh) { if (cond > 0.45) PT[i] = 3 * (cond - 0.35); continue; }
+    const basin = BASIN[i];
+    // (the bogs a new map starts with: whole mires, following the waterlogged basin, not specks)
+    if (fresh) { if (cond > 0.2 && basin > 0.11) PT[i] = Math.min(3, 1 + 25 * (basin - 0.11)); continue; }
     // A pond filling in: in a cool, wet climate a mat of sedge and bog moss creeps out over still
     // open water from its shores, floating at first, and the dead moss under it fills the pond
     // with peat. Open water, then a quaking fen mat, then (once the peat is thick and lifts the
@@ -592,15 +612,21 @@ function bogStep(world) {
       }
       continue;
     }
-    if (cond > 0.3) {
+    // (a new bog starts only in the heart of a waterlogged basin, or creeping out from one beside it;
+    // a closed forest drinks the ground drier, so the moss rarely gets a start under it)
+    const starting = pt < 0.05;
+    const forest = ss(0.6, 0.9, world.vegetation[i]);
+    const canStart = basin > 0.11 * (1 + 0.4 * forest) || (basin > 0.08 && Math.max(PT[i - 1], PT[i + 1], PT[i - N], PT[i + N]) > 1);
+    if (cond > 0.3 && basin > 0.08 && (!starting || canStart)) {
       const grow = 0.0005 * cond;
       PT[i] = Math.min(5, pt + grow);
       H[i] += grow * 0.3; world.prevHeight[i] = H[i]; // (a raised bog slowly domes up)
-    } else if (pt > 0 && cond < 0.05 && pt < 1) PT[i] = Math.max(0, pt - 0.0002); // (a thin skin of peat on ground that dried out rots)
-    else if (pt > 0 && cond < 0.08 && impeded * still * flat < 0.15) {
+    } else if (pt > 0 && cond < 0.05 && pt < 1 && basin >= 0.05) PT[i] = Math.max(0, pt - 0.0002); // (a thin skin of peat on ground that dried out rots)
+    else if (pt > 0 && ((cond < 0.08 && impeded * still * flat < 0.15) || basin < 0.05)) {
       // (peat on ground that can't hold a bog, the water draining off it or a stream through it,
       // dries out and slowly oxidises away, the ground sinking as it goes: on maps where bogs had
-      // spread over well-drained ground before, they shrink back to the hollows)
+      // spread over well-drained ground before, they shrink back to the hollows; a lone patch of peat
+      // outside any waterlogged basin dries out each summer and rots away the same way)
       const lost = Math.min(pt, 0.015);
       PT[i] -= lost; H[i] -= lost * 0.3; world.prevHeight[i] = H[i];
       if (PT[i] < 0.01) PT[i] = 0;

@@ -19,7 +19,7 @@ import { POP_CAUSES } from '../sim/popLog.js';
 import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
-import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep } from '../sim/civilization.js';
+import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep, clearAllInvasive, clearCivilization } from '../sim/civilization.js';
 import { YEAR_KINDS, autoRain, autoCloud, autoTemp, autoSnow, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
 import { HABITATS, PLANT_FOODS, HABITS, MIGRATION, newAnimal, removeAnimal, describeAnimal } from '../sim/ecology.js';
 import { MOD, listMods, addMod, setModEnabled, removeMod } from '../core/mods.js';
@@ -510,6 +510,17 @@ export class Toolbox {
         if (site) { foundTown(app.world, site.i); this.renderTowns(); app.world.dirty = true; }
         else this.setInfo('<b>Found a town</b> — there is nowhere suitable left (a liveable climate, fresh water or the coast, farmable flat land, away from other towns).');
       }, '', 'Pick the most suitable place on the whole map to settle (away from existing towns) and found a town there.', this),
+      button('Clear all civilization', () => {
+        if (!confirm('Clear all civilization off the map? Every town, road, field, plantation and work goes; paved ground is left bare and slow to recover.')) return;
+        const k = clearCivilization(app.world);
+        this.renderTowns(); app.world.dirty = true;
+        this.setInfo(`<b>Clear all civilization</b> — ${k} town${k === 1 ? '' : 's'} and everything they built cleared away. The paved ground is left bare and packed (slow to grow back), the fields go back to the wild, and the pollution already in the rivers and sea washes out over time. Your own footpaths stay.`);
+      }, '', 'Clear every town off the map, with everything they built: streets, works, lots, roads, interstates, harbours, quays, mines, dams (the reservoirs let go) and canals; fields and plantations go back to the wild. Paved ground is left bare, packed and slow to grow back. Asks first.', this),
+      button('Clear all invasive trees', () => {
+        const k = clearAllInvasive(app.world);
+        app.world.dirty = true;
+        this.setInfo(`<b>Clear all invasive trees</b> — ${k ? `invasive pine cut out of ${k} cells, and its seed in the soil killed; the native trees fill the gaps` : 'there is no invasive pine on the map'}.${app.civParams.invasive ? ' The plantations stay pine while Invasive plantation pine is on, and will seed it into the forest again.' : ''}`);
+      }, '', 'Cut all the invasive pine out of the wild forest at once, and kill its seed in the soil; the native trees fill the gaps it leaves. Plantations stay pine while Invasive plantation pine is on (they are replanted with it).', this),
       this.townList,
     );
     this.renderTowns();

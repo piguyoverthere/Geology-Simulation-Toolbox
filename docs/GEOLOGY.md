@@ -4335,3 +4335,25 @@ Paved lots are parking lots, works yards and plazas (land use 15). They are pave
 - **Towns pave lots too.** Once a town passes about 250 people, it paves parking lots beside its downtown and busy streets, and yards beside its industry, adding more as it grows. The **Paved lots** slider in the Civilization settings sets how much (0 = none).
 - **Upkeep.** Frost, water, fire and steep ground wear a lot down, much as they wear roads, and the owning town patches it. A lot that no one keeps up, because its town is gone or none is near, cracks within years and grows weeds in the cracks. In the end it breaks up.
 - **Slow recovery.** Paving that breaks up, or is bulldozed or torn up, leaves bare, packed ground with the topsoil scraped off (`world.paveScar`). Plants grow back there far more slowly and sparsely, and the ground takes about sixty years to recover fully. The Inspector shows it as "Old pavement".
+
+## Bogs gather into a few mires instead of splotches
+
+A bog is one wide, waterlogged basin, a mire hundreds of metres across that holds its water together. A damp spot on its own in a drained plain dries out every summer and never builds peat. So each spot is now judged by how well the whole area around it could hold a bog: the lie of the land, the water table, the climate and running water, but not its own soil, which a bog keeps wet itself. `bogStep` blurs this out to about 8 cells around each spot.
+
+- A new bog starts only in the heart of such a basin, or creeps out from a bog beside it. Under closed forest it needs an even wetter basin to start, because the trees draw the ground drier.
+- A bog keeps growing only while it sits in a waterlogged basin. A lone patch outside one dries out and rots away, so old splotches on forested plains disappear.
+- New maps start with whole mires that follow their basins, not scattered specks.
+
+Test results: a wet Cascades map has a handful of mires (the biggest 187, 105 and 83 cells, 0.76% of the land); flat forested plains have about 0.07%. Peat scattered over flat forest dried out and rotted away, burnt or not.
+
+## Clear all civilization / Clear all invasive trees
+
+There are two new buttons under Life → Civilization:
+
+- **Clear all civilization** asks first, then removes every town and everything it built:
+  - streets, works, lots, roads, interstates, bridges, harbours, quays, docks, breakwaters and mines;
+  - dams, whose walls are knocked down so the reservoirs drain;
+  - canals, which are filled in.
+
+  Paved ground is left bare and packed, slow to grow back; fields and plantations go back to the wild. Terraces and cuttings stay in the land, pollution already in the rivers and sea washes out over time, and footpaths you drew yourself stay.
+- **Clear all invasive trees** cuts all the invasive pine out of the wild forest and kills its seed in the soil, and the native trees fill the gaps. Plantations stay pine while *Invasive plantation pine* is on, because they are replanted with it.
