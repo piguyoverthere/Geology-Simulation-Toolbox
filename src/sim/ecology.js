@@ -267,6 +267,10 @@ function stepAnimal(world, a, M, sea, k) {
   } else a.outbreak = 0;
   const sick = a.outbreak > 0;
   let crowd = 0, occupied = 0;
+  // (what's affecting it, for the What's affecting it panel: births and each cause of death this
+  // step, and what holds the population down where it lives: food, habitat, temperature or roads)
+  const L = { births: 0, crowding: 0, starve: 0, predators: 0, exposure: 0, snow: 0, disease: 0, pollution: 0, oxygen: 0, frost: 0, roads: 0 };
+  const LIM = { food: 0, habitat: 0, temperature: 0, roads: 0 };
   // Temperature: comfortable inside its range (fading out over ~5 °C beyond it)
   const tLo = a.tempMin ?? -10, tHi = a.tempMax ?? 30;
   const tempFit = (i) => {
@@ -291,15 +295,19 @@ function stepAnimal(world, a, M, sea, k) {
     const hu = HU[i];
     let dp = r * p * (1 - p / Math.max(0.02, K[i]));
     if (dp > 0) dp *= (1 - hu) * fit;
-    if (fit < 0.5) dp -= 0.05 * k * (0.5 - fit) * p * wint; // (exposure: heat or cold stress)
-    dp -= 0.12 * k * hu * hu * p; // (starving)
-    if (hunted) dp -= 0.25 * k * hunted[i] * p * (ecoParams.predation ?? 1);
-    if (hb.avoidsSnow && SNW && SNW[i] > 1.2) dp -= 0.02 * k * p * wint;
-    if (sick && p > 0.35) dp -= 0.12 * k * p * (p - 0.2); // (an outbreak: worst where they are crowded)
-    if (hb.pollution && ((PO && PO[i] > 0.4) || (world.riverPollution && world.riverPollution[i] > 0.3))) dp -= 0.1 * k * p;
-    if (M.seaM[i] && OX && OX[i] < 0.35) dp -= 0.15 * k * p; // (suffocating)
+    if (dp > 0) L.births += dp; else L.crowding -= dp;
+    // (what holds it down here: the scarcest of food, habitat and a comfortable temperature)
+    { const tf = 0.1 + 0.9 * fit; LIM[food <= h && food <= tf ? 'food' : h <= tf ? 'habitat' : 'temperature'] += p; }
+    let d;
+    if (fit < 0.5) { d = 0.05 * k * (0.5 - fit) * p * wint; dp -= d; L.exposure += d; } // (exposure: heat or cold stress)
+    d = 0.12 * k * hu * hu * p; dp -= d; L.starve += d; // (starving)
+    if (hunted) { d = 0.25 * k * hunted[i] * p * (ecoParams.predation ?? 1); dp -= d; L.predators += d; }
+    if (hb.avoidsSnow && SNW && SNW[i] > 1.2) { d = 0.02 * k * p * wint; dp -= d; L.snow += d; }
+    if (sick && p > 0.35) { d = 0.12 * k * p * (p - 0.2); dp -= d; L.disease += d; } // (an outbreak: worst where they are crowded)
+    if (hb.pollution && ((PO && PO[i] > 0.4) || (world.riverPollution && world.riverPollution[i] > 0.3))) { d = 0.1 * k * p; dp -= d; L.pollution += d; }
+    if (M.seaM[i] && OX && OX[i] < 0.35) { d = 0.15 * k * p; dp -= d; L.oxygen += d; } // (suffocating)
     p = Math.max(0, Math.min(1.5, p + dp));
-    if (hb.frostKills && world.temperature[i] + seasonalAt(world, i, st) < -12 * Math.min(2, 1 / Math.max(0.3, wint))) p *= 0.6;
+    if (hb.frostKills && world.temperature[i] + seasonalAt(world, i, st) < -12 * Math.min(2, 1 / Math.max(0.3, wint))) { L.frost += 0.4 * p; p *= 0.6; }
     if (p < 0.002) { P[i] = 0; HU[i] = 0; continue; }
     P[i] = p;
     fed += p; starving += p * (hu > 0.4 ? 1 : 0);
@@ -374,7 +382,7 @@ function stepAnimal(world, a, M, sea, k) {
   // band they won't settle in, which few get across)
   if (ecoParams.roadkill !== false && ['land', 'forest', 'meadow', 'mountains', 'burn'].includes(a.habitat)) {
     const band = roadBand(world);
-    if (band) for (let i = 0; i < n; i++) if (band[i] > 0.01) K[i] *= 1 - 0.97 * Math.min(1, band[i] * 4.5);
+    if (band) for (let i = 0; i < n; i++) if (band[i] > 0.01) { const cut = 0.97 * Math.min(1, band[i] * 4.5); if (cut > 0.5 && P[i] > 0) LIM.roads += P[i]; K[i] *= 1 - cut; }
   }
   // --- Moving about: toward better feeding, over its roaming range ---
   if (runSeason) riverRun(world, a, P, M);
@@ -399,7 +407,9 @@ function stepAnimal(world, a, M, sea, k) {
     const LU = world.landUse, TR = world.roadTraffic, CX = world.crossing;
     for (let i = 0; i < n; i++) {
       if (LU[i] !== 3 || P[i] <= 0 || (CX && CX[i])) continue;
-      P[i] *= 1 - Math.min(0.6, 0.04 + TR[i] / 3000) * Math.min(1, k);
+      const kill = Math.min(0.6, 0.04 + TR[i] / 3000) * Math.min(1, k);
+      L.roads += P[i] * kill;
+      P[i] *= 1 - kill;
     }
   }
   // End of the run: those in the rivers spawn and die, fertilising the banks
@@ -420,6 +430,12 @@ function stepAnimal(world, a, M, sea, k) {
     }
     if (ph < 0.47) a.spawned = false;
   }
+  // What's affecting it: running averages over the last while (rates per step; the panel shows shares)
+  const why = (a.why ||= { t: {}, lim: {} }), keep = 0.95;
+  for (const key of Object.keys(L)) why.t[key] = +(((why.t[key] || 0) * keep + L[key] * (1 - keep))).toPrecision(4);
+  let limSum = 0;
+  for (const key of Object.keys(LIM)) limSum += LIM[key];
+  if (limSum > 0) for (const key of Object.keys(LIM)) why.lim[key] = +(((why.lim[key] || 0) * keep + (LIM[key] / limSum) * (1 - keep))).toFixed(4);
 }
 
 /**

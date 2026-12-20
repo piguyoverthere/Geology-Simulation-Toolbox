@@ -9,6 +9,7 @@
 import { BIOMES, classifyBiome } from '../render/biomes.js';
 import { SPECIES, treeShares, steadyCover, hardinessText } from '../sim/species.js';
 import { seasonParams, snowAt, seasonName } from '../sim/climate.js';
+import { ledgerStep, speciesClimate, CAUSES } from '../sim/changeLedger.js';
 
 // (colours too dark to see on the dark panel are lifted towards white, keeping their hue)
 const lift = (c) => {
@@ -95,7 +96,22 @@ const TABS = {
   biomes: { label: 'Biomes', key: 'biomeHistory', info: (id) => BIOMES[id], color: (id) => BIOMES[id]?.color, what: 'of the land' },
   snow: { label: 'Snow & ice', key: 'snowHistory', info: (id) => SNOW[id], color: (id) => SNOW[id]?.color, what: 'of the land' },
   trees: { label: 'Trees', key: 'treeHistory', info: (id) => SPECIES.find((s) => s.id === id), color: (id) => SPECIES.find((s) => s.id === id)?.mapColor, what: 'of the land' },
+  // (no graph of its own here: a list of the animals, each with what's affecting it)
+  animals: { label: 'Animals', key: null, info: () => null, color: () => null, what: '' },
 };
+const pct = (v) => (Math.abs(v) * 100 < 0.1 && v !== 0 ? '<0.1' : (Math.abs(v) * 100).toFixed(1));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** A list of bars: [{label, v, color}] as shares of their total. */
+function bars(rows, total, unit = '') {
+  return rows.map((r) => `<div class="why-bar" title="${esc(r.label)}"><span class="why-lab">${esc(r.label)}</span><span class="why-track"><span style="width:${Math.max(2, Math.round((r.v / Math.max(1e-9, total)) * 100))}%;background:${r.color}"></span></span><span class="why-val">${Math.round((r.v / Math.max(1e-9, total)) * 100)}%${unit ? ` <small>${unit(r.v)}</small>` : ''}</span></div>`).join('');
+}
+// (the animal panel's causes of death)
+const DEATHS = {
+  starve: ['Starvation (not enough food)', '#d8b040'], predators: ['Predators', '#d0532c'], crowding: ['Crowding (more than the land can carry)', '#b8a04a'],
+  exposure: ['Heat or cold stress', '#e06a6a'], snow: ['Deep snow', '#bcd8f0'], frost: ['Hard frost', '#8fb8e0'], disease: ['Disease outbreaks', '#a58fb8'],
+  pollution: ['Pollution', '#7a6a2a'], oxygen: ['Low oxygen in the water', '#2f6fb0'], roads: ['Roadkill', '#8a8a8a'],
+};
+const LIMITS = { food: ['Food', '#6fbf6a'], habitat: ['Habitat (somewhere to live)', '#6f8f3a'], temperature: ['Temperature (too hot or cold)', '#e06a6a'], roads: ['Roads (noise and traffic)', '#8a8a8a'] };
 
 import { Seismograph } from './seismograph.js';
 
@@ -182,6 +198,7 @@ export class BiomeChart {
     }
     record(w.treeHistory, time, sp);
     record(w.snowHistory, time, [{ id: 'snow', share: b.snow }, { id: 'ice', share: b.ice }]);
+    ledgerStep(w); // (what's been gaining and losing ground, and why)
     if (this.open) this.draw();
   }
 
@@ -189,10 +206,13 @@ export class BiomeChart {
   draw() {
     for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === this.tab);
     // (the Seismograph tab: its trace and shocks in place of the graph)
-    const seis = this.tab === 'seismo';
-    this.canvas.hidden = seis; this.legend.hidden = seis; this.note.hidden = seis;
+    const seis = this.tab === 'seismo', animals = this.tab === 'animals';
+    this.canvas.hidden = seis || animals; this.canvas.style.display = seis || animals ? 'none' : ''; this.legend.hidden = seis; this.note.hidden = seis;
     this.seismo.setOpen(seis && this.open);
     if (seis) return;
+    if (this.detail && this.detail.tab !== this.tab) this.detail = null;
+    if (this.detail) { this.hot = this.detail.id; if (!animals) this.paint(); this.renderWhy(); return; }
+    if (animals) { this.renderAnimals(); return; }
     const ids = this.paint();
     const tab = TABS[this.tab], h = this.app.world[tab.key];
     this.legend.textContent = '';
@@ -219,12 +239,91 @@ export class BiomeChart {
         } catch { /* nothing to show */ }
       });
       row.addEventListener('mouseleave', () => { if (this.hot === id) this.hot = null; row.classList.remove('hot'); this.paint(); spotlight(this.app, null); });
+      // (click: what's affecting it)
+      if (this.tab !== 'snow') row.addEventListener('click', () => { spotlight(this.app, null); this.detail = { tab: this.tab, id }; this.draw(); });
       this.legend.append(row);
     }
     this.note.textContent = this.tab === 'biomes'
       ? `Share of the land (looking through snow to the biome beneath)${this.sea > 0 ? ` · the sea covers ${Math.round(this.sea * 100)}% of the map` : ''}`
       : this.tab === 'snow' ? 'Share of the land under snow and under glacier ice'
       : 'Share of the land covered by each tree species (by tree cover): fires, ash and felling show as the lines falling';
+    if (this.tab !== 'snow') this.note.textContent += ' · Click a name to see what\u2019s affecting it.';
+  }
+
+  /** The Animals tab: each animal, its numbers now and which way they're going; click one for why. */
+  renderAnimals() {
+    const w = this.app.world, hist = w.popHistory || {};
+    this.legend.textContent = '';
+    const list = w.animals || [];
+    for (const a of list) {
+      const h = hist[a.id] || [], now = h.length ? h[h.length - 1] : 0, was = h.length > 20 ? h[h.length - 21] : h[0] || 0;
+      const trend = was > 0 ? (now - was) / was : 0;
+      const row = document.createElement('div');
+      row.className = 'biome-row';
+      row.innerHTML = `<span class="biome-sw" style="background:${rgb(a.color)}"></span><span class="biome-name"></span><span class="biome-pct">${Math.round(now)} ${trend > 0.05 ? '▲' : trend < -0.05 ? '▼' : '·'}</span>`;
+      row.querySelector('.biome-name').textContent = a.name;
+      row.addEventListener('click', () => { this.detail = { tab: 'animals', id: a.id }; this.draw(); });
+      this.legend.append(row);
+    }
+    this.note.textContent = list.length ? 'Each animal\u2019s numbers now (▲ rising, ▼ falling over the last while) · Click one to see what\u2019s affecting it.' : 'No animals on this map (add them under Life → Wildlife).';
+  }
+
+  /** What's affecting the picked biome, tree species or animal. */
+  renderWhy() {
+    const w = this.app.world, { tab, id } = this.detail;
+    const back = '<button class="why-back">‹ All</button>';
+    let html = '';
+    if (tab === 'animals') {
+      const a = (w.animals || []).find((q) => q.id === id);
+      if (!a) { this.detail = null; this.draw(); return; }
+      const h = (w.popHistory || {})[id] || [], now = h.length ? h[h.length - 1] : 0, was = h.length > 20 ? h[h.length - 21] : h[0] || 0;
+      const t = (a.why && a.why.t) || {}, lim = (a.why && a.why.lim) || {};
+      const deaths = Object.keys(DEATHS).reduce((s, k) => s + (t[k] || 0), 0), births = t.births || 0;
+      html += `<div class="why-head">${back}<b>${esc(a.name)}</b></div>`;
+      html += `<div class="why-sum">Numbers now ${Math.round(now)}${h.length > 2 ? `, ${now >= was ? 'up' : 'down'} ${was > 0 ? Math.round(Math.abs(now - was) / was * 100) : 0}% over the last while` : ''}. ${births + deaths > 0 ? (births > deaths * 1.05 ? 'More are being born than are dying: it\u2019s growing.' : deaths > births * 1.05 ? 'More are dying than are being born: it\u2019s falling.' : 'Births and deaths about balance.') : 'Nothing recorded yet: let it run a little.'}</div>`;
+      if (deaths > 0) {
+        const rows = Object.entries(DEATHS).map(([k, [label, color]]) => ({ label, color, v: t[k] || 0 })).filter((r) => r.v > deaths * 0.005).sort((x, y) => y.v - x.v);
+        html += `<div class="why-title">What kills them</div>${bars(rows, deaths)}`;
+      }
+      const limSum = Object.values(lim).reduce((s, v) => s + v, 0);
+      if (limSum > 0) {
+        const rows = Object.entries(LIMITS).map(([k, [label, color]]) => ({ label, color, v: lim[k] || 0 })).filter((r) => r.v > 0.005).sort((x, y) => y.v - x.v);
+        html += `<div class="why-title">What holds their numbers down where they live</div>${bars(rows, limSum)}`;
+      }
+      if (a.starving > 0.05) html += `<div class="why-note">${Math.round(a.starving * 100)}% of them are going hungry.</div>`;
+      if (a.outbreak > 0) html += '<div class="why-note">A disease outbreak is running through them.</div>';
+      this.note.textContent = 'Running averages over the last while. Deaths are shares of all deaths; the limits are where each one lives, which of food, habitat, temperature and roads is shortest.';
+    } else {
+      const T = TABS[tab], info = T.info(id), hh = w[T.key];
+      const n = hh ? hh.t.length : 0, s = hh && hh.s[id] ? hh.s[id] : [];
+      const now = n ? s[n - 1] || 0 : 0, tNow = n ? hh.t[n - 1] : 0;
+      let k10 = 0;
+      for (let k = 0; k < n; k++) if (hh.t[k] >= tNow - 10) { k10 = k; break; }
+      const d10 = now - (s[k10] || 0), d0 = now - (s[0] || 0);
+      html += `<div class="why-head">${back}<span class="biome-sw" style="background:${rgb(T.color(id) || [0.5, 0.5, 0.5])}"></span><b>${esc(info?.label || id)}</b></div>`;
+      html += `<div class="why-sum">${pct(now)}% of the land now; ${d10 >= 0 ? '+' : '−'}${pct(d10)} points in the last ${Math.max(1, Math.round(tNow - (hh?.t[k10] ?? tNow)))} years, ${d0 >= 0 ? '+' : '−'}${pct(d0)} since year ${Math.floor(hh?.t[0] ?? 1)}.</div>`;
+      const e = ((w.changeLedger || {})[tab === 'trees' ? 'tree' : 'biome'] || {})[id];
+      const sum = (o) => Object.values(o || {}).reduce((q, v) => q + v, 0);
+      const rowsOf = (o) => Object.entries(o || {}).map(([c, v]) => ({ label: CAUSES[c]?.label || c, color: CAUSES[c]?.color || '#888', v })).filter((r) => r.v > 0).sort((x, y) => y.v - x.v);
+      const loss = sum(e?.loss), gain = sum(e?.gain);
+      const ofLand = (v) => `${pct(v)}%`;
+      if (loss + gain > 0) {
+        html += `<div class="why-sum">Over the last couple of decades it has gained about ${pct(gain)}% of the land and lost about ${pct(loss)}%.</div>`;
+        if (loss > 0) html += `<div class="why-title">What it has lost ground to</div>${bars(rowsOf(e.loss), loss, ofLand)}`;
+        if (gain > 0) html += `<div class="why-title">What it has gained ground from</div>${bars(rowsOf(e.gain), gain, ofLand)}`;
+      } else html += '<div class="why-note">No gains or losses recorded yet: let the simulation run a while.</div>';
+      if (tab === 'trees') {
+        const c = speciesClimate(w, id);
+        if (c) {
+          const rows = [['Suits it', c.ok, '#6fbf6a'], ['Too cold', c.cold, '#8fb8e0'], ['Too warm', c.warm, '#e06a6a'], ['Too dry', c.dry, '#d8b040'], ['Too wet', c.wet, '#4f8ce0']]
+            .map(([label, v, color]) => ({ label, v, color })).filter((r) => r.v > 0.005);
+          html += `<div class="why-title">The climate across the land, for it</div>${bars(rows, 1)}`;
+        }
+      }
+      this.note.textContent = 'Each change on the land is put down to what was going on there at the time; older changes fade (about 10% a year). Amounts are shares of the land.';
+    }
+    this.legend.innerHTML = html;
+    this.legend.querySelector('.why-back')?.addEventListener('click', () => { this.detail = null; this.hot = null; this.draw(); });
   }
 
   /** Draw the graph; returns the ids drawn (null if there's nothing yet). */

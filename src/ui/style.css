@@ -600,3 +600,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 .road-label { font-style: normal; pointer-events: auto; cursor: pointer; fill: #fff; paint-order: stroke; stroke: rgba(40, 40, 46, 0.85); stroke-width: 2.4px; }
 .road-label:hover { fill: #ffe08a; }
+
+.why-head { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
+.why-back { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 11px; padding: 1px 6px; cursor: pointer; }
+.why-sum { font-size: 11px; color: #c9ced6; margin: 3px 0; line-height: 1.35; }
+.why-title { font-size: 10.5px; font-weight: 600; color: #e8eaed; margin: 7px 0 2px; }
+.why-note { font-size: 10.5px; color: #8a93a0; margin: 4px 0; }
+.why-bar { display: grid; grid-template-columns: 1fr 70px 62px; gap: 5px; align-items: center; font-size: 10.5px; margin: 1px 0; }
+.why-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9ced6; }
+.why-track { height: 7px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; }
+.why-track span { display: block; height: 100%; border-radius: 3px; }
+.why-val { text-align: right; color: #e8eaed; }
+.why-val small { color: #8a93a0; }
+.biome-legend .biome-row { cursor: pointer; }

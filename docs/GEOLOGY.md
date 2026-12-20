@@ -4465,3 +4465,60 @@ The towns' own tracks grow over within a few years once their plantations are go
 Hold Shift and drag across a logging road to tear up that stretch (a cell either side of the line). The ground grows back over it, and a road with nothing left loses its name. The Clear panel's Logging roads box clears these too.
 
 Test: on a forest map with no towns, a road dragged across the map laid 187 cells as FS-6100. All 187 were still open after 3 years. Shift-dragging across it tore up the 5 cells it crossed.
+
+## What's affecting it (biomes, trees and animals)
+
+In the **Biomes & trees** window, click any biome or tree species in the list to see what has been
+gaining and losing it ground, and open the new **Animals** tab to see each animal's numbers and
+click one for what's driving them. **‹ All** goes back to the list.
+
+**Biomes and trees.** Each time the graphs take a reading, a fixed sample of the land (every ninth
+cell) is compared with the reading before:
+
+- A cell whose biome changed (and stayed changed for two readings, so flicker isn't counted) is
+  booked as a loss to the old biome and a gain to the new one.
+- A tree species' cover that rose or fell by 5% or more is booked to that species.
+
+Each change is put down to what is going on at that cell, checked in this order:
+
+| Cause | Where it is put down |
+|---|---|
+| Eruptions | lava, fresh rock or ash fall |
+| Wildfire | fire, or burnt ground |
+| Glaciers & snow | ice |
+| The sea | at or below sea level, or beach sand |
+| Logging & plantations | plantation land |
+| Farms, towns & roads | any other land use |
+| Landslides & erosion | the ground rose or fell more than 0.8 m against its slow-moving height |
+| Floods, ponds & lakes | deep water, beaver ponds, dams |
+| Bark beetles, tree disease & root rot, invasive species | where each is active |
+| Grazing & overgrazing | degraded or heavily grazed ground |
+| Animals | browsing and tree-killing |
+| Windthrow | fresh dead wood (trees just blown down) |
+| Drought | a hot year with dry soil |
+| Weather & climate | temperature or soil moisture off their slow-moving averages |
+| Growth & succession | anything else |
+
+The ledger (`world.changeLedger`, saved with the map) fades about 10% a year, so it shows roughly
+the last couple of decades. A newly opened map gets its first year to settle before anything is
+booked.
+
+A tree species' panel also shows, across the land, the share that suits it and the shares too cold,
+warm, dry or wet for it (from its temperature, moisture and cold-hardiness ranges).
+
+**Animals.** Each ecology round splits an animal's change in numbers into births and deaths by cause:
+
+- predators;
+- starvation;
+- crowding (above what the land can carry);
+- heat or cold stress;
+- deep snow;
+- hard frost;
+- disease outbreaks;
+- pollution;
+- low oxygen in the water;
+- roadkill.
+
+It also records, wherever the animal lives, which limit is shortest: food, habitat, temperature or
+roads. These are kept as running averages on the animal (`a.why`). The panel shows the trend and
+whether births or deaths are winning, then what kills them and what holds their numbers down.
