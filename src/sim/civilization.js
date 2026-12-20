@@ -4944,38 +4944,100 @@ export function clearAllInvasive(world) {
   return cleared;
 }
 
+/** What the Clear panel can clear, in order: [key, label, help]. */
+export const CLEAR_ITEMS = [
+  ['towns', 'Towns', 'Every town and its people: its streets and houses, downtown, industry and paved lots.'],
+  ['fields', 'Farmland', 'The fields go back to the wild (old-field succession: weeds, then scrub, then forest).'],
+  ['plantations', 'Timber plantations', 'The plantations are left as wild forest, as they stand.'],
+  ['roads', 'Roads & bridges', 'Town roads and their bridges (not the interstates).'],
+  ['interstates', 'Interstates', 'The interstate highways, their bridges and interchanges.'],
+  ['loggingRoads', 'Logging roads', 'The dirt tracks out to the plantations and the forest.'],
+  ['harbours', 'Harbours & waterfronts', 'Harbours (and their fishing fleets), quays, docks and breakwaters.'],
+  ['mines', 'Mines & spoil heaps', 'Open pits and the heaps of waste rock (the pits stay dug).'],
+  ['dams', 'Dams', 'The walls are knocked down to the valley floor, letting the reservoirs go.'],
+  ['canals', 'Canals & sewers', 'Irrigation canals and sewers are filled in.'],
+  ['trails', 'Town trails', 'Park and old trails the towns made (your own footpaths are a separate item).'],
+  ['myPaths', 'My footpaths', 'The footpaths you drew yourself.'],
+  ['invasiveTrees', 'Invasive trees', 'Invasive pine cut out of the wild forest and its seed in the soil killed; the native trees fill the gaps. (Pine plantations stay pine while Invasive plantation pine is on.)'],
+  ['weeds', 'Invasive weeds', 'Exotic weeds (cheatgrass, knapweed…) pulled from the land they hold, and their seed left in abandoned fields and along roads killed; native plants take the land back. (While Invasive weeds is on, they escape again from fields, roads and towns that remain.)'],
+  ['pollution', 'Pollution', 'Smoke in the air and the pollution in the rivers cleared at once.'],
+];
+
 /**
- * Clear all civilization off the map at once (the Clear all civilization button): every town goes,
- * with its streets, works, lots, roads, interstates, bridges, harbours, quays, docks, breakwaters,
- * mines, dams (the walls knocked down, letting the reservoirs go) and canals (filled in). Paved
- * ground is left bare and packed, slow to grow back (breakLot); fields and plantations go back to the
- * wild. The terraces and cuttings stay in the land, the pollution already in the rivers and sea
- * washes out over time, and the footpaths you drew yourself stay. Returns how many towns there were.
+ * Clear the ticked kinds of things off the map at once (the Clear panel under Civilization;
+ * `what` has a true key for each item of CLEAR_ITEMS to clear). Paved ground cleared is left bare
+ * and packed, slow to grow back (breakLot); fields and plantations go back to the wild. The
+ * terraces and cuttings stay in the land. Returns a count of what was cleared, per key.
  */
-export function clearCivilization(world) {
+export function clearCivilization(world, what = Object.fromEntries(CLEAR_ITEMS.map(([k]) => [k, true]))) {
   ensureCiv(world);
-  const N = world.N, n = N * N, H = world.height, LU = world.landUse;
-  const towns = world.towns.length;
-  for (const t of [...world.towns]) logPopEvent(world, t, 'cleared away');
+  const N = world.N, n = N * N, H = world.height, LU = world.landUse, sea = seaOf(world);
+  const IST = world.interstate, done = {};
+  const count = (k) => { done[k] = (done[k] || 0) + 1; };
+  const wipe = (i, scar) => {
+    const wasPaved = scar && (world.paved[i] > 0.3 || LU[i] === 15);
+    LU[i] = 0; world.civOwner[i] = 0; world.paved[i] = 0;
+    world.roadCond[i] = 0; world.roadCore[i] = 0; world.bridge[i] = 0; world.irrigated[i] = 0;
+    if (wasPaved && H[i] >= sea) breakLot(world, i);
+  };
+  // Towns first (their harbours go with them)
+  if (what.towns) {
+    done.towns = world.towns.length;
+    for (const t of world.towns) logPopEvent(world, t, 'cleared away');
+    world.towns = [];
+    if (world.townCore) world.townCore.fill(0);
+    if (world.popDensity) world.popDensity.fill(0);
+    world.civPop = 0;
+  }
+  if (what.harbours) for (const t of world.towns) if (t.harbor !== undefined) { t.harbor = undefined; t.boats = 0; t.harborLake = false; t.moleDir = undefined; t.mole = 0; }
   for (let i = 0; i < n; i++) {
     const lu = LU[i];
     const x = i % N, z = (i / N) | 0, inside = x > 0 && z > 0 && x < N - 1 && z < N - 1;
-    if (lu === 7 && inside) { H[i] = Math.min(H[i], H[i - 1], H[i + 1], H[i - N], H[i + N]); world.prevHeight[i] = H[i]; }
-    if (world.dam) world.dam[i] = 0;
-    if ((lu === 8 || lu === 9 || world.channel[i]) && inside) { H[i] = Math.max(H[i], (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25); world.prevHeight[i] = H[i]; }
-    world.channel[i] = 0;
-    if (!lu && world.paved[i] < 0.3) continue;
-    if (lu === 1) { markOldField(world, i); world.vegetation[i] = Math.min(world.vegetation[i], 0.3); }
-    const wasPaved = world.paved[i] > 0.3 || lu === 15 || lu === 2 || lu === 4 || lu === 3 || lu === 5 || lu === 6 || lu === 13;
-    LU[i] = 0; world.civOwner[i] = 0; world.paved[i] = 0;
-    world.roadCond[i] = 0; world.roadCore[i] = 0; world.bridge[i] = 0; world.irrigated[i] = 0;
-    if (wasPaved && H[i] >= seaOf(world)) breakLot(world, i);
+    if (what.dams && (lu === 7 || (world.dam && world.dam[i]))) {
+      if (lu === 7 && inside) { H[i] = Math.min(H[i], H[i - 1], H[i + 1], H[i - N], H[i + N]); world.prevHeight[i] = H[i]; }
+      if (world.dam) world.dam[i] = 0;
+      if (world.fishLadder) world.fishLadder[i] = 0;
+      if (lu === 7) { wipe(i, false); count('dams'); }
+      continue;
+    }
+    if (what.canals && (lu === 8 || lu === 9 || world.channel[i])) {
+      if (inside) { H[i] = Math.max(H[i], (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25); world.prevHeight[i] = H[i]; }
+      world.channel[i] = 0;
+      if (lu === 8 || lu === 9) { wipe(i, false); count('canals'); }
+      continue;
+    }
+    if (!lu) continue;
+    if (lu === 3) {
+      const ist = IST && IST[i];
+      if (ist ? what.interstates : what.roads) { if (ist) IST[i] = 0; wipe(i, true); count(ist ? 'interstates' : 'roads'); }
+    } else if (lu === 2 || lu === 4 || lu === 15) { if (what.towns) { wipe(i, true); count('townCells'); } }
+    else if (lu === 1) { if (what.fields) { markOldField(world, i); world.vegetation[i] = Math.min(world.vegetation[i], 0.3); wipe(i, false); count('fields'); } }
+    else if (lu === 10) { if (what.plantations) { wipe(i, false); if (world.timberRest) world.timberRest[i] = 0; count('plantations'); } }
+    else if (lu === 5 || lu === 6 || lu === 13 || lu === 14) { if (what.harbours || (what.towns && lu === 5)) { wipe(i, lu !== 14); count('harbours'); } }
+    else if (lu === 11 || lu === 12) { if (what.mines) { wipe(i, false); count('mines'); } }
   }
-  world.towns = [];
-  for (const k of ['interstate', 'townCore', 'roadTraffic', 'popDensity', 'airPollution', 'timberRest']) if (world[k]) world[k].fill(0);
-  world.istDamage = null; world.dirtRoad = null; world.interchanges = [];
-  if (world.footpaths) world.footpaths = world.footpaths.filter((fp) => fp.user);
-  world.civPop = 0; world._civFields = null; world._landComp = null;
+  if (what.interstates) { world.istDamage = null; world.interchanges = []; }
+  if (what.loggingRoads && world.dirtRoad) { for (let i = 0; i < n; i++) if (world.dirtRoad[i] > 0.05) count('loggingRoads'); world.dirtRoad = null; }
+  if ((what.trails || what.myPaths) && world.footpaths) {
+    const before = world.footpaths.length;
+    world.footpaths = world.footpaths.filter((fp) => (fp.user ? !what.myPaths : !what.trails));
+    done.paths = before - world.footpaths.length;
+    world.footpathsChanged = true;
+    markFootpaths(world);
+  }
+  if (what.invasiveTrees) done.invasiveTrees = clearAllInvasive(world);
+  if (what.weeds) {
+    // (and the seed they'd come back from: left in abandoned fields and along the roads)
+    if (world.invWeed) { for (let i = 0; i < n; i++) if (world.invWeed[i] > 0.1) count('weeds'); world.invWeed.fill(0); }
+    if (world.oldField) world.oldField.fill(0);
+    if (world.roadSeed) world.roadSeed.fill(0);
+  }
+  if (what.pollution) {
+    for (const k of ['airPollution', 'riverPollution']) if (world[k]) world[k].fill(0);
+    done.pollution = 1;
+  }
+  if (world.roadTraffic && (what.roads || what.interstates || what.towns)) world.roadTraffic.fill(0);
+  world._civFields = null; world._landComp = null;
   world.dirty = true;
-  return towns;
+  return done;
 }

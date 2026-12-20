@@ -4346,14 +4346,26 @@ A bog is one wide, waterlogged basin, a mire hundreds of metres across that hold
 
 Test results: a wet Cascades map has a handful of mires (the biggest 187, 105 and 83 cells, 0.76% of the land); flat forested plains have about 0.07%. Peat scattered over flat forest dried out and rotted away, burnt or not.
 
-## Clear all civilization / Clear all invasive trees
+## Clear… (pick what to take off the map)
 
-There are two new buttons under Life → Civilization:
+Under Life → Civilization, the **Clear…** panel lists what can be cleared off the whole map at once. Tick what you want and press **Clear ticked**; the panel asks before clearing anything. **All** and **None** tick or untick every item. Nothing is ticked to start with.
 
-- **Clear all civilization** asks first, then removes every town and everything it built:
-  - streets, works, lots, roads, interstates, bridges, harbours, quays, docks, breakwaters and mines;
-  - dams, whose walls are knocked down so the reservoirs drain;
-  - canals, which are filled in.
+| Item | What clearing it does |
+|---|---|
+| Towns | Every town and its people, with its streets, downtown, industry and paved lots |
+| Farmland | Fields go back to the wild (old-field succession) |
+| Timber plantations | Left standing as wild forest |
+| Roads & bridges | Town roads and their bridges (not interstates) |
+| Interstates | The interstate highways, their bridges and interchanges |
+| Logging roads | Dirt tracks out to the plantations and the forest |
+| Harbours & waterfronts | Harbours and their fleets, quays, docks, breakwaters |
+| Mines & spoil heaps | Open pits (the pits stay dug) and waste-rock heaps |
+| Dams | Walls knocked down to the valley floor; the reservoirs drain |
+| Canals & sewers | Filled in |
+| Town trails | Park and old trails the towns made |
+| My footpaths | The footpaths you drew |
+| Invasive trees | Pine cut out of the wild forest, its seed in the soil killed (pine plantations stay pine while *Invasive plantation pine* is on) |
+| Invasive weeds | Weeds pulled, and their seed in abandoned fields and along roads killed (while *Invasive weeds* is on, they escape again from what remains) |
+| Pollution | Smoke in the air and pollution in the rivers cleared |
 
-  Paved ground is left bare and packed, slow to grow back; fields and plantations go back to the wild. Terraces and cuttings stay in the land, pollution already in the rivers and sea washes out over time, and footpaths you drew yourself stay.
-- **Clear all invasive trees** cuts all the invasive pine out of the wild forest and kills its seed in the soil, and the native trees fill the gaps. Plantations stay pine while *Invasive plantation pine* is on, because they are replanted with it.
+Paved ground that is cleared is left bare and packed, and is slow to grow back. Terraces and cuttings stay in the land. Afterwards the info box reports how much of each item was cleared. This replaces the earlier Clear all civilization and Clear all invasive trees buttons. The code is `clearCivilization(world, what)` and `CLEAR_ITEMS` in `src/sim/civilization.js`.

@@ -19,7 +19,7 @@ import { POP_CAUSES } from '../sim/popLog.js';
 import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
-import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep, clearAllInvasive, clearCivilization } from '../sim/civilization.js';
+import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep, clearCivilization, CLEAR_ITEMS } from '../sim/civilization.js';
 import { YEAR_KINDS, autoRain, autoCloud, autoTemp, autoSnow, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
 import { HABITATS, PLANT_FOODS, HABITS, MIGRATION, newAnimal, removeAnimal, describeAnimal } from '../sim/ecology.js';
 import { MOD, listMods, addMod, setModEnabled, removeMod } from '../core/mods.js';
@@ -510,17 +510,6 @@ export class Toolbox {
         if (site) { foundTown(app.world, site.i); this.renderTowns(); app.world.dirty = true; }
         else this.setInfo('<b>Found a town</b> — there is nowhere suitable left (a liveable climate, fresh water or the coast, farmable flat land, away from other towns).');
       }, '', 'Pick the most suitable place on the whole map to settle (away from existing towns) and found a town there.', this),
-      button('Clear all civilization', () => {
-        if (!confirm('Clear all civilization off the map? Every town, road, field, plantation and work goes; paved ground is left bare and slow to recover.')) return;
-        const k = clearCivilization(app.world);
-        this.renderTowns(); app.world.dirty = true;
-        this.setInfo(`<b>Clear all civilization</b> — ${k} town${k === 1 ? '' : 's'} and everything they built cleared away. The paved ground is left bare and packed (slow to grow back), the fields go back to the wild, and the pollution already in the rivers and sea washes out over time. Your own footpaths stay.`);
-      }, '', 'Clear every town off the map, with everything they built: streets, works, lots, roads, interstates, harbours, quays, mines, dams (the reservoirs let go) and canals; fields and plantations go back to the wild. Paved ground is left bare, packed and slow to grow back. Asks first.', this),
-      button('Clear all invasive trees', () => {
-        const k = clearAllInvasive(app.world);
-        app.world.dirty = true;
-        this.setInfo(`<b>Clear all invasive trees</b> — ${k ? `invasive pine cut out of ${k} cells, and its seed in the soil killed; the native trees fill the gaps` : 'there is no invasive pine on the map'}.${app.civParams.invasive ? ' The plantations stay pine while Invasive plantation pine is on, and will seed it into the forest again.' : ''}`);
-      }, '', 'Cut all the invasive pine out of the wild forest at once, and kill its seed in the soil; the native trees fill the gaps it leaves. Plantations stay pine while Invasive plantation pine is on (they are replanted with it).', this),
       this.townList,
     );
     this.renderTowns();
@@ -532,6 +521,34 @@ export class Toolbox {
     this.helpOn(pls, '<b>Population log</b> — what has been changing each town\'s population, year by year, newest first: births and newcomers, people leaving when there are more than the land feeds, moving between towns, settlers sent out, and the disasters (wildfire, flood, lava, the sea, epidemics, earthquakes…), with how many people each gained or cost it. Those who fled a disaster are counted again when they come back.');
     this.popLogBox.addEventListener('toggle', () => { this.popLogKey = null; this.renderPopLog(); });
     civ.append(this.popLogBox);
+    // Clear: a checklist of what to take off the map, all at once
+    this.clearWhat = this.clearWhat || Object.fromEntries(CLEAR_ITEMS.map(([k]) => [k, false]));
+    const clearBox = el('details', 'tb-poplog tb-clear');
+    const cs = el('summary', '', 'Clear…');
+    this.helpOn(cs, '<b>Clear</b> — tick what to take off the whole map, then press Clear ticked: towns, farmland, plantations, roads, interstates, harbours, mines, dams, canals, trails, invasive trees and weeds, pollution. Paved ground cleared is left bare and packed (slow to grow back); fields and plantations go back to the wild. Terraces and cuttings stay in the land.');
+    const cb = el('div', 'tb-poplog-body');
+    for (const [k, label, help] of CLEAR_ITEMS) cb.append(toggle(label, this.clearWhat, k, help, this));
+    const row = el('div', 'tb-clear-row');
+    row.append(
+      button('All', () => { for (const [k] of CLEAR_ITEMS) this.clearWhat[k] = true; this.syncClear(cb); }, 'tb-small', 'Tick everything.', this),
+      button('None', () => { for (const [k] of CLEAR_ITEMS) this.clearWhat[k] = false; this.syncClear(cb); }, 'tb-small', 'Untick everything.', this),
+      button('Clear ticked', () => {
+        const picked = CLEAR_ITEMS.filter(([k]) => this.clearWhat[k]);
+        if (!picked.length) { this.setInfo('<b>Clear</b> — nothing is ticked.'); return; }
+        if (!confirm(`Clear off the whole map: ${picked.map(([, l]) => l.toLowerCase()).join(', ')}?`)) return;
+        const d = clearCivilization(app.world, this.clearWhat);
+        this.renderTowns(); if (this.renderFootpaths) this.renderFootpaths(); app.world.dirty = true;
+        const parts = [];
+        if (this.clearWhat.towns) parts.push(`${d.towns || 0} town${d.towns === 1 ? '' : 's'}`);
+        for (const [k, l] of [['fields', 'field cells'], ['plantations', 'plantation cells'], ['roads', 'road cells'], ['interstates', 'interstate cells'], ['loggingRoads', 'logging road cells'], ['harbours', 'harbour and waterfront cells'], ['mines', 'mine cells'], ['dams', 'dam cells'], ['canals', 'canal cells'], ['invasiveTrees', 'cells of invasive pine'], ['weeds', 'cells of invasive weeds']]) if (this.clearWhat[k]) parts.push(`${d[k] || 0} ${l}`);
+        if (this.clearWhat.trails || this.clearWhat.myPaths) parts.push(`${d.paths || 0} footpaths`);
+        if (this.clearWhat.pollution) parts.push('the pollution');
+        this.setInfo(`<b>Clear</b> — cleared ${parts.join(', ')}.`);
+      }, '', 'Clear everything ticked above off the whole map (asks first).', this),
+    );
+    cb.append(row);
+    clearBox.append(cs, cb);
+    civ.append(clearBox);
     civ.append(el('div', 'tb-legend-sub', 'Footpaths'), this.pathList);
     this.renderFootpaths();
     const view = this.section('View', false);
@@ -865,6 +882,12 @@ export class Toolbox {
   }
 
   /** The population log (Civilization → Population log), while it is open. */
+  /** Bring the Clear checklist's boxes back in line with this.clearWhat (after All / None). */
+  syncClear(box) {
+    const inputs = box.querySelectorAll('input[type=checkbox]');
+    CLEAR_ITEMS.forEach(([k], j) => { if (inputs[j]) inputs[j].checked = !!this.clearWhat[k]; });
+  }
+
   renderPopLog() {
     const box = this.popLogBox, B = this.popLogBody;
     if (!box || !box.open) return;

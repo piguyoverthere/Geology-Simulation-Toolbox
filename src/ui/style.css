@@ -595,3 +595,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .tb-poplog-net.down { color: #e8806a; }
 .tb-poplog-events { color: #e8c37a; }
 .tb-poplog-causes { opacity: 0.8; }
+
+.tb-clear-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
