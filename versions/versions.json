@@ -474,5 +474,11 @@
     "date": "2026-12-19",
     "notes": "Clear panel: a checklist of what to clear off the map (towns, farmland, plantations, roads, interstates, logging roads, harbours, mines, dams, canals, trails, footpaths, invasive trees and weeds, pollution)",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.8",
+    "date": "2026-12-20",
+    "notes": "Rare landscape-wide bark beetle epidemics; road names (streets, FS-#### forest roads, I-numbers) with Show road names and click to rename; farmland as surveyed fields with farm roads and seasonal crops; National Forest outlines along survey lines and natural boundaries",
+    "prerelease": true
   }
 ]
