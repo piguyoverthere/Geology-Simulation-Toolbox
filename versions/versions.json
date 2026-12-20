@@ -456,5 +456,11 @@
     "date": "2026-12-19",
     "notes": "Weather clouds stay over where they form instead of drifting off and piling up at the map's edges",
     "prerelease": true
+  },
+  {
+    "version": "2.1.0-beta.5",
+    "date": "2026-12-19",
+    "notes": "Peat bogs form only on flat, waterlogged ground and rot off ground that can't hold them; Pave tool and town parking lots that need upkeep and break up into slow-healing bare ground; groundwater fills hollows, not ridges",
+    "prerelease": true
   }
 ]
