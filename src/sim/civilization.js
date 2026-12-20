@@ -4138,14 +4138,147 @@ export function wildernessStep(world, t) {
 /**
  * National Forests: every map gets one or two (decided once, world.nationalTarget) large forest
  * parks, set aside for the whole map rather than by a town: the most heavily forested stretch of the
- * map, about 80–150 cells across, its outline following the forest's edge (it stops at the sea and
- * where the forest gives out) and wandering in and out in great lobes and bays, no two alike. No
+ * map, about 80–150 cells across. Its outline is drawn as real ones are (nfOutline): the straight
+ * lines and stair-steps of the land survey's square sections, and a river, lake shore, coast or
+ * ridgeline where one crosses its edge. No
  * timber is cut inside (no plantations planted or felled); towns, farms and roads can still go there,
  * and town parks can be made inside it. A trail runs through it. Named after the nearest town, or
  * with a name of its own if none is near. They wait until the map has enough forest (a young map may
  * take a while), and until there is a civilization: no town, no National Forest. Add National Forest
  * (Settings → Life) makes one at once, anywhere there's forest enough (force).
  */
+/**
+ * A National Forest's outline as real ones are drawn: made of whole survey sections (S cells
+ * square) that are mostly forest, joined to the one at its middle, within R; then, in the sections
+ * along its outer edge, the line follows a natural boundary where one runs through: the sea or a
+ * lake shore, a big river, or a ridgeline (the forest stops at it). Returns the outline as polygon
+ * points (on the cell corners, straight runs merged), or null if there's too little forest.
+ */
+function nfOutline(world, c, R, forest, others = []) {
+  const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
+  const S = Math.max(6, Math.round(N / 32)), G = Math.ceil(N / S);
+  // (each section: how much of it is forest)
+  const share = new Float32Array(G * G);
+  for (let gz = 0; gz < G; gz++) for (let gx = 0; gx < G; gx++) {
+    let f = 0, t = 0;
+    for (let z = gz * S; z < Math.min(N, gz * S + S); z++) for (let x = gx * S; x < Math.min(N, gx * S + S); x++) { t++; if (forest(z * N + x)) f++; }
+    // (a section another National Forest already has is not to be had)
+    const mx = gx * S + S / 2, mz = gz * S + S / 2;
+    share[gz * G + gx] = t && !others.some((p) => inPark(p, mx, mz)) ? f / t : 0;
+  }
+  const cg = Math.floor(c.z / S) * G + Math.floor(c.x / S);
+  const inR = (g) => Math.hypot((g % G) * S + S / 2 - c.x, Math.floor(g / G) * S + S / 2 - c.z) <= R;
+  const SEL = new Uint8Array(G * G), q = [cg];
+  SEL[cg] = 1;
+  for (let h = 0; h < q.length; h++) {
+    const g = q[h], gx = g % G;
+    for (const k of [g - 1, g + 1, g - G, g + G]) {
+      if (k < 0 || k >= G * G || SEL[k] || (k === g - 1 && gx === 0) || (k === g + 1 && gx === G - 1)) continue;
+      if (share[k] >= 0.5 && inR(k)) { SEL[k] = 1; q.push(k); }
+    }
+  }
+  // (a notch with forest sections on three sides is taken in too: no ragged single-section bites)
+  for (let pass = 0; pass < 2; pass++) for (let g = 0; g < G * G; g++) {
+    if (SEL[g] || share[g] < 0.3 || !inR(g)) continue;
+    const gx = g % G;
+    const nb = (gx > 0 && SEL[g - 1]) + (gx < G - 1 && SEL[g + 1]) + (g >= G && SEL[g - G]) + (g < G * G - G && SEL[g + G]);
+    if (nb >= 3) SEL[g] = 1;
+  }
+  if (q.length < 6) return null;
+  // Cells: the sections' cells, joined to the middle; across the edge sections the fill doesn't
+  // cross the sea, a lake, a big river or a ridge crest, so there the line follows it
+  const secOf = (i) => Math.floor(((i / N) | 0) / S) * G + Math.floor((i % N) / S);
+  const edgeSec = new Uint8Array(G * G);
+  for (let g = 0; g < G * G; g++) {
+    if (!SEL[g]) continue;
+    const gx = g % G;
+    if (!(gx > 0 && SEL[g - 1]) || !(gx < G - 1 && SEL[g + 1]) || !(g >= G && SEL[g - G]) || !(g < G * G - G && SEL[g + G])) edgeSec[g] = 1;
+  }
+  const VY = world.valley, FA = world.flowAvg;
+  const secCells = (g, f) => { const gx = g % G, gz = Math.floor(g / G); for (let z = gz * S; z < Math.min(N, gz * S + S); z++) for (let x = gx * S; x < Math.min(N, gx * S + S); x++) f(z * N + x); };
+  // (the sea or a lake, a stream of any size, a ridge crest; or another National Forest's land)
+  const taken = others.length ? new Uint8Array(n) : null;
+  if (taken) for (let g = 0; g < G * G; g++) {
+    const gx = g % G, gz = Math.floor(g / G);
+    if (!others.some((p) => Math.hypot(p.x - (gx * S + S / 2), p.z - (gz * S + S / 2)) < p.r + S * 2)) continue;
+    secCells(g, (i) => { if (others.some((p) => inPark(p, i % N, (i / N) | 0))) taken[i] = 1; });
+  }
+  const barrier = (i) => H[i] < sea || world.water[i] > 0.3 || (FA && FA[i] > 0.3) || (VY && VY[i] < -0.2) || (taken && taken[i]);
+  const M = new Uint8Array(n);
+  // (the inner sections whole, but not the water in them)
+  for (let g = 0; g < G * G; g++) if (SEL[g] && (!edgeSec[g] || (g === cg && !edgeSec.some((e, k) => SEL[k] && !e)))) secCells(g, (i) => { if (H[i] >= sea && world.water[i] <= 0.3 && !(taken && taken[i])) M[i] = 1; });
+  // (one section filled from the cells already in, not crossing a barrier and not leaving the section;
+  // returns how many cells it took in)
+  const fillSec = (g, commit, maxShare = 1) => {
+    const got = [], seen = new Set(), st = [];
+    secCells(g, (i) => {
+      if (barrier(i)) return;
+      const x = i % N;
+      if ((x > 0 && M[i - 1]) || (x < N - 1 && M[i + 1]) || (i >= N && M[i - N]) || (i < n - N && M[i + N])) { seen.add(i); st.push(i); }
+    });
+    while (st.length) {
+      const i = st.pop(), x = i % N;
+      got.push(i);
+      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
+        if (j < 0 || j >= n || seen.has(j) || M[j] || secOf(j) !== g || barrier(j)) continue;
+        seen.add(j); st.push(j);
+      }
+    }
+    if (commit && got.length && got.length <= maxShare * S * S) for (const i of got) M[i] = 1;
+    return got.length;
+  };
+  // Edge sections: each filled from the inside, so a river, lake shore or ridge crossing one cuts off
+  // its far side, and the line follows it (a few passes, for edge sections reached only by others)
+  for (let pass = 0; pass < 3; pass++) for (let g = 0; g < G * G; g++) if (SEL[g] && edgeSec[g]) fillSec(g, true);
+  // Forested sections just outside: taken in as far as a river or ridge that crosses them (only when
+  // one does: one that doesn't stays out, and the survey line stands)
+  for (let g = 0; g < G * G; g++) {
+    if (SEL[g] || share[g] < 0.2 || !inR(g)) continue;
+    const got = fillSec(g, false);
+    if (got > S * S * 0.12 && got < S * S * 0.7) fillSec(g, true, 0.7);
+  }
+  // Trace its outer edge along the cell sides (clockwise, inside on the right)
+  const key = (x, z) => z * (N + 1) + x;
+  const out = new Map();
+  for (let i = 0; i < n; i++) {
+    if (!M[i]) continue;
+    const x = i % N, z = (i / N) | 0;
+    const add = (ax, az, bx, bz) => { const k = key(ax, az); (out.get(k) || out.set(k, []).get(k)).push([bx, bz]); };
+    if (z === 0 || !M[i - N]) add(x, z, x + 1, z);
+    if (x === N - 1 || !M[i + 1]) add(x + 1, z, x + 1, z + 1);
+    if (z === N - 1 || !M[i + N]) add(x + 1, z + 1, x, z + 1);
+    if (x === 0 || !M[i - 1]) add(x, z + 1, x, z);
+  }
+  let bestLoop = null;
+  const usedE = new Set();
+  for (const [k0, list0] of out) for (let e0 = 0; e0 < list0.length; e0++) {
+    if (usedE.has(k0 + ':' + e0)) continue;
+    const loop = [];
+    let k = k0, e = e0, guard = 0;
+    while (guard++ < 4 * n) {
+      usedE.add(k + ':' + e);
+      const ax = k % (N + 1), az = Math.floor(k / (N + 1));
+      loop.push([ax, az]);
+      const [bx, bz] = out.get(k)[e];
+      const kb = key(bx, bz);
+      if (kb === k0) break;
+      const nexts = out.get(kb) || [];
+      let ne = nexts.findIndex((_, m) => !usedE.has(kb + ':' + m));
+      if (ne < 0) break;
+      k = kb; e = ne;
+    }
+    if (!bestLoop || loop.length > bestLoop.length) bestLoop = loop;
+  }
+  if (!bestLoop || bestLoop.length < 8) return null;
+  // (straight runs merged into one side)
+  const L = bestLoop.length, pts = [];
+  for (let k = 0; k < L; k++) {
+    const a = bestLoop[(k + L - 1) % L], p = bestLoop[k], b = bestLoop[(k + 1) % L];
+    if ((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) !== 0) pts.push({ x: p[0] - 0.5, z: p[1] - 0.5 });
+  }
+  return pts.length >= 4 ? pts : null;
+}
+
 const NF_NAMES = ['Silverpine', 'Blackwater', 'Ironwood', 'Stillwater', 'Bear Creek', 'Eagle Ridge', 'Greenhollow', 'Misty Hills', 'Elk Valley', 'Thornbury', 'Coldspring', 'Ravenwood'];
 export function nationalForestStep(world, force = false) {
   if (world.nationalTarget === undefined) world.nationalTarget = Math.random() < 0.5 ? 1 : 2;
@@ -4175,29 +4308,38 @@ export function nationalForestStep(world, force = false) {
     if (best) break;
   }
   if (!best) return null;
-  // Outline: out along each ray to where the forest gives out (the sea, or several cells of open
-  // ground), as far as its own reach that way: great lobes and bays (a few broad swells of different
-  // sizes round the compass, each forest its own), and a ragged edge on top
-  const K = 96, pts = [];
-  const waves = [2, 3, 5, 7, 11].map((m) => ({ m, ph: Math.random() * Math.PI * 2, amp: (0.5 + Math.random()) / Math.sqrt(m) }));
-  const lobe = (a) => { let v = 0; for (const w of waves) v += w.amp * Math.sin(w.m * a + w.ph); return v; };
-  for (let k = 0; k < K; k++) {
-    const a = (k / K) * Math.PI * 2, rr = R * Math.max(0.35, Math.min(1.6, 1 + 0.42 * lobe(a))) * (0.9 + Math.random() * 0.2);
-    let reach = R * 0.25, gap = 0;
-    for (let t = 1; t <= rr; t += 1) {
-      const x = Math.round(best.x + Math.cos(a) * t), z = Math.round(best.z + Math.sin(a) * t);
-      if (x < 0 || z < 0 || x >= N || z >= N) break;
-      const j = z * N + x;
-      if (H[j] < sea) break;
-      if (forest(j)) { gap = 0; reach = Math.max(reach, t); } else if (++gap > 8) break;
+  // Outline: like a real National Forest, mostly the straight lines of the land survey (whole
+  // square sections, so long straight edges and stair-steps), and in places a natural boundary: a
+  // river, a lake or the coast, or a ridgeline, where one runs through its edge (nfOutline);
+  // where that can't be made, the old way: out along each ray to where the forest gives out
+  let points = nfOutline(world, best, R, forest, have);
+  const K = 96;
+  if (!points) {
+    // Outline: out along each ray to where the forest gives out (the sea, or several cells of open
+    // ground), as far as its own reach that way: great lobes and bays (a few broad swells of different
+    // sizes round the compass, each forest its own), and a ragged edge on top
+    const pts = [];
+    const waves = [2, 3, 5, 7, 11].map((m) => ({ m, ph: Math.random() * Math.PI * 2, amp: (0.5 + Math.random()) / Math.sqrt(m) }));
+    const lobe = (a) => { let v = 0; for (const w of waves) v += w.amp * Math.sin(w.m * a + w.ph); return v; };
+    for (let k = 0; k < K; k++) {
+      const a = (k / K) * Math.PI * 2, rr = R * Math.max(0.35, Math.min(1.6, 1 + 0.42 * lobe(a))) * (0.9 + Math.random() * 0.2);
+      let reach = R * 0.25, gap = 0;
+      for (let t = 1; t <= rr; t += 1) {
+        const x = Math.round(best.x + Math.cos(a) * t), z = Math.round(best.z + Math.sin(a) * t);
+        if (x < 0 || z < 0 || x >= N || z >= N) break;
+        const j = z * N + x;
+        if (H[j] < sea) break;
+        if (forest(j)) { gap = 0; reach = Math.max(reach, t); } else if (++gap > 8) break;
+      }
+      pts.push({ x: +(best.x + Math.cos(a) * reach).toFixed(2), z: +(best.z + Math.sin(a) * reach).toFixed(2) });
     }
-    pts.push({ x: +(best.x + Math.cos(a) * reach).toFixed(2), z: +(best.z + Math.sin(a) * reach).toFixed(2) });
+    // (smoothed a little, so the edge doesn't jag from ray to ray)
+    points = pts.map((p, k) => {
+      const a = pts[(k + K - 1) % K], b = pts[(k + 1) % K];
+      return { x: +((a.x + 2 * p.x + b.x) / 4).toFixed(2), z: +((a.z + 2 * p.z + b.z) / 4).toFixed(2) };
+    });
+
   }
-  // (smoothed a little, so the edge doesn't jag from ray to ray)
-  const points = pts.map((p, k) => {
-    const a = pts[(k + K - 1) % K], b = pts[(k + 1) % K];
-    return { x: +((a.x + 2 * p.x + b.x) / 4).toFixed(2), z: +((a.z + 2 * p.z + b.z) / 4).toFixed(2) };
-  });
   let near = null, nd = 60;
   for (const t of world.towns || []) { const d = Math.hypot(t.x - best.x, t.z - best.z); if (d < nd) { nd = d; near = t; } }
   const used = new Set(sites.map((p) => p.name));
@@ -4213,9 +4355,9 @@ export function nationalForestStep(world, force = false) {
   sites.push(site);
   (world.newParks ||= []).push({ id: site.id, name, points, restrict: { timber: true }, color: '#3fae5a' });
   // (a trail through it, end to end the long way)
-  let a0 = 0, best2 = 0;
-  for (let k = 0; k < K / 2; k++) { const d = Math.hypot(points[k].x - points[k + K / 2].x, points[k].z - points[k + K / 2].z); if (d > best2) { best2 = d; a0 = k; } }
-  const p1 = points[a0], p2 = points[a0 + K / 2];
+  let p1 = points[0], p2 = points[0], best2 = 0;
+  const stepP = Math.max(1, Math.floor(points.length / 48));
+  for (let k = 0; k < points.length; k += stepP) for (let m = k + 1; m < points.length; m += stepP) { const d = Math.hypot(points[k].x - points[m].x, points[k].z - points[m].z); if (d > best2) { best2 = d; p1 = points[k]; p2 = points[m]; } }
   const lerp = (p, f) => ({ x: Math.round(best.x + (p.x - best.x) * f), z: Math.round(best.z + (p.z - best.z) * f) });
   const fp = addFootpath(world, lerp(p1, 0.85), lerp(p2, 0.85), false);
   if (fp) { fp.park = site.id; fp.name = `${name} Trail`; site.trails = [fp.id]; }

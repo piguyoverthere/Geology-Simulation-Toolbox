@@ -4397,3 +4397,31 @@ Every road gets a name when it is laid (`world.roadNames`):
 - Interstates get I-numbers: odd ones run north–south, even ones east–west.
 
 **Show road names** (in the View menu and beside Show trail names) writes the names along the roads. Click a name to rename that road. The Inspector shows the name of the road under the cursor. A road whose ground is gone is dropped from the list. On an older map, the roads already there are traced and named the first time the civilization steps.
+
+## Farmland: fields, field edges and farm roads through the year
+
+Farmland is drawn the way it looks from the air (`drawField` in `src/render/terrainRenderer.js`):
+
+- **The survey grid:** the land is cut into square sections (16 cells across). A dirt farm road runs along each section line wherever there are fields on both sides.
+- **Fields:** each section is split into two to four long rectangular fields, running one way or the other, and sometimes cut across as well. A darker field edge (a hedge, fence or grass verge) runs between them. Faint plough rows run the length of each field.
+- **Crops:** each field grows one crop, and every crop has its own year:
+
+| Crop | Spring | Summer | Autumn and winter |
+|---|---|---|---|
+| Winter wheat | Green | Golden by July | Pale stubble after harvest, then ploughed and resown green |
+| Corn | Bare until May | Tall and dark green | Tan, then stubble |
+| Soybeans | Bare until June | Bright green | Yellow in September |
+| Hay and pasture | Green | Cut paler in June and August | Dull |
+| Fallow | Weedy green | Weedy green | Brown |
+
+So in spring the farmland is a patchwork of green and bare brown, gold and green in high summer, and brown and stubble in autumn. Irrigated fields stay greener in a dry summer. With seasons off, the fields are drawn as at the height of summer.
+
+## National Forests: survey lines and natural boundaries
+
+Real National Forests have mostly straight-edged outlines. They were drawn on the land survey, so their edges run along section lines and step in and out a section at a time. In places the edge follows a natural line instead: a river, a lake shore or the coast, or a ridgeline. The outline is now made the same way (`nfOutline` in `src/sim/civilization.js`):
+
+1. The map is divided into square survey sections (`N/32` cells across). The forest takes in the mostly-forested sections joined to its middle, within its reach. A single section notched into its side is taken in too, so the edge isn't ragged.
+2. Along the edge, each section is filled from the inside. Where a stream, the sea or a lake, or a ridge crest crosses that section, the fill stops there and the boundary follows it. A forested section just outside the line is taken in as far as a river or ridge that crosses it.
+3. The outline is traced along the cell edges, with straight runs merged. A map's second National Forest doesn't overlap the first: where they meet, they share a line.
+
+If the forest is too broken up to make survey sections from, it falls back to the old outline, which follows the forest's edge in lobes.

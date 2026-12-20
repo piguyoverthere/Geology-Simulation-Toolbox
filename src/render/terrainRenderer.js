@@ -11,7 +11,7 @@ import { SPECIES, OPEN, steadyCover, canopyHeightAt } from '../sim/species.js';
 import { DISEASE_BY_ID } from '../sim/disease.js';
 import { carbonAt } from '../sim/forestCarbon.js';
 import { fireColor } from '../sim/fireHistory.js';
-import { climateParams, snowAt, seasonalAt, treeLineTemp } from '../sim/climate.js';
+import { climateParams, snowAt, seasonalAt, treeLineTemp, seasonParams } from '../sim/climate.js';
 import { successionStage, SUCCESSION } from '../sim/vegetation.js';
 import { ergAt, coldDesertAt } from '../sim/deserts.js';
 
@@ -1486,11 +1486,63 @@ const LU_COLORS = { 15: [0.40, 0.40, 0.46], 11: [0.30, 0.27, 0.25], 12: [0.85, 0
 /** What people have built or planted on a cell, drawn over its ground colour `col` (in place):
  * fields, towns, roads, interstates, plantations, quays and the rest, and logging roads. The natural
  * view and the topographic map both draw it. */
+// --- Farmland ----------------------------------------------------------------------------------------
+// Fields laid out as real farmland is: a survey grid of square sections (SEC cells across) with a
+// dirt farm road along the section lines, each section split into rectangular fields (strips one
+// way, sometimes split again the other way) with a field edge (hedge, fence, grass verge) between
+// them. Each field grows one crop, and every crop goes through its own year: bare and tilled,
+// green, ripening, harvested to stubble. Faint plough rows run along each field.
+const SEC = 16;
+const FARM_ROAD = [0.70, 0.64, 0.52], FIELD_EDGE = [0.30, 0.38, 0.22];
+// (each crop's colour through the year: 12 keyframes, mid-January … mid-December)
+const CROPS = [
+  // winter wheat: sown in autumn, green over winter, golden by July, stubble, then ploughed
+  [[0.44, 0.50, 0.30], [0.46, 0.52, 0.30], [0.42, 0.60, 0.26], [0.40, 0.64, 0.25], [0.48, 0.64, 0.26], [0.78, 0.70, 0.34], [0.88, 0.74, 0.36], [0.80, 0.72, 0.50], [0.56, 0.45, 0.31], [0.50, 0.42, 0.29], [0.46, 0.50, 0.30], [0.45, 0.50, 0.31]],
+  // corn: bare until May, tall and dark green all summer, tan in autumn, stubble
+  [[0.60, 0.52, 0.38], [0.60, 0.52, 0.38], [0.55, 0.45, 0.32], [0.50, 0.40, 0.28], [0.50, 0.46, 0.28], [0.36, 0.54, 0.22], [0.26, 0.48, 0.18], [0.27, 0.47, 0.18], [0.66, 0.60, 0.38], [0.74, 0.65, 0.42], [0.63, 0.55, 0.39], [0.61, 0.53, 0.38]],
+  // soybeans: bare until June, bright green, yellow in September
+  [[0.56, 0.47, 0.34], [0.56, 0.47, 0.34], [0.53, 0.44, 0.31], [0.50, 0.41, 0.29], [0.50, 0.42, 0.29], [0.46, 0.55, 0.28], [0.36, 0.60, 0.25], [0.38, 0.60, 0.24], [0.84, 0.76, 0.34], [0.62, 0.52, 0.34], [0.56, 0.47, 0.34], [0.56, 0.47, 0.34]],
+  // hay meadow / pasture: dull in winter, green from spring, cut paler in June and August
+  [[0.56, 0.57, 0.42], [0.56, 0.58, 0.42], [0.48, 0.62, 0.32], [0.44, 0.66, 0.30], [0.42, 0.66, 0.28], [0.62, 0.70, 0.40], [0.46, 0.64, 0.30], [0.62, 0.68, 0.40], [0.46, 0.62, 0.30], [0.50, 0.60, 0.34], [0.55, 0.58, 0.40], [0.56, 0.57, 0.42]],
+  // fallow: resting, weedy green in summer, brown otherwise
+  [[0.58, 0.53, 0.40], [0.58, 0.53, 0.40], [0.56, 0.54, 0.38], [0.52, 0.56, 0.34], [0.50, 0.58, 0.33], [0.52, 0.58, 0.34], [0.56, 0.58, 0.36], [0.60, 0.58, 0.38], [0.60, 0.55, 0.39], [0.60, 0.54, 0.40], [0.58, 0.53, 0.40], [0.58, 0.53, 0.40]],
+];
+const CROP_MIX = [0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4]; // (how common each crop is)
+const CROP_COL = [0, 0, 0];
+const fhash = (a, b, c = 0) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
+
+function drawField(col, F, x, z, i) {
+  const N = F.N, LU = F.landUse;
+  const bx = Math.floor(x / SEC), bz = Math.floor(z / SEC), lx = x - bx * SEC, lz = z - bz * SEC;
+  const farm = (xx, zz) => xx >= 0 && zz >= 0 && xx < N && zz < N && LU[zz * N + xx] === 1;
+  // Farm roads along the section lines (where there's field on both sides along the line)
+  if ((lx === 0 && farm(x, z - 1) && farm(x, z + 1)) || (lz === 0 && farm(x - 1, z) && farm(x + 1, z))) { mix(col, FARM_ROAD, 0.8, col); return; }
+  // The section's fields: 2–4 strips one way, sometimes cut across the other way too
+  const h = fhash(bx, bz);
+  const strips = 2 + (h % 3), vertical = (h >> 3) & 1, cross = ((h >> 5) & 3) === 0;
+  const a = vertical ? lx : lz, b = vertical ? lz : lx;
+  const sw = SEC / strips;
+  const strip = Math.floor(a / sw), half = cross && b >= SEC / 2 ? 1 : 0;
+  const edge = (a > 0 && Math.floor((a - 1) / sw) !== strip) || (cross && b === SEC / 2);
+  const crop = CROP_MIX[fhash(bx, bz, strip * 2 + half + 1) % CROP_MIX.length];
+  // The time of year (seasons off: high summer)
+  const ph = seasonParams.enabled ? ((seasonParams.phase % 1) + 1) % 1 : 0.55;
+  const m = ph * 12 - 0.5, k0 = ((Math.floor(m) % 12) + 12) % 12, k1 = (k0 + 1) % 12, f = m - Math.floor(m);
+  const C = CROPS[crop];
+  for (let c = 0; c < 3; c++) CROP_COL[c] = C[k0][c] + (C[k1][c] - C[k0][c]) * f;
+  // (plough rows along the strip; a little difference from field to field)
+  const tone = 1 + (((b >> 0) & 1) ? 0.035 : -0.035) + ((fhash(bx, bz, strip + 7) % 9) - 4) * 0.012;
+  for (let c = 0; c < 3; c++) CROP_COL[c] = Math.min(1, CROP_COL[c] * tone);
+  if (F.irrigated && F.irrigated[i] && ph > 0.35 && ph < 0.7) mix(CROP_COL, FIELD_B, 0.25, CROP_COL); // (watered: greener in a dry summer)
+  mix(col, CROP_COL, 0.88, col);
+  if (edge) mix(col, FIELD_EDGE, 0.45, col);
+}
+
 function drawBuilt(col, F, x, z, i) {
   // Civilization: fields in a patchwork of crops, towns, roads
   if (F.landUse && F.landUse[i]) {
     const lu = F.landUse[i];
-    if (lu === 1) { mix(col, ((x >> 1) + (z >> 1)) & 1 ? FIELD_A : FIELD_B, 0.65, col); if (F.cropPest && F.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, F.cropPest[i] * 0.8), col); }
+    if (lu === 1) { drawField(col, F, x, z, i); if (F.cropPest && F.cropPest[i] > 0.1) mix(col, BLIGHT, Math.min(0.7, F.cropPest[i] * 0.8), col); }
     else if (lu === 2 && F.townCore && F.townCore[i]) mix(col, (x % 3 === 0 || z % 3 === 0) ? CORE_STREET : ((x * 5 + z * 11) % 4 === 0 ? CORE_ROOF : CORE_BLOCK), 0.97, col); // (downtown: solid blocks and streets)
     else if (lu === 2) mix(col, ((x * 7 + z * 13) % 5) < 2 ? TOWN_ROOF : TOWN_PAVE, 0.9 * F.paved[i], col);
     else if (lu === 7) mix(col, DAM, 0.95, col);
