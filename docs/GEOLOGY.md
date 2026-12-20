@@ -4425,3 +4425,29 @@ Real National Forests have mostly straight-edged outlines. They were drawn on th
 3. The outline is traced along the cell edges, with straight runs merged. A map's second National Forest doesn't overlap the first: where they meet, they share a line.
 
 If the forest is too broken up to make survey sections from, it falls back to the old outline, which follows the forest's edge in lobes.
+
+## Perennial meadow and outwash meadow
+
+**Perennial meadow.** Young grassland is dominated by fast, short-lived grasses. Left alone for a few decades, it fills in with deep-rooted perennial bunchgrasses and wildflowers (clover, yarrow, scabious, orchids) that regrow from the same roots every year. Each cell counts the years it has been left as open grassland (`world.meadowAge`, in `src/sim/vegetation.js`):
+
+- It doesn't count farmland, towns, or roads, and resets to zero when the ground is stripped bare, turns to forest, is ploughed or is degraded.
+- Heavy grazing (more than 0.4) wears it back down at twice the rate it builds.
+- A recent fire slows it to a third of the normal rate, since meadows regrow from their roots.
+
+After 30 years the grassland becomes **Perennial meadow**. It is drawn a deeper green, flecked with yellow, white, purple, blue and pink flowers from late spring to midsummer. The short early stage after bare ground, which was called "Perennial meadow" before, is now **Perennial herbs**.
+
+**Outwash meadow.** Loose, freshly laid ground grows a thin, stony meadow rather than forest: grasses, fireweed, lupine, mountain avens and dwarf willow, with gravel showing between. Examples are river bars and outwash plains, alluvial fans, landslide runouts, glacial till and volcanic ash. Such ground drains at once and has no humus, so trees find little to hold onto. `world.looseSoil` (0–1) records it:
+
+- **Deposits:** the thickness of fresh material above a floor height, `world.sedBase`.
+  - The floor drops at once to wherever the ground is scoured down to.
+  - It moves with broad uplift and subsidence: the blurred average of each step's change of height.
+  - It rises only slowly under new deposits, by about 0.8% of the gap a year, as they settle and weather into soil.
+  - So sediment churning back and forth in a stream bed adds nothing. A fan, bar or runout counts from 25 cm thick and fully from a metre.
+  - Only ground gentler than a slope of about 0.15–0.4 counts. On steeper slopes what piles up is scree, not an outwash flat.
+- **Glacial till** counts at 90% of its own value, and **volcanic ash** at 60% (up to 0.8).
+
+Where loose ground is above 0.25, vegetation can't climb past grassland. Grassland, perennial herbs or heather on ground looser than 0.35 is **Outwash meadow**. On dry soil it stays sagebrush or scrub. Over a century or two the floor catches up, the loose ground weathers into soil, and the forest comes in.
+
+On a fresh Cascades map, about 0.6% of the land was loose ground after 3 years, nearly all on valley floors and flats. A 2 m sediment fan dropped on grassland mostly washed off its slope within 3 years. The part left about 0.7 m thick became outwash meadow. Grassland aged past 30 years became perennial meadow, shown in flower in early summer.
+
+The **Loose ground & meadows** overlay shows loose ground from pale to dark gravel, and perennial meadow in green. The Inspector shows "Loose ground" and "Left as grassland" (years, with perennial meadow at 30).

@@ -33,7 +33,9 @@ export const BIOMES = {
   beaverMeadow: { label: 'Beaver meadow', color: [0.52, 0.70, 0.36], help: 'The bed of a drained beaver pond: when the beavers have eaten out the trees round them they move on, the dam breaks and the pond drains, leaving flat, wet, silt-rich ground that grows lush grasses and sedges for decades before the forest wins it back.' },
   invweeds:  { label: 'Invasive weedland', color: [0.70, 0.58, 0.36], help: 'Bared ground taken over by exotic weeds and grasses \u2014 cheatgrass, knapweed, thistles \u2014 escaped from the fields, roadsides and towns nearby (Civilization: Invasive weeds). Unlike native weeds they don\u2019t give way to a meadow after a season: they hold the ground, burn often and keep the natives out, until trees seed in from a forest or along a road and shade them out. With no trees near, it can stay weedland for good.' },
   weeds:     { label: 'Annual weedland', color: [0.69, 0.71, 0.35], help: 'The first season after the ground was stripped bare: annual weeds, up in weeks from the seed in the soil and the seed on the wind, flowering, seeding and dying by autumn. They hold nothing \u2014 bare soil between them washes straight off a slope.' },
-  perennial: { label: 'Perennial meadow', color: [0.56, 0.68, 0.33], help: 'A few years on from bare ground: perennial herbs and grasses have taken over from the annual weeds, their roots knitting a sward through the top few centimetres of soil. It holds the surface, but nothing deeper.' },
+  perennial: { label: 'Perennial herbs', color: [0.56, 0.68, 0.33], help: 'A few years on from bare ground: perennial herbs and grasses have taken over from the annual weeds, their roots knitting a sward through the top few centimetres of soil. It holds the surface, but nothing deeper.' },
+  meadow:    { label: 'Perennial meadow', color: [0.47, 0.64, 0.30], help: 'Grassland left alone for a few decades: the short-lived grasses have given way to deep-rooted perennial bunchgrasses and wildflowers (clover, yarrow, knapweed, scabious, orchids) that come back from the same roots every year. Richer, taller and more flowery than young grassland, full of pollinators, and its roots hold the soil deep. Ploughing, heavy grazing or a stripping takes it back to young grassland.' },
+  outwashMeadow: { label: 'Outwash meadow', color: [0.60, 0.64, 0.46], help: 'Open meadow on loose, freshly laid ground: the gravel and sand of river bars and outwash plains, alluvial fans, landslide runouts, glacial till and volcanic ash. It drains at once and has no humus in it, so trees find little to hold to; instead a thin, stony meadow of grasses, fireweed, lupine, mountain avens and dwarf willow grows, the gravel showing between. Over a century or two roots and litter weather it into soil and the forest comes in.' },
   heath:     { label: 'Heather', color: [0.52, 0.40, 0.47], help: 'Heather and the other low woody shrubs, a decade or two after the ground was cleared: slow, evergreen, acid-littered, shading out the grasses. On poor or exposed ground the succession can stop here for a very long time.' },
   brush:     { label: 'Brush', color: [0.40, 0.51, 0.26], help: 'Thickets of willow, birch scrub, bramble and young broadleaves \u2014 decades after clearance and well on the way to forest, which closes over them once the trees are tall enough to shade them out.' },
   dwarfscrub: { label: 'Dwarf shrub mat', color: [0.45, 0.49, 0.35], help: 'What brush becomes up where wind and cold keep anything tall down: mats of dwarf willow, crowberry and prostrate juniper lying flat along the ground, inches high and decades old.' },
@@ -157,6 +159,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
     const id = SUCCESSION[st].id;
     if (id === 'brush') return T > treeLineTemp() + 4 ? 'brush' : 'dwarfscrub';
     if (id === 'pioneer' && T < treeLineTemp() + 3) return 'parkland';
+    if ((id === 'perennial' || id === 'heath') && world.looseSoil && world.looseSoil[i] > 0.35) return 'outwashMeadow';
     return id;
   }
   // Just below the tree line, open ground with trees in it: islands of trees in meadow
@@ -169,7 +172,13 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (near > 0.5 && soil > 0.7 && slope < 0.25 && v > 0.4) return 'wetland';
   // (dry scrub where the winters are cold is sagebrush, not the hot-country scrub)
   const cold = coldDesertAt(world, i);
-  if (v > 0.42) return soil < 0.36 ? (cold > 0.5 ? 'sagebrush' : 'shrubland') : 'grassland';
+  if (v > 0.42) {
+    if (soil < 0.36) return cold > 0.5 ? 'sagebrush' : 'shrubland';
+    // (grassland on loose gravel and sand is outwash meadow; grassland left alone ages into meadow)
+    if (world.looseSoil && world.looseSoil[i] > 0.35) return 'outwashMeadow';
+    if (world.meadowAge && world.meadowAge[i] > 30) return 'meadow';
+    return 'grassland';
+  }
   if (v > 0.25 && soil >= DRY_SOIL) return cold > 0.5 ? 'sagebrush' : 'shrubland';
   // Desert vs mesa is decided by the lie of the land around, not one cell, so each forms whole regions
   const stand = world.standSlope ? world.standSlope[i] : slope;

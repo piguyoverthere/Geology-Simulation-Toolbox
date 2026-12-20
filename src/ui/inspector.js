@@ -164,6 +164,8 @@ export class Inspector {
       // --- Ground and rock ---
       group('Ground', [
         ['Soil', `${bar(w.humus[i], '#8a6a45')} ${dim(chemText(w.soilChem ? w.soilChem[i] : 0))}`],
+        w.looseSoil && w.looseSoil[i] > 0.1 ? ['Loose ground', `${bar(w.looseSoil[i], '#a59c84')} ${dim('raw gravel and sand: weathers into soil')}`] : null,
+        w.meadowAge && w.meadowAge[i] > 1 ? ['Left as grassland', `${Math.round(w.meadowAge[i])} years ${dim(w.meadowAge[i] > 30 ? '(perennial meadow)' : '(perennial meadow at 30)')}`] : null,
         ['Bedrock', `<span class="tb-swatch ins-swatch" style="background:${rgb(rock.color)}"></span>${rock.label} ${dim(`· ${formation(w, i, h)} · ${w.rocksEnabled ? `hardness ${Math.round(w.hardnessAt(h, i) * 100)}%` : 'uniform'}`)}`],
         ['Exposure', `${dim(`bare rock ${Math.round(w.bareExposure(i, slope) * 100)}% · erodibility ${w.erodibilityAt(h, i).toFixed(2)}×`)}`],
         ['Stability', `${stability(slope / stableSlope(w, i))} ${dim(`· soaked ${Math.round(saturation(w, i) * 100)}%`)}`],

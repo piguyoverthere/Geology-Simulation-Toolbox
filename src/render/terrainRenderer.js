@@ -66,6 +66,7 @@ export const OVERLAYS = {
   beetles: 'Tree pests',
   cropPests: 'Crop pests',
   soilSalt: 'Soil salt',
+  looseSoil: 'Loose ground & meadows',
   ruins: 'Ruins',
   wetlands: 'Drained wetlands',
   bogs: 'Peat bogs',
@@ -999,6 +1000,25 @@ export class TerrainRenderer {
       else if (sid === 'pioneer') mix(col, BIOMES.pioneer.color, 0.35, col);
       else if (sid === 'pole') mix(col, BIOMES.pole.color, 0.3, col);
     }
+    // Meadows. Outwash meadow on loose gravel and sand: thin and stony, grey gravel between the
+    // tufts. Perennial meadow, grassland left alone for decades: a deeper, richer green, and in
+    // summer flecked with flowers (yellow, white, purple, blue).
+    const grassy = smooth(0.25, 0.4, v) * (1 - smooth(0.62, 0.7, v));
+    if (grassy > 0 && !(F.landUse && F.landUse[i])) {
+      const x = i % w.N, z = (i / w.N) | 0;
+      const ls = F.looseSoil ? F.looseSoil[i] : 0;
+      if (ls > 0.2) {
+        const g = ((x * 7 + z * 13 + ((x * z) >> 2)) & 7) / 7; // (the gravel showing through, patchy)
+        mix(col, OUTWASH_GRAVEL, grassy * smooth(0.2, 0.6, ls) * (0.35 + 0.3 * g), col);
+      } else if (F.meadowAge && F.meadowAge[i] > 20) {
+        const m = grassy * smooth(20, 40, F.meadowAge[i]);
+        mix(col, MEADOW, 0.45 * m, col);
+        const ph = seasonParams.enabled ? ((seasonParams.phase % 1) + 1) % 1 : 0.5;
+        const bloom = smooth(0.3, 0.42, ph) * (1 - smooth(0.6, 0.72, ph));
+        const hsh = ((x * 73856093) ^ (z * 19349663)) >>> 0;
+        if (bloom > 0 && hsh % 7 === 0) mix(col, MEADOW_FLOWERS[(hsh >>> 4) % MEADOW_FLOWERS.length], 0.55 * m * bloom, col);
+      }
+    }
     // Invasive weedland: the dun, dry look of cheatgrass and knapweed, browner than native weeds
     if (F.invWeed) {
       const iw = F.invWeed[i];
@@ -1089,6 +1109,8 @@ export class TerrainRenderer {
       N: null,
       airPollution: null,
       alpine: null,
+      looseSoil: null,
+      meadowAge: null,
       animals: null,
       ashFall: null,
       ashSand: null,
@@ -1215,6 +1237,8 @@ export class TerrainRenderer {
     F.N = w.N;
     F.airPollution = w.airPollution;
     F.alpine = w.alpine;
+    F.looseSoil = w.looseSoil;
+    F.meadowAge = w.meadowAge;
     F.animals = w.animals;
     F.ashFall = w.ashFall;
     F.ashSand = w.ashSand;
@@ -1392,6 +1416,8 @@ const PRECIP_DRY = [0.86, 0.74, 0.52], PRECIP_WET = [0.12, 0.35, 0.75];
 const NO_SNOW = [0.55, 0.53, 0.48], SNOW_THIN = [0.88, 0.92, 0.98], SNOW_MID = [0.55, 0.72, 0.95], SNOW_DEEP = [0.18, 0.30, 0.75];
 /** The stunted wood of the tree line, the meadow above it, and the first rungs of the succession. */
 const KRUMMHOLZ = [0.17, 0.26, 0.18], ALPINE_MEADOW = [0.50, 0.66, 0.38];
+const OUTWASH_GRAVEL = [0.66, 0.64, 0.56], MEADOW = [0.40, 0.60, 0.24];
+const MEADOW_FLOWERS = [[0.95, 0.84, 0.25], [0.96, 0.95, 0.90], [0.68, 0.50, 0.80], [0.45, 0.58, 0.90], [0.92, 0.55, 0.62]];
 const WEEDLAND = [0.72, 0.74, 0.34], HEATHER = [0.55, 0.36, 0.45];
 const INV_WEEDS = [0.72, 0.60, 0.36];
 /** Dry country: the gravel and rock of an ordinary desert, and cold-winter sagebrush. */
@@ -1449,6 +1475,8 @@ const ASH_SAND = [0.24, 0.23, 0.24]; // (black volcanic sand)
 const OV_SIMPLE = {
   beetles: { lo: [0.86, 0.62, 0.30], hi: [0.62, 0.18, 0.10], value: (w, i) => (w.barkBeetle ? w.barkBeetle[i] : 0), base: (w, i) => (w.conifer && w.vegetation[i] > 0.6 && w.conifer[i] > 0.5 ? [0.40, 0.58, 0.42] : OV_LAND) },
   cropPests: { lo: [0.92, 0.80, 0.40], hi: [0.52, 0.32, 0.12], value: (w, i) => (w.cropPest && w.landUse && w.landUse[i] === 1 ? Math.max(0.03, w.cropPest[i]) : 0) },
+  looseSoil: { lo: [0.80, 0.78, 0.66], hi: [0.55, 0.52, 0.46], value: (w, i) => (w.looseSoil ? w.looseSoil[i] : 0),
+    base: (w, i) => (w.meadowAge && w.meadowAge[i] > 30 && w.vegetation[i] > 0.42 && w.vegetation[i] <= 0.68 ? [0.42, 0.66, 0.30] : OV_LAND) },
   soilSalt: { lo: [0.86, 0.82, 0.62], hi: [0.98, 0.98, 0.96], value: (w, i) => (w.soilSalt ? w.soilSalt[i] * 1.3 : 0), base: (w, i) => (w.irrigated && w.irrigated[i] ? [0.45, 0.66, 0.78] : OV_LAND) },
   ruins: { lo: [0.62, 0.58, 0.52], hi: [0.30, 0.28, 0.26], value: (w, i) => (w.ruins ? w.ruins[i] : 0) },
   wetlands: { lo: [0.82, 0.62, 0.34], hi: [0.52, 0.30, 0.14], value: (w, i) => (w.drained && w.drained[i] ? 0.5 + 0.5 * (w.humus ? Math.min(1, w.humus[i]) : 0.5) : 0), base: (w, i) => (w.nearWater && w.soil && w.nearWater[i] > 0.5 && w.soil[i] > 0.7 && w.vegetation[i] > 0.35 ? [0.26, 0.52, 0.48] : OV_LAND) },

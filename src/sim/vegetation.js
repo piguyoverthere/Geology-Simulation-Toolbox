@@ -93,7 +93,8 @@ export const vegetationParams = {
  * than on growing anything. (Grids the step creates or writes stay on the world.)
  */
 let G = null;
-const G_KEYS = ['N', 'barkBeetle', 'beachSalt', 'beachSand', 'beaverPond', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paveScar', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
+let sedD = null; // (scratch: each step's change of height, for world.sedBase)
+const G_KEYS = ['N', 'ashFall', 'barkBeetle', 'beachSalt', 'beachSand', 'beaverPond', 'browse', 'burnDepth', 'burnt', 'conifer', 'deadWood', 'degraded', 'drained', 'dune', 'evapSoil', 'fire', 'forestAge', 'forestSoilBuild', 'freshRock', 'fumarole', 'fungi', 'geoHeat', 'grazing', 'height', 'hotSpring', 'humus', 'ice', 'landUse', 'mangrove', 'meanSea', 'moisture', 'nearWater', 'oldField', 'paveScar', 'paved', 'peat', 'precip', 'prevHeight', 'regrow', 'roadSeed', 'rootRot', 'salmonN', 'sandy', 'seaLevel', 'seasonT', 'seedBank', 'soil', 'spray', 'surfaceBase', 'surfaceRock', 'surge', 'temperature', 'valley', 'vegTemp', 'vegetation', 'vzOpen', 'water'];
 function cacheFields(world) {
   if (!G) { G = {}; for (const k of G_KEYS) G[k] = null; }
   for (let k = 0; k < G_KEYS.length; k++) G[G_KEYS[k]] = world[G_KEYS[k]];
@@ -267,7 +268,7 @@ const STEPS_PER_YEAR = 3.3; // (how fast the ladder climbs with Seasons off, whi
 /** The ladder, in years since the ground was last bare, with the most cover each rung can carry. */
 export const SUCCESSION = [
   { id: 'weeds', year: 0, cap: 0.34, label: 'Annual weeds' },
-  { id: 'perennial', year: 1.5, cap: 0.50, label: 'Perennial meadow' },
+  { id: 'perennial', year: 1.5, cap: 0.50, label: 'Perennial herbs' },
   { id: 'heath', year: 5, cap: 0.56, label: 'Heather' },
   { id: 'brush', year: 12, cap: 0.62, label: 'Brush' },
   { id: 'pioneer', year: 22, cap: 0.70, label: 'Pioneer woodland' },
@@ -467,7 +468,34 @@ export function vegetationStep(world, part = 'all') {
   // a burn has released (set where fire takes such a stand; sim/species.js says which kinds).
   const FSEED = p.fireAdapted !== false ? world.fireSeed || null : null;
   const SB = world.sinceBare, KR = world.krummholz, AL = world.alpine, TILL = world.till, CAP = world.capped;
+  // Loose ground (world.looseSoil): raw gravel, sand and silt freshly laid down — river bars and
+  // floodplain spreads, alluvial fans, landslide runouts, the till and outwash of a glacier, volcanic
+  // ash. It drains at once and holds no humus, so it grows an open outwash meadow of grasses,
+  // fireweed, lupine and mountain avens, not forest, until roots and litter weather it into soil
+  // over a century or two. And world.meadowAge: how many years a cell has been left as grassland,
+  // which ages into perennial meadow (deep-rooted bunchgrasses and wildflowers) after a few decades.
+  if (!world.looseSoil || world.looseSoil.length !== V.length) world.looseSoil = new Float32Array(V.length);
+  if (!world.meadowAge || world.meadowAge.length !== V.length) world.meadowAge = new Float32Array(V.length);
   const dYear = yearsSinceLastStep(world); // (how far the ladder climbs this step)
+  const LOOSE = world.looseSoil, MAGE = world.meadowAge, ASH = G.ashFall;
+  // (how thick the loose stuff is: the height above world.sedBase, a floor that drops at once to
+  // wherever the ground is scoured down to, rides up and down with broad uplift and subsidence, and
+  // rises only slowly under fresh deposits as they settle and weather into soil (a century or two).
+  // So churn in a stream bed, scoured and refilled step after step, doesn't count; a fan, a bar
+  // or a landslide runout a metre thick does.)
+  if (!world.sedBase || world.sedBase.length !== V.length) world.sedBase = Float32Array.from(H);
+  const SBASE = world.sedBase;
+  {
+    if (!sedD || sedD.length !== V.length) sedD = new Float32Array(V.length);
+    for (let i = 0; i < V.length; i++) sedD[i] = H[i] - P[i];
+    const broad = boxBlur(sedD, G.N, 6);
+    const settle = Math.min(1, 0.008 * dYear);
+    for (let i = 0; i < V.length; i++) {
+      let b = SBASE[i] + broad[i];
+      if (b > H[i]) b = H[i];
+      SBASE[i] = b + (H[i] - b) * settle;
+    }
+  }
   // Seawater: land the sea has flooded (below mean sea level) or that the high tide reaches is
   // salted. Ordinary trees and shrubs can't take salt in their roots and die within a season or
   // two (the "ghost forests" left where the land sinks or the sea rises); only mangroves, and swamp
@@ -513,6 +541,14 @@ export function vegetationStep(world, part = 'all') {
     AL[i] = Math.min(1, Math.max(till * 1.4, kr * 0.3) * smoothstep(0.1, 0.4, v) * smoothstep(tlHere + 7, tlHere, VT[i]));
     // (land degraded by overgrazing, sim/civilization.js: little grows back until it recovers)
     if (G.degraded) target *= 1 - 0.85 * G.degraded[i];
+    // Loose ground: built up where the ground has just been raised by something laid on it (and
+    // from till and ash); trees find little to hold to in it or water to drink, so it stays meadow
+    // (deposits on gentle ground only: on a steep slope what piles up is scree, not a fan or an outwash flat)
+    const NN2 = G.N, xi = i % NN2;
+    const sl = xi > 0 && xi < NN2 - 1 && i >= NN2 && i < V.length - NN2 ? (Math.abs(H[i + 1] - H[i - 1]) + Math.abs(H[i + NN2] - H[i - NN2])) * 0.25 : 1;
+    const gentle = 1 - smoothstep(0.15, 0.4, sl);
+    const ls = (LOOSE[i] = Math.min(1, Math.max(gentle * smoothstep(0.25, 1.0, H[i] - SBASE[i]), (TILL ? TILL[i] : 0) * 0.9, ASH ? Math.min(0.8, ASH[i] * 0.6) : 0)));
+    if (ls > 0.25) target = Math.min(target, 0.66 - 0.12 * ls);
     // Salt: 0 dry land, 1 tidal fringe, 2 under the sea
     const salt = H[i] < highTide ? (H[i] < meanSea ? 2 : 1) : 0;
     // (a swamp remembers it was one, so it keeps its tolerance once the sea comes in)
@@ -795,6 +831,14 @@ export function vegetationStep(world, part = 'all') {
     SB[i] = V[i] < 0.08 ? 0 : Math.min(4000, SB[i] + climb);
     // A beaver meadow fades over the decades as the trees creep back in from its edges
     if (G.beaverPond && G.beaverPond[i] > 0 && G.water[i] < 0.15) G.beaverPond[i] = Math.max(0, G.beaverPond[i] - 0.004 * dYear);
+    // Meadow age: years left as open grassland (not forest, field, town, or stripped bare); heavy
+    // grazing keeps it short grass, and a fire sets it back a little (meadows come back from the roots)
+    {
+      const v2 = V[i], lu = LU ? LU[i] : 0, gz = G.grazing ? G.grazing[i] : 0;
+      if (v2 < 0.25 || v2 > 0.68 || lu || (G.degraded && G.degraded[i] > 0.3)) MAGE[i] = 0;
+      else if (gz > 0.4) MAGE[i] = Math.max(0, MAGE[i] - dYear * 2);
+      else MAGE[i] = Math.min(500, MAGE[i] + dYear * (G.burnt[i] > 0.3 ? 0.3 : 1));
+    }
     // Till turns into soil in the end: roots, litter and frost work it down over centuries
     if (TILL && TILL[i] > 0) TILL[i] = Math.max(0, TILL[i] - 0.0006 * (0.3 + SO[i]) * (0.4 + V[i]));
   }
