@@ -5,8 +5,8 @@
 // and each tree species' cover there that rose or fell is booked to that species; each change is put
 // down to what is going on at the cell (a fire, beetles, a felling, a flood, an eruption, a slide,
 // the climate shifting there…, or, with nothing else, plain growth and succession). The ledger
-// (world.changeLedger, saved with the level) fades as it goes, about 10% a year, so it tells what
-// has been at work over roughly the last couple of decades.
+// (world.changeLedger, saved with the level) is kept year by year, for the last 100 years, so the
+// panel can add up any window: what has been at work over the last N years.
 //
 // Amounts are shares of the land (the sample's land cells), the same units as the graphs.
 
@@ -19,7 +19,8 @@ export const CAUSES = {
   fire: { label: 'Wildfire', color: '#f08a24' },
   beetles: { label: 'Bark beetles', color: '#9b6b3a' },
   disease: { label: 'Tree disease & root rot', color: '#a58fb8' },
-  wind: { label: 'Windthrow (trees blown down)', color: '#8fa6b8' },
+  wind: { label: 'High wind (trees blown down)', color: '#8fa6b8' },
+  avalanche: { label: 'Avalanches', color: '#dfe8f2' },
   animals: { label: 'Animals (browsing, tree-killing, beavers)', color: '#b8a04a' },
   logging: { label: 'Logging & plantations', color: '#6f8f3a' },
   civ: { label: 'Farms, towns & roads', color: '#c9b37a' },
@@ -29,12 +30,17 @@ export const CAUSES = {
   sea: { label: 'The sea (coast, tides, sea level)', color: '#2f6fb0' },
   ice: { label: 'Glaciers & snow', color: '#bcd8f0' },
   slide: { label: 'Landslides & erosion', color: '#8a6a45' },
-  drought: { label: 'Drought', color: '#d8b040' },
-  climate: { label: 'Weather & climate (wetter, drier, warmer, colder years)', color: '#e06a6a' },
+  drought: { label: 'Drought (drier soil, dry years)', color: '#d8b040' },
+  drown: { label: 'Waterlogging (wetter ground, drowned roots)', color: '#5a9ad0' },
+  heat: { label: 'Too hot (heatwaves, warmer years)', color: '#e06a6a' },
+  cold: { label: 'Too cold (cold snaps, colder years)', color: '#8fb8e0' },
   succession: { label: 'Growth & succession (regrowth, ageing, competition)', color: '#6fbf6a' },
 };
 
 const STRIDE = 3; // (every ninth cell)
+export const KEEP_YEARS = 100; // (how many years of the ledger are kept)
+/** Years simulated so far (advanced by the plants' step, with or without Seasons). */
+export const simYears = (world) => world.simYears || 0;
 let S = null; // (the sample: per world, rebuilt when the map changes)
 
 /** What is going on at cell i now: the cause a change here is put down to. */
@@ -55,14 +61,23 @@ function causeAt(world, i, s, k) {
   if ((world.degraded && world.degraded[i] > 0.2) || (world.grazing && world.grazing[i] > 0.4)) return 'grazing';
   if ((world.treeKill && world.treeKill[i] > 0.1) || (world.browse && world.browse[i] > 0.6)) return 'animals';
   if (world.deadWood && world.deadWood[i] - S.dw[k] > 0.15) return 'wind'; // (fresh dead wood: trees just blown down, not old snags)
-  if (seasonParams.enabled && seasonParams.yearKind === 'hot' && world.soil[i] < 0.4) return 'drought';
+  if (world.avalanche && world.avalanche[i] > 0.12) return 'avalanche';
+  // Weather and climate, narrowed down: which way this spot has moved from its own slow-moving
+  // average (warmer or colder, drier or wetter), the biggest shift winning; shallow standing water
+  // over the roots counts as waterlogging; a hot, dry year counts as drought
   const T = (world.vegTemp || world.temperature)[i], m = (world.soilAvg || world.soil)[i];
-  if (Math.abs(T - S.T[k]) > 0.6 || Math.abs(m - S.m[k]) > 0.08) return 'climate';
+  const dT = (T - S.T[k]) / 0.6, dm = (m - S.m[k]) / 0.08;
+  if (world.water[i] > 0.3) return 'drown';
+  if (Math.max(Math.abs(dT), Math.abs(dm)) > 1) {
+    if (Math.abs(dm) >= Math.abs(dT)) return dm < 0 ? 'drought' : 'drown';
+    return dT > 0 ? 'heat' : 'cold';
+  }
+  if (seasonParams.enabled && seasonParams.yearKind === 'hot' && world.soil[i] < 0.4) return 'drought';
   return 'succession';
 }
 
-function book(L, group, id, dir, cause, amt) {
-  const g = (L[group] ||= {}), e = (g[id] ||= { gain: {}, loss: {} });
+function book(B, group, id, dir, cause, amt) {
+  const g = (B[group] ||= {}), e = (g[id] ||= { gain: {}, loss: {} });
   e[dir][cause] = (e[dir][cause] || 0) + amt;
 }
 
@@ -70,7 +85,7 @@ function book(L, group, id, dir, cause, amt) {
 export function ledgerStep(world) {
   const N = world.N, n = N * N, K = SPECIES.length, H = world.height;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
-  const time = (seasonParams.year || 1) + (seasonParams.phase || 0);
+  const time = simYears(world);
   const fresh = !S || S.world !== world || S.N !== N;
   if (fresh) {
     const cells = [];
@@ -83,20 +98,24 @@ export function ledgerStep(world) {
   // only set the baseline.)
   if (time < S.time0) S.time0 = time;
   const warm = fresh || time - S.time0 < 1;
-  const L = (world.changeLedger ||= {});
-  // (the ledger fades, about 10% a year, so it shows what's been at work over the last decades)
-  const dt = Math.max(0, Math.min(5, time - (L.time ?? time)));
-  if (dt > 0) {
-    const f = Math.pow(0.9, dt);
-    for (const group of ['biome', 'tree']) for (const id of Object.keys(L[group] || {})) {
-      const e = L[group][id];
-      let left = 0;
-      for (const dir of ['gain', 'loss']) for (const c of Object.keys(e[dir])) { e[dir][c] *= f; if (e[dir][c] < 1e-6) delete e[dir][c]; else left++; }
-      if (!left) delete L[group][id];
+  let L = world.changeLedger;
+  // (one bucket per year: {biome:{id:{gain:{cause:share}, loss:{…}}}, tree:{…}}; an older ledger, a
+  // single fading total, is started afresh)
+  if (!L || L.v !== 2) L = world.changeLedger = { v: 2, years: {} };
+  const yr = Math.floor(time);
+  if (L.cur !== undefined && L.cur !== yr) {
+    // (a year closed: round it off to keep the save small, and drop years past the window)
+    const done = L.years[L.cur];
+    if (done) for (const group of ['biome', 'tree']) for (const id of Object.keys(done[group] || {})) for (const dir of ['gain', 'loss']) {
+      const o = done[group][id][dir];
+      for (const c of Object.keys(o)) { if (o[c] < 1e-5) delete o[c]; else o[c] = +o[c].toPrecision(3); }
     }
+    for (const k of Object.keys(L.years)) if (+k < yr - KEEP_YEARS || +k > yr) delete L.years[k];
   }
-  if (L.time !== undefined && time < L.time - 2) { L.biome = {}; L.tree = {}; } // (a jump back in time: a different map)
-  L.time = time;
+  L.cur = yr;
+  const B = (L.years[yr] ||= {});
+  const dt = Math.max(0, Math.min(5, time - (S.lastTime ?? time)));
+  S.lastTime = time;
   let land = 0;
   for (let k = 0; k < S.cells.length; k++) if (H[S.cells[k]] >= sea) land++;
   const unit = 1 / Math.max(1, land);
@@ -119,8 +138,8 @@ export function ledgerStep(world) {
       if (b !== S.biome[k]) {
         if (S.cand[k] === b) {
           const c = S.candCause[k] || why();
-          if (S.biome[k]) book(L, 'biome', S.biome[k], 'loss', c, unit);
-          if (b) book(L, 'biome', b, 'gain', c, unit);
+          if (S.biome[k]) book(B, 'biome', S.biome[k], 'loss', c, unit);
+          if (b) book(B, 'biome', b, 'gain', c, unit);
           S.biome[k] = b; S.cand[k] = null; S.candCause[k] = null;
         } else { S.cand[k] = b; S.candCause[k] = why(); }
       } else { S.cand[k] = null; S.candCause[k] = null; }
@@ -128,7 +147,7 @@ export function ledgerStep(world) {
       for (let j = 0; j < K; j++) {
         const now = sh[j] * w, was = S.tree[k * K + j], d = now - was;
         if (Math.abs(d) < 0.05) continue;
-        book(L, 'tree', SPECIES[j].id, d > 0 ? 'gain' : 'loss', why(), Math.abs(d) * unit);
+        book(B, 'tree', SPECIES[j].id, d > 0 ? 'gain' : 'loss', why(), Math.abs(d) * unit);
         S.tree[k * K + j] = now;
       }
     } else {
@@ -168,4 +187,27 @@ export function speciesClimate(world, id) {
   }
   for (const k of ['cold', 'warm', 'dry', 'wet', 'ok']) r[k] /= Math.max(1, r.land);
   return r;
+}
+
+/**
+ * What has been gaining and losing `id` (a biome, or a tree species with group 'tree') over the
+ * last `years` years: {gain:{cause:share}, loss:{…}, span} (span: how many years that covers so far).
+ */
+export function ledgerWindow(world, group, id, years) {
+  const L = world.changeLedger, out = { gain: {}, loss: {}, span: 0 };
+  if (!L || L.v !== 2) return out;
+  const now = simYears(world), from = now - years;
+  let first = Infinity;
+  for (const k of Object.keys(L.years)) {
+    const y = +k;
+    if (y + 1 <= from) continue;
+    first = Math.min(first, y);
+    const e = L.years[k][group] && L.years[k][group][id];
+    if (!e) continue;
+    // (the oldest year counts only for the part of it inside the window)
+    const part = y < from ? Math.max(0, y + 1 - from) : 1;
+    for (const dir of ['gain', 'loss']) for (const c of Object.keys(e[dir])) out[dir][c] = (out[dir][c] || 0) + e[dir][c] * part;
+  }
+  out.span = first === Infinity ? 0 : Math.min(years, now - first);
+  return out;
 }

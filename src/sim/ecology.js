@@ -269,12 +269,14 @@ function stepAnimal(world, a, M, sea, k) {
   let crowd = 0, occupied = 0;
   // (what's affecting it, for the What's affecting it panel: births and each cause of death this
   // step, and what holds the population down where it lives: food, habitat, temperature or roads)
-  const L = { births: 0, crowding: 0, starve: 0, predators: 0, exposure: 0, snow: 0, disease: 0, pollution: 0, oxygen: 0, frost: 0, roads: 0 };
-  const LIM = { food: 0, habitat: 0, temperature: 0, roads: 0 };
+  const L = { births: 0, crowding: 0, starve: 0, predators: 0, heat: 0, cold: 0, snow: 0, disease: 0, pollution: 0, oxygen: 0, frost: 0, roads: 0 };
+  const LIM = { food: 0, habitat: 0, heat: 0, cold: 0, roads: 0 };
   // Temperature: comfortable inside its range (fading out over ~5 °C beyond it)
   const tLo = a.tempMin ?? -10, tHi = a.tempMax ?? 30;
+  let tooHot = false; // (which side of its range the last tempFit() was on: for What's affecting it)
   const tempFit = (i) => {
     const t = M.seaM[i] && world.seaT && !Number.isNaN(world.seaT[i]) ? world.seaT[i] : world.temperature[i] + seasonalAt(world, i, st);
+    tooHot = t > tHi;
     return t < tLo ? Math.max(0, 1 - (tLo - t) / 5) : t > tHi ? Math.max(0, 1 - (t - tHi) / 5) : 1;
   };
   for (let i = 0; i < n; i++) {
@@ -297,9 +299,9 @@ function stepAnimal(world, a, M, sea, k) {
     if (dp > 0) dp *= (1 - hu) * fit;
     if (dp > 0) L.births += dp; else L.crowding -= dp;
     // (what holds it down here: the scarcest of food, habitat and a comfortable temperature)
-    { const tf = 0.1 + 0.9 * fit; LIM[food <= h && food <= tf ? 'food' : h <= tf ? 'habitat' : 'temperature'] += p; }
+    { const tf = 0.1 + 0.9 * fit; LIM[food <= h && food <= tf ? 'food' : h <= tf ? 'habitat' : tooHot ? 'heat' : 'cold'] += p; }
     let d;
-    if (fit < 0.5) { d = 0.05 * k * (0.5 - fit) * p * wint; dp -= d; L.exposure += d; } // (exposure: heat or cold stress)
+    if (fit < 0.5) { d = 0.05 * k * (0.5 - fit) * p * wint; dp -= d; if (tooHot) L.heat += d; else L.cold += d; } // (exposure: heat or cold stress)
     d = 0.12 * k * hu * hu * p; dp -= d; L.starve += d; // (starving)
     if (hunted) { d = 0.25 * k * hunted[i] * p * (ecoParams.predation ?? 1); dp -= d; L.predators += d; }
     if (hb.avoidsSnow && SNW && SNW[i] > 1.2) { d = 0.02 * k * p * wint; dp -= d; L.snow += d; }
@@ -430,12 +432,38 @@ function stepAnimal(world, a, M, sea, k) {
     }
     if (ph < 0.47) a.spawned = false;
   }
-  // What's affecting it: running averages over the last while (rates per step; the panel shows shares)
-  const why = (a.why ||= { t: {}, lim: {} }), keep = 0.95;
-  for (const key of Object.keys(L)) why.t[key] = +(((why.t[key] || 0) * keep + L[key] * (1 - keep))).toPrecision(4);
+  // What's affecting it: kept year by year (the last 100 years), so the panel can add up any
+  // window: births and deaths by cause, and the shares of where it lives held down by each limit
+  const yr = Math.floor(world.simYears || 0);
+  const W = (a.whyYears ||= {});
+  const b = (W[yr] ||= { t: {}, lim: {}, n: 0 });
+  for (const key of Object.keys(L)) if (L[key]) b.t[key] = +((b.t[key] || 0) + L[key]).toPrecision(5);
   let limSum = 0;
   for (const key of Object.keys(LIM)) limSum += LIM[key];
-  if (limSum > 0) for (const key of Object.keys(LIM)) why.lim[key] = +(((why.lim[key] || 0) * keep + (LIM[key] / limSum) * (1 - keep))).toFixed(4);
+  if (limSum > 0) {
+    for (const key of Object.keys(LIM)) if (LIM[key]) b.lim[key] = +((b.lim[key] || 0) + LIM[key] / limSum).toFixed(4);
+    b.n++;
+  }
+  if (a.why) delete a.why; // (the old running averages)
+  for (const k of Object.keys(W)) if (+k < yr - 100 || +k > yr) delete W[k];
+}
+
+/** An animal's births, deaths by cause and limits over the last `years` years: {t, lim, span}. */
+export function animalWhy(world, a, years) {
+  const W = a.whyYears || {}, now = world.simYears || 0, from = now - years;
+  const t = {}, lim = {};
+  let n = 0, first = Infinity;
+  for (const k of Object.keys(W)) {
+    const y = +k;
+    if (y + 1 <= from) continue;
+    first = Math.min(first, y);
+    const part = y < from ? Math.max(0, y + 1 - from) : 1, b = W[k];
+    for (const key of Object.keys(b.t)) t[key] = (t[key] || 0) + b.t[key] * part;
+    for (const key of Object.keys(b.lim)) lim[key] = (lim[key] || 0) + b.lim[key] * part;
+    n += b.n * part;
+  }
+  if (n > 0) for (const key of Object.keys(lim)) lim[key] /= n;
+  return { t, lim, span: first === Infinity ? 0 : Math.min(years, now - first) };
 }
 
 /**

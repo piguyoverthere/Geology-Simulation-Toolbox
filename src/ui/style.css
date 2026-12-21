@@ -617,3 +617,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .biome-row.more::after { content: '›'; color: var(--muted); opacity: 0.35; font-size: 13px; line-height: 1; transition: opacity 0.12s; }
 .biome-row.more:hover { background: rgba(255, 255, 255, 0.06); }
 .biome-row.more:hover::after { opacity: 1; }
+
+.why-years { display: grid; grid-template-columns: auto 1fr 58px; align-items: center; gap: 6px; font-size: 10.5px; color: #8a93a0; margin: 2px 0 4px; }
+.why-years input { width: 100%; }
+.why-years b { color: #e8eaed; font-weight: 600; text-align: right; }

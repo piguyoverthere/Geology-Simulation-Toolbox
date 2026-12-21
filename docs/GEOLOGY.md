@@ -4494,14 +4494,25 @@ Each change is put down to what is going on at that cell, checked in this order:
 | Bark beetles, tree disease & root rot, invasive species | where each is active |
 | Grazing & overgrazing | degraded or heavily grazed ground |
 | Animals | browsing and tree-killing |
-| Windthrow | fresh dead wood (trees just blown down) |
-| Drought | a hot year with dry soil |
-| Weather & climate | temperature or soil moisture off their slow-moving averages |
+| High wind | fresh dead wood (trees just blown down) |
+| Avalanches | an avalanche path |
+| Waterlogging | shallow water standing over the roots, or soil much wetter than its slow-moving average |
+| Drought | soil much drier than its slow-moving average, or a hot year with dry soil |
+| Too hot / Too cold | temperature well above or below its slow-moving average |
 | Growth & succession | anything else |
 
-The ledger (`world.changeLedger`, saved with the map) fades about 10% a year, so it shows roughly
-the last couple of decades. A newly opened map gets its first year to settle before anything is
-booked.
+For the weather causes, when a spot has shifted both ways at once (say warmer and drier), the
+bigger shift counts.
+
+The ledger (`world.changeLedger`, saved with the map) is kept year by year for the last 100 years.
+A **Last N years** slider above each panel sets how far back the gains and losses (and an animal's
+births, deaths and limits) are added up. It is one setting for every panel, and it is remembered
+between visits. If the map hasn't been running that long, the panel says how many years are
+recorded so far.
+
+Years are counted by a simulated-years clock (`world.simYears`) that the plants' step advances. It
+follows the calendar with Seasons on and keeps counting with Seasons off. A newly opened map gets
+its first year to settle before anything is booked.
 
 A tree species' panel also shows, across the land, the share that suits it and the shares too cold,
 warm, dry or wet for it (from its temperature, moisture and cold-hardiness ranges).
@@ -4511,7 +4522,8 @@ warm, dry or wet for it (from its temperature, moisture and cold-hardiness range
 - predators;
 - starvation;
 - crowding (above what the land can carry);
-- heat or cold stress;
+- heat stress;
+- cold stress;
 - deep snow;
 - hard frost;
 - disease outbreaks;
@@ -4519,8 +4531,8 @@ warm, dry or wet for it (from its temperature, moisture and cold-hardiness range
 - low oxygen in the water;
 - roadkill.
 
-It also records, wherever the animal lives, which limit is shortest: food, habitat, temperature or
-roads. These are kept as running averages on the animal (`a.why`). The panel shows the trend and
+It also records, wherever the animal lives, which limit is shortest: food, habitat, too hot, too
+cold, or roads. These are kept year by year on the animal (`a.whyYears`). The panel shows the trend and
 whether births or deaths are winning, then what kills them and what holds their numbers down.
 
 ## Hardier, faster-spreading forests

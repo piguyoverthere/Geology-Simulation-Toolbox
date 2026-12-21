@@ -478,6 +478,8 @@ export function vegetationStep(world, part = 'all') {
   if (!world.looseSoil || world.looseSoil.length !== V.length) world.looseSoil = new Float32Array(V.length);
   if (!world.meadowAge || world.meadowAge.length !== V.length) world.meadowAge = new Float32Array(V.length);
   const dYear = yearsSinceLastStep(world); // (how far the ladder climbs this step)
+  // (years simulated, in either mode: what "the last N years" in What's affecting it counts back over)
+  world.simYears = (world.simYears || 0) + dYear;
   const LOOSE = world.looseSoil, MAGE = world.meadowAge, ASH = G.ashFall;
   // (how thick the loose stuff is: the height above world.sedBase, a floor that drops at once to
   // wherever the ground is scoured down to, rides up and down with broad uplift and subsidence, and
