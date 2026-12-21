@@ -491,5 +491,11 @@
     "date": "2026-12-20",
     "notes": "Logging road tool: lay a winding dirt forest service road (FS-####) between two points, kept up for good; Shift-drag tears a stretch up. What's affecting it: click a biome or tree species in Biomes & trees to see what it has lost and gained ground to (fire, beetles, logging, floods, slides, climate\u2026) and where the climate suits a tree; new Animals tab with births vs deaths by cause and what limits each animal.",
     "prerelease": true
+  },
+  {
+    "version": "2.2.0-beta.2",
+    "date": "2026-12-20",
+    "notes": "Forests spread faster (seed carries further; open ground beside forest fills in and climbs succession quicker) and are hardier (slower dieback, deeper-rooted old growth, beetles, root rot and browsing thin less, burns regrow sooner). Faint \u203a hint on Biomes & trees rows that open What's affecting it.",
+    "prerelease": true
   }
 ]
