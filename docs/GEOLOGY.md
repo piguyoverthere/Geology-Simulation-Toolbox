@@ -4522,3 +4522,27 @@ warm, dry or wet for it (from its temperature, moisture and cold-hardiness range
 It also records, wherever the animal lives, which limit is shortest: food, habitat, temperature or
 roads. These are kept as running averages on the animal (`a.why`). The panel shows the trend and
 whether births or deaths are winning, then what kills them and what holds their numbers down.
+
+## Hardier, faster-spreading forests
+
+Forests now hold their ground better and take back open ground faster:
+
+- **Spread.** Seed from a forest reaches further: heavy seed falls about 5 cells out, light seed
+  carried by wind and birds up to about 20. It is also stronger at a distance. Open ground that can
+  hold forest fills in faster next to a forest. Cover is pulled harder toward its neighbours', so
+  groves merge sooner. Ground beside a forest climbs the succession ladder (weeds → brush → pioneer
+  woodland → forest) up to 2.5× faster, because seedlings come up under the seed trees instead of
+  waiting for pioneers to arrive.
+- **Resilience.**
+  - Established forest dies back only about half as fast in bad years, and old growth hardly at all.
+  - Old trees' roots reach deeper, so mature forest holds on through drier soil.
+  - Bark beetles, root rot and browsing deer thin a stand less.
+  - A stand short of young trees thins later and more gently.
+  - Burnt ground takes trees back sooner.
+
+On a Cascades test map over 8 years, forest cover held at about 41% of the land (before this it fell
+from 43% to about 35%). A cleared patch in the middle of a forest was 43% forest again and still
+filling in (before, 27% and falling).
+
+The Biomes & trees list now has a faint › at the end of each name that brightens on hover, as a hint
+that clicking a name shows what's affecting it.

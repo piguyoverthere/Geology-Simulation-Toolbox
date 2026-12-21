@@ -612,4 +612,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .why-track span { display: block; height: 100%; border-radius: 3px; }
 .why-val { text-align: right; color: #e8eaed; }
 .why-val small { color: #8a93a0; }
-.biome-legend .biome-row { cursor: pointer; }
+/* (rows that open "What's affecting it": a faint chevron, brighter on hover) */
+.biome-row.more { grid-template-columns: 10px 1fr 44px 8px; cursor: pointer; }
+.biome-row.more::after { content: '›'; color: var(--muted); opacity: 0.35; font-size: 13px; line-height: 1; transition: opacity 0.12s; }
+.biome-row.more:hover { background: rgba(255, 255, 255, 0.06); }
+.biome-row.more:hover::after { opacity: 1; }

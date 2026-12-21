@@ -240,6 +240,7 @@ export class BiomeChart {
       });
       row.addEventListener('mouseleave', () => { if (this.hot === id) this.hot = null; row.classList.remove('hot'); this.paint(); spotlight(this.app, null); });
       // (click: what's affecting it)
+      if (this.tab !== 'snow') { row.classList.add('more'); row.title = `${row.title ? row.title + '\n' : ''}Click to see what\u2019s affecting it.`; }
       if (this.tab !== 'snow') row.addEventListener('click', () => { spotlight(this.app, null); this.detail = { tab: this.tab, id }; this.draw(); });
       this.legend.append(row);
     }
@@ -259,7 +260,7 @@ export class BiomeChart {
       const h = hist[a.id] || [], now = h.length ? h[h.length - 1] : 0, was = h.length > 20 ? h[h.length - 21] : h[0] || 0;
       const trend = was > 0 ? (now - was) / was : 0;
       const row = document.createElement('div');
-      row.className = 'biome-row';
+      row.className = 'biome-row more';
       row.innerHTML = `<span class="biome-sw" style="background:${rgb(a.color)}"></span><span class="biome-name"></span><span class="biome-pct">${Math.round(now)} ${trend > 0.05 ? '▲' : trend < -0.05 ? '▼' : '·'}</span>`;
       row.querySelector('.biome-name').textContent = a.name;
       row.addEventListener('click', () => { this.detail = { tab: 'animals', id: a.id }; this.draw(); });

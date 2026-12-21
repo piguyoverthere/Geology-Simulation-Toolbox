@@ -61,7 +61,7 @@ export const vegetationParams = {
   riparianReach: 4,   // how far (cells, roughly ×2) the wet zone extends from open water
   riparianBoost: 5,   // extra growth speed right beside water (1 + boost times the normal rate)
   standRadius: 6,     // neighbourhood (cells) used to judge whether a stand of forest fits
-  spread: 0.35,       // how strongly cover is pulled toward its neighbours' average (seed spread)
+  spread: 0.45,       // how strongly cover is pulled toward its neighbours' average (seed spread)
   aridSoil: 0.32,     // soil moisture below this counts as arid (desert / mesa country)
   grassBuffer: 10,    // forest keeps roughly 1–2× this many cells away from arid ground (grassland between)
   climate: 1,         // regional wetness multiplier (0 = desert, 1 = normal, 1.5 = rainforest)
@@ -236,8 +236,9 @@ function forestSeedRain(world, N) {
   // Heavy seed falls close (a few cells); the light seed of the pioneers (birch, aspen, willow,
   // pine), carried on the wind and by birds, reaches well out over open country, so grassland
   // within a dozen cells or so of a forest is seeded too, more thinly
-  const near = boxBlur(src, N, 4), far = boxBlur(src, N, 14);
-  for (let i = 0; i < n; i++) near[i] = Math.max(near[i], 0.6 * far[i]);
+  // (birds and wind carry them a long way: open country a couple of dozen cells out still gets some)
+  const near = boxBlur(src, N, 5), far = boxBlur(src, N, 20);
+  for (let i = 0; i < n; i++) near[i] = Math.max(near[i], 0.8 * far[i]);
   return near;
 }
 
@@ -390,7 +391,7 @@ function potential(world, i, f) {
   const steepOk = f.gentle * (1 + 0.45 * (G.conifer ? G.conifer[i] : 0));
   const forestOk = (1 - smoothstep(steepOk * 0.85, steepOk * 1.1, f.standSlope[i]))
     // Old forest's deep roots reach water young trees can't, so it survives on drier ground
-    * Math.max(smoothstep(p.forestWater - 0.15 - 0.12 * age, p.forestWater + 0.05 - 0.12 * age, soil), pineDry)
+    * Math.max(smoothstep(p.forestWater - 0.17 - 0.16 * age, p.forestWater + 0.05 - 0.16 * age, soil), pineDry)
     * smoothstep(tl - 1.5, tl + 1.5, T) // closed forest thins out over a band at the tree line
     // (drought-hardy pine woodland is the exception: it runs right up to the steppe)
     * (1 - smoothstep(0.005, 0.06, f.nearArid[i]) * (1 - 0.9 * pineDry));
@@ -626,11 +627,11 @@ export function vegetationStep(world, part = 'all') {
     const browse = G.browse ? Math.min(1, G.browse[i]) : 0;
     // (root rot: while a stand is infected its trees keep dying, so it can't close up again)
     const rotted = G.rootRot ? G.rootRot[i] : 0;
-    if (rotted > 0.1) target *= 1 - 0.35 * Math.min(1, rotted);
+    if (rotted > 0.1) target *= 1 - 0.25 * Math.min(1, rotted);
     // (bark beetles: the conifers keep dying while the outbreak lasts, sim/dynamics.js)
     const beetled = G.barkBeetle ? G.barkBeetle[i] : 0;
-    if (beetled > 0.2 && G.conifer) target *= 1 - 0.5 * Math.min(1, beetled) * G.conifer[i];
-    if (browse > 0.02 && salt === 0) target = Math.max(Math.min(target, 0.5), target - 0.45 * browse * (1 - age));
+    if (beetled > 0.2 && G.conifer) target *= 1 - 0.35 * Math.min(1, beetled) * G.conifer[i];
+    if (browse > 0.02 && salt === 0) target = Math.max(Math.min(target, 0.5), target - 0.3 * browse * (1 - age));
     // (salmon carcasses fertilise the banks of salmon rivers: plants there grow faster)
     const salmonFed = G.salmonN ? G.salmonN[i] : 0;
     // (mycorrhizal fungi feed the trees' roots: young forest grows back faster where they're rich)
@@ -638,7 +639,9 @@ export function vegetationStep(world, part = 'all') {
     let rate = target > v
       ? p.growth * fungal * (1 + p.riparianBoost * W[i] + 1.5 * salmonFed) * (0.5 + SO[i]) * (0.25 + 0.75 * smoothstep(-2, 12, VT[i]))
         * (seasonal ? 0.3 + 1.1 * smoothstep(0, 10, G.temperature[i] + seasonalAt(world, i, st)) : 1)
-      : p.growth * (1 - 0.75 * age);
+      // (dieback: established forest holds on, its trees riding out bad years on their reserves
+      // and the canopy keeping its own ground cool and damp; old growth barely gives at all)
+      : p.growth * (1 - 0.8 * age) * (v > 0.62 ? 0.55 : 1);
     // (bare ground is colonised only as fast as there's seed for it: its seed bank, sim/seedBank.js)
     if (target > v && G.seedBank) rate *= seedFactor(world, i);
     // Ground a pavement was torn off or broke up on (sim/civilization.js breakLot): packed hard and
@@ -649,7 +652,7 @@ export function vegetationStep(world, part = 'all') {
       G.paveScar[i] = sc < 0.005 ? 0 : Math.max(0, sc - dYear / 60);
     }
     if (burnt > 0) {
-      if (target > v) rate *= 1 - 0.8 * burnt;
+      if (target > v) rate *= 1 - 0.6 * burnt;
       // (a deep burn scar, where the soil itself went: the ash and char stay bare far longer)
       const bd = G.burnDepth ? G.burnDepth[i] : 0;
       G.burnt[i] = Math.max(0, burnt - p.ashRecovery * (1 + 2 * SO[i]) * (1 - 0.8 * bd));
@@ -718,7 +721,7 @@ export function vegetationStep(world, part = 'all') {
         const rec = suit * seed * (1 - 0.85 * browse) * (1 - 0.75 * graze) * (1 - 0.2 * dead) * (1 - 0.5 * burnt) * (0.5 + 0.5 * Math.min(1, S[i] * 2));
         FH[i] += (rec - FH[i]) * 0.05;
         // Without young trees, the old stand thins as trees die (most in old forest)
-        if (FH[i] < 0.35 && v > 0.6) target -= 0.4 * (0.35 - FH[i]) * age;
+        if (FH[i] < 0.25 && v > 0.6) target -= 0.3 * (0.25 - FH[i]) * age;
         // …and gaps fill in faster where seedlings are plentiful
         if (target > v && v > 0.3) rate *= 0.3 + 0.9 * FH[i];
       } else FH[i] += (0 - FH[i]) * 0.05;
@@ -726,7 +729,7 @@ export function vegetationStep(world, part = 'all') {
     // Open ground that could grow forest: next to (healthy) forest the seeds rain in and it fills
     // with trees fast; on plains far from any forest only a few stray seeds arrive, so it's slow
     if (target > v && target > 0.62 && v < 0.66 && salt === 0) {
-      rate *= 0.3 + 4 * Math.min(1, f.forestSeed[i] * 1.6);
+      rate *= 0.5 + 6 * Math.min(1, f.forestSeed[i] * 1.6);
       // Nurse logs: in wet, cool forest seedlings take on the rotting logs (moist, above the moss
       // and the competition), so a stand comes back faster where logs lie
       if (LOGS[i] > 0.05) rate *= 1 + 2 * Math.min(1, LOGS[i] * 2) * smoothstep(0.45, 0.75, S[i]) * (1 - smoothstep(14, 22, VT[i]));
@@ -797,6 +800,9 @@ export function vegetationStep(world, part = 'all') {
     }
     // The ladder: bare ground goes back to the bottom rung, grown ground climbs
     let climb = dYear * p.succession;
+    // (beside a forest the ladder is climbed faster: seedlings come up straight through the herbs and
+    // brush under the seed trees, skipping most of the wait for pioneers to blow in from afar)
+    if (V[i] < 0.66) climb *= 1 + 1.5 * Math.min(1, f.forestSeed[i] * 1.6);
     if (IW) {
       let inv = IW[i];
       if (!invOn) inv = Math.max(0, inv - 0.5 * dYear); // (switched off: the weeds die back within a couple of years)
