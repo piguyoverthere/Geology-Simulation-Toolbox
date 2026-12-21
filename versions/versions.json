@@ -503,5 +503,11 @@
     "date": "2026-12-20",
     "notes": "What's affecting it: a shared 'Last N years' slider (1\u2013100) for gains and losses, births and deaths; weather and climate split into drought, waterlogging, too hot, too cold, high wind and avalanches; animals' heat and cold stress shown apart.",
     "prerelease": true
+  },
+  {
+    "version": "2.2.0-beta.4",
+    "date": "2026-12-20",
+    "notes": "Fixes: What's affecting it no longer blames root rot or disease for grassland changes (tree-killers only where cover fell; weather causes follow the direction, with wetter/drier/warmer/cooler years for gains); road and trail names no longer overlap each other or town tags; volcano maps no longer throw an error; Seasons-off and fast runs spread changes across the right years.",
+    "prerelease": true
   }
 ]
