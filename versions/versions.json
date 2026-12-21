@@ -497,5 +497,11 @@
     "date": "2026-12-20",
     "notes": "Forests spread faster (seed carries further; open ground beside forest fills in and climbs succession quicker) and are hardier (slower dieback, deeper-rooted old growth, beetles, root rot and browsing thin less, burns regrow sooner). Faint \u203a hint on Biomes & trees rows that open What's affecting it.",
     "prerelease": true
+  },
+  {
+    "version": "2.2.0-beta.3",
+    "date": "2026-12-20",
+    "notes": "What's affecting it: a shared 'Last N years' slider (1\u2013100) for gains and losses, births and deaths; weather and climate split into drought, waterlogging, too hot, too cold, high wind and avalanches; animals' heat and cold stress shown apart.",
+    "prerelease": true
   }
 ]
