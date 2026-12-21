@@ -93,17 +93,21 @@ function causeAt(world, i, s, k) {
     if (rose) return wetShift ? (dm > 0 ? 'wetter' : 'drier') : (dT > 0 ? 'warmer' : 'cooler');
     if (fell) return wetShift ? (dm < 0 ? 'drought' : 'drown') : (dT > 0 ? 'heat' : 'cold');
   }
-  if (fell && seasonParams.enabled && seasonParams.yearKind === 'hot' && world.soil[i] < 0.4) return 'drought';
+  if (fell && seasonParams.enabled && seasonParams.yearKind === 'hot' && (world.soil || world.soilAvg)[i] < 0.4) return 'drought';
   return 'succession';
 }
 
 function book(B, group, id, dir, cause, amt) {
-  const g = (B[group] ||= {}), e = (g[id] ||= { gain: {}, loss: {} });
-  e[dir][cause] = (e[dir][cause] || 0) + amt;
+  for (const [Y, part] of B) {
+    const g = (Y[group] ||= {}), e = (g[id] ||= { gain: {}, loss: {} });
+    e[dir][cause] = (e[dir][cause] || 0) + amt * part;
+  }
 }
 
 /** Take a reading and book the changes since the last one. Call it every so often. */
 export function ledgerStep(world) {
+  // (a map still being built has no climate, soil or plants yet: nothing to read)
+  if (!world.height || !world.vegetation || !world.water || !(world.vegTemp || world.temperature) || !(world.soilAvg || world.soil)) return;
   const N = world.N, n = N * N, K = SPECIES.length, H = world.height;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
   const time = simYears(world);
@@ -127,16 +131,27 @@ export function ledgerStep(world) {
   if (!L || L.v !== 3) L = world.changeLedger = { v: 3, years: {} };
   const yr = Math.floor(time);
   if (L.cur !== undefined && L.cur !== yr) {
-    // (a year closed: round it off to keep the save small, and drop years past the window)
-    const done = L.years[L.cur];
-    if (done) for (const group of ['biome', 'tree']) for (const id of Object.keys(done[group] || {})) for (const dir of ['gain', 'loss']) {
-      const o = done[group][id][dir];
-      for (const c of Object.keys(o)) { if (o[c] < 1e-5) delete o[c]; else o[c] = +o[c].toPrecision(3); }
+    // (years closed: rounded off to keep the save small, and years past the window dropped)
+    for (const k of Object.keys(L.years)) {
+      if (+k < yr - KEEP_YEARS || +k > yr) { delete L.years[k]; continue; }
+      if (+k >= yr) continue;
+      const done = L.years[k];
+      for (const group of ['biome', 'tree']) for (const id of Object.keys(done[group] || {})) for (const dir of ['gain', 'loss']) {
+        const o = done[group][id][dir];
+        for (const c of Object.keys(o)) { if (o[c] < 1e-5) delete o[c]; else o[c] = +o[c].toPrecision(3); }
+      }
     }
-    for (const k of Object.keys(L.years)) if (+k < yr - KEEP_YEARS || +k > yr) delete L.years[k];
   }
   L.cur = yr;
-  const B = (L.years[yr] ||= {});
+  // What changed since the last reading is spread evenly over the years that reading covers: run
+  // fast (or with Seasons off, years to a reading), a few years' change isn't all put in one year
+  const from = Math.max(time - KEEP_YEARS, Math.min(time, S.lastTime ?? time));
+  const B = [];
+  if (time - from < 1e-6) B.push([(L.years[yr] ||= {}), 1]);
+  else for (let y = Math.floor(from); y <= yr; y++) {
+    const part = (Math.min(time, y + 1) - Math.max(from, y)) / (time - from);
+    if (part > 0) B.push([(L.years[y] ||= {}), part]);
+  }
   const dt = Math.max(0, Math.min(5, time - (S.lastTime ?? time)));
   S.lastTime = time;
   let land = 0;
@@ -197,6 +212,7 @@ export function speciesClimate(world, id) {
   if (!s) return null;
   const N = world.N, H = world.height, sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
   const TT = world.vegTemp || world.temperature, MM = world.soilAvg || world.soil;
+  if (!TT || !MM || !H) return null;
   const r = { cold: 0, warm: 0, dry: 0, wet: 0, ok: 0, land: 0 };
   for (let z = 1; z < N; z += 4) for (let x = 1; x < N; x += 4) {
     const i = z * N + x;

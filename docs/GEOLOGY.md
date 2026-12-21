@@ -4520,7 +4520,10 @@ recorded so far.
 
 Years are counted by a simulated-years clock (`world.simYears`) that the plants' step advances. It
 follows the calendar with Seasons on and keeps counting with Seasons off. A newly opened map gets
-its first year to settle before anything is booked.
+its first year to settle before anything is booked. The ledger is read every couple of seconds with the graphs. When the
+simulation runs fast (or with Seasons off, where one reading can span several years), the change
+since the last reading is spread evenly over the years it covers, not put all in the latest one. A
+map still being built (no climate or soil yet) isn't read at all.
 
 A tree species' panel also shows, across the land, the share that suits it and the shares too cold,
 warm, dry or wet for it (from its temperature, moisture and cold-hardiness ranges).
