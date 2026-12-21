@@ -4566,3 +4566,21 @@ filling in (before, 27% and falling).
 
 The Biomes & trees list now has a faint › at the end of each name that brightens on hover, as a hint
 that clicking a name shows what's affecting it.
+
+## Road and trail names don't overlap
+
+Names along roads and footpaths are placed so they never write over each other or over a town's name
+tag:
+
+- **A shared map of where names are on screen.** Each frame the road names go down first, then the
+  footpath names, and they share one map of where names have already been written. The town tags
+  are reserved first.
+- **Names move to a clear spot.** A name that would land within about 10 px of another slides along
+  its own road (up to about half its spacing either way) to a clear spot. If no spot is clear, that
+  copy of the name is left out; the road usually shows its name again further along.
+- **Main roads first.** The longest roads are named first, so interstates and main roads keep their
+  names where side streets crowd in.
+- **No names round sharp bends.** A name isn't written around a bend sharper than about 50°.
+
+In a stress test of 20 roads packed into a small area (crossings, eight roads side by side and a
+hairpin), 54–57 names were on screen with none overlapping and none over a town tag.

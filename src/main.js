@@ -1232,8 +1232,9 @@ class App {
     this.townLabels.update();
     this.fireLabels.update();
     this.topoLabels.update();
-    this.pathLabels.update();
+    // (roads first: where names would collide, the road keeps its name over a footpath)
     this.roadLabels.update();
+    this.pathLabels.update();
     this.boats.update(simDt);
     if (this.frame % 30 === 0) { this.toolbox.drawGraphs(); this.toolbox.drawStats(); } // (population and map graphs)
     if (this.frame % 120 === 90) this.biomeChart.update(); // (biome and tree-species shares, recorded always, drawn while that window is open)
