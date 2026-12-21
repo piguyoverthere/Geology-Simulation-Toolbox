@@ -34,6 +34,11 @@ export const CAUSES = {
   drown: { label: 'Waterlogging (wetter ground, drowned roots)', color: '#5a9ad0' },
   heat: { label: 'Too hot (heatwaves, warmer years)', color: '#e06a6a' },
   cold: { label: 'Too cold (cold snaps, colder years)', color: '#8fb8e0' },
+  // (the same shifts, when they helped plants grow rather than killed them)
+  wetter: { label: 'Wetter years (more water to grow on)', color: '#6fb0c8' },
+  drier: { label: 'Drier ground (wet ground drying out)', color: '#c8b26a' },
+  warmer: { label: 'Warmer years (longer growing season)', color: '#e0a06a' },
+  cooler: { label: 'Cooler years (less heat stress)', color: '#9ab8d8' },
   succession: { label: 'Growth & succession (regrowth, ageing, competition)', color: '#6fbf6a' },
 };
 
@@ -43,9 +48,17 @@ export const KEEP_YEARS = 100; // (how many years of the ledger are kept)
 export const simYears = (world) => world.simYears || 0;
 let S = null; // (the sample: per world, rebuilt when the map changes)
 
-/** What is going on at cell i now: the cause a change here is put down to. */
+/**
+ * What is going on at cell i now: the cause a change here is put down to. Things that kill trees
+ * (pests, disease, rot, wind, avalanches, browsing) are only blamed where the plant cover actually
+ * fell, and only while they are active enough to kill: a trace of root rot lingering in the ground
+ * after its trees are gone has nothing to do with grassland turning to woodland. The weather causes
+ * follow the direction too: a drier spell that killed trees is drought, one that let trees onto a
+ * drying bog is "drier ground".
+ */
 function causeAt(world, i, s, k) {
-  const LU = world.landUse;
+  const LU = world.landUse, V = world.vegetation;
+  const fell = V[i] < S.v[k] - 0.02, rose = V[i] > S.v[k] + 0.02;
   if ((world.lava && world.lava[i] > 0.05) || (world.freshRock && world.freshRock[i] > 0.3) || (world.ashFall && world.ashFall[i] > 0.3)) return 'eruption';
   if ((world.fire && world.fire[i] > 0) || (world.burnt && world.burnt[i] > 0.05) || (world.burnDepth && world.burnDepth[i] > 0.02)) return 'fire';
   if (world.ice && world.ice[i] > 0.05) return 'ice';
@@ -55,24 +68,32 @@ function causeAt(world, i, s, k) {
   if (LU && (LU[i] || S.lu[k])) return 'civ';
   if (Math.abs(world.height[i] - S.h[k]) > 0.8) return 'slide';
   if (world.water[i] > 0.8 || (world.beaverPond && world.beaverPond[i] > 0.2) || (world.dam && world.dam[i] > 0.05)) return 'water';
-  if (world.barkBeetle && world.barkBeetle[i] > 0.05) return 'beetles';
-  if ((world.treeDisease && world.treeDisease[i]) || (world.rootRot && world.rootRot[i] > 0.15)) return 'disease';
   if ((world.invasive && world.invasive[i] > 0.3) || (world.invWeed && world.invWeed[i] > 0.3)) return 'invasive';
-  if ((world.degraded && world.degraded[i] > 0.2) || (world.grazing && world.grazing[i] > 0.4)) return 'grazing';
-  if ((world.treeKill && world.treeKill[i] > 0.1) || (world.browse && world.browse[i] > 0.6)) return 'animals';
-  if (world.deadWood && world.deadWood[i] - S.dw[k] > 0.15) return 'wind'; // (fresh dead wood: trees just blown down, not old snags)
-  if (world.avalanche && world.avalanche[i] > 0.12) return 'avalanche';
+  if (fell) {
+    // (only what's actively killing trees here now)
+    if (world.barkBeetle && world.barkBeetle[i] > 0.1) return 'beetles';
+    if ((world.treeDisease && world.treeDisease[i] && world.diseaseLoad && world.diseaseLoad[i] > 0.1) || (world.rootRot && world.rootRot[i] > 0.15 && S.v[k] > 0.4)) return 'disease';
+    if (world.deadWood && world.deadWood[i] - S.dw[k] > 0.15) return 'wind'; // (fresh dead wood: trees just blown down, not old snags)
+    if (world.avalanche && world.avalanche[i] > 0.12) return 'avalanche';
+    if ((world.degraded && world.degraded[i] > 0.2) || (world.grazing && world.grazing[i] > 0.4)) return 'grazing';
+    if ((world.treeKill && world.treeKill[i] > 0.1) || (world.browse && world.browse[i] > 0.6)) return 'animals';
+  } else if (!rose) {
+    // (no change in cover, only in what grows: grazing holds a meadow short, browsing keeps trees out)
+    if ((world.degraded && world.degraded[i] > 0.2) || (world.grazing && world.grazing[i] > 0.4)) return 'grazing';
+    if (world.browse && world.browse[i] > 0.6) return 'animals';
+  }
   // Weather and climate, narrowed down: which way this spot has moved from its own slow-moving
   // average (warmer or colder, drier or wetter), the biggest shift winning; shallow standing water
   // over the roots counts as waterlogging; a hot, dry year counts as drought
   const T = (world.vegTemp || world.temperature)[i], m = (world.soilAvg || world.soil)[i];
   const dT = (T - S.T[k]) / 0.6, dm = (m - S.m[k]) / 0.08;
-  if (world.water[i] > 0.3) return 'drown';
+  if (fell && world.water[i] > 0.3) return 'drown';
   if (Math.max(Math.abs(dT), Math.abs(dm)) > 1) {
-    if (Math.abs(dm) >= Math.abs(dT)) return dm < 0 ? 'drought' : 'drown';
-    return dT > 0 ? 'heat' : 'cold';
+    const wetShift = Math.abs(dm) >= Math.abs(dT);
+    if (rose) return wetShift ? (dm > 0 ? 'wetter' : 'drier') : (dT > 0 ? 'warmer' : 'cooler');
+    if (fell) return wetShift ? (dm < 0 ? 'drought' : 'drown') : (dT > 0 ? 'heat' : 'cold');
   }
-  if (seasonParams.enabled && seasonParams.yearKind === 'hot' && world.soil[i] < 0.4) return 'drought';
+  if (fell && seasonParams.enabled && seasonParams.yearKind === 'hot' && world.soil[i] < 0.4) return 'drought';
   return 'succession';
 }
 
@@ -91,7 +112,7 @@ export function ledgerStep(world) {
     const cells = [];
     for (let z = 1; z < N; z += STRIDE) for (let x = 1; x < N; x += STRIDE) cells.push(z * N + x);
     const c = cells.length;
-    S = { world, N, cells: Int32Array.from(cells), biome: new Array(c).fill(null), cand: new Array(c).fill(null), candCause: new Array(c).fill(null), tree: new Float32Array(c * K), h: new Float32Array(c), T: new Float32Array(c), m: new Float32Array(c), dw: new Float32Array(c), lu: new Uint8Array(c), time, time0: time };
+    S = { world, N, cells: Int32Array.from(cells), biome: new Array(c).fill(null), cand: new Array(c).fill(null), candCause: new Array(c).fill(null), tree: new Float32Array(c * K), h: new Float32Array(c), T: new Float32Array(c), m: new Float32Array(c), dw: new Float32Array(c), v: new Float32Array(c), lu: new Uint8Array(c), time, time0: time };
   }
   // (a map just opened is still settling: its climate, water and plants find their feet over the
   // first year, and none of that is anything affecting anything. For that first year the readings
@@ -101,7 +122,9 @@ export function ledgerStep(world) {
   let L = world.changeLedger;
   // (one bucket per year: {biome:{id:{gain:{cause:share}, loss:{…}}}, tree:{…}}; an older ledger, a
   // single fading total, is started afresh)
-  if (!L || L.v !== 2) L = world.changeLedger = { v: 2, years: {} };
+  // (v3: tree-killers blamed only where cover fell; a v2 ledger blamed lingering root rot for
+  // anything, so it's started afresh)
+  if (!L || L.v !== 3) L = world.changeLedger = { v: 3, years: {} };
   const yr = Math.floor(time);
   if (L.cur !== undefined && L.cur !== yr) {
     // (a year closed: round it off to keep the save small, and drop years past the window)
@@ -157,6 +180,7 @@ export function ledgerStep(world) {
     // (the ground height a slide or washout is measured against follows slowly, like the climate)
     S.h[k] = warm ? H[i] : S.h[k] + (H[i] - S.h[k]) * Math.min(1, 0.3 * dt + 0.02);
     S.lu[k] = LU ? LU[i] : 0;
+    S.v[k] = world.vegetation[i]; // (cover at this reading: whether the next change is a loss of plants or a gain)
     { const dw = world.deadWood ? world.deadWood[i] : 0; S.dw[k] = warm ? dw : S.dw[k] + (dw - S.dw[k]) * Math.min(1, 0.3 * dt + 0.02); }
     // (the climate a change is measured against follows slowly: a shift over years shows, one season doesn't)
     const T = (world.vegTemp || world.temperature)[i], m = (world.soilAvg || world.soil)[i];
@@ -195,7 +219,7 @@ export function speciesClimate(world, id) {
  */
 export function ledgerWindow(world, group, id, years) {
   const L = world.changeLedger, out = { gain: {}, loss: {}, span: 0 };
-  if (!L || L.v !== 2) return out;
+  if (!L || L.v !== 3) return out;
   const now = simYears(world), from = now - years;
   let first = Infinity;
   for (const k of Object.keys(L.years)) {

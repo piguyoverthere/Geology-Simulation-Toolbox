@@ -4504,6 +4504,14 @@ Each change is put down to what is going on at that cell, checked in this order:
 For the weather causes, when a spot has shifted both ways at once (say warmer and drier), the
 bigger shift counts.
 
+Things that kill trees (bark beetles, tree disease and root rot, high wind, avalanches, browsing and
+grazing) are blamed only where plant cover actually fell since the last reading, and only while they
+are active enough to kill. Before this, a trace of root rot left in the soil after its trees died
+got the blame for grassland turning to woodland there. Weather follows the direction of the change
+too: lost cover goes to drought, waterlogging, too hot or too cold, and gained cover to **wetter
+years**, **drier ground** (wet ground drying out), **warmer years** or **cooler years**. Ledgers
+saved before this fix are started afresh, since their blame was wrong.
+
 The ledger (`world.changeLedger`, saved with the map) is kept year by year for the last 100 years.
 A **Last N years** slider above each panel sets how far back the gains and losses (and an animal's
 births, deaths and limits) are added up. It is one setting for every panel, and it is remembered
