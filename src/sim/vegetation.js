@@ -63,6 +63,7 @@ export const vegetationParams = {
   standRadius: 6,     // neighbourhood (cells) used to judge whether a stand of forest fits
   spread: 0.45,       // how strongly cover is pulled toward its neighbours' average (seed spread)
   aridSoil: 0.32,     // soil moisture below this counts as arid (desert / mesa country)
+  aridEdge: 0.2,      // …and below this as real desert or steppe, which forest keeps a grassland margin from
   grassBuffer: 10,    // forest keeps roughly 1–2× this many cells away from arid ground (grassland between)
   climate: 1,         // regional wetness multiplier (0 = desert, 1 = normal, 1.5 = rainforest)
   forestWater: 0.26,  // soil moisture a forest needs (drought-hardy species like pine take the driest)
@@ -197,7 +198,9 @@ function neighbourhood(world) {
   // How much arid ground lies nearby. Forest needs a margin of grassland between it and the
   // desert: the moisture gradient at a dry edge is too steep and windblown for a closed canopy.
   const arid = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i++) arid[i] = G.soil[i] < vegetationParams.aridSoil ? 1 : 0;
+  // (only real desert and steppe: drier forest soil, around the arid line, is not a desert edge,
+  // and counting it threw grassland margins round every drier patch of ordinary forest)
+  for (let i = 0; i < N * N; i++) arid[i] = G.soil[i] < (vegetationParams.aridEdge ?? 0.2) ? 1 : 0;
   const nearArid = boxBlur(boxBlur(arid, N, vegetationParams.grassBuffer), N, vegetationParams.grassBuffer);
   // "Gentle" is relative to this landscape: the slope below which `forestShare` of the land lies
   // (estimated from a fixed sample of cells so it's cheap and stable from step to step)
@@ -340,7 +343,7 @@ export function exposure(world, i) {
   return Math.max(0, Math.min(1, (0.25 + 0.75 * wind) * (0.35 + 0.65 * crest) * (1 - 0.75 * valley)));
 }
 
-function potential(world, i, f) {
+function potential(world, i, f, dbg = null) {
   const h = G.height[i];
   if (h < G.seaLevel) return G.mangrove && G.mangrove[i] > 0 ? 0.92 * G.mangrove[i] : 0;
   const p = vegetationParams;
@@ -394,7 +397,11 @@ function potential(world, i, f) {
     * Math.max(smoothstep(p.forestWater - 0.17 - 0.16 * age, p.forestWater + 0.05 - 0.16 * age, soil), pineDry)
     * smoothstep(tl - 1.5, tl + 1.5, T) // closed forest thins out over a band at the tree line
     // (drought-hardy pine woodland is the exception: it runs right up to the steppe)
-    * (1 - smoothstep(0.005, 0.06, f.nearArid[i]) * (1 - 0.9 * pineDry));
+    * (1 - smoothstep(0.05, 0.3, f.nearArid[i]) * (1 - 0.9 * pineDry));
+  if (dbg) Object.assign(dbg, { soil, wet, steep, alpine, drowned, beforeForestCap: v, gentle: f.gentle, standSlope: f.standSlope[i],
+    slopeOk: 1 - smoothstep(steepOk * 0.85, steepOk * 1.1, f.standSlope[i]),
+    waterOk: Math.max(smoothstep(p.forestWater - 0.17 - 0.16 * age, p.forestWater + 0.05 - 0.16 * age, soil), pineDry),
+    treeLineOk: smoothstep(tl - 1.5, tl + 1.5, T), nearArid: f.nearArid[i], aridOk: 1 - smoothstep(0.05, 0.3, f.nearArid[i]) * (1 - 0.9 * pineDry), forestOk });
   v = Math.min(v, 0.58 + 0.42 * forestOk);
   // Mangrove forest stands in the tide where nothing else survives
   if (G.mangrove && G.mangrove[i] > 0) v = Math.max(v, 0.92 * G.mangrove[i]);
@@ -402,6 +409,14 @@ function potential(world, i, f) {
 }
 
 /** Update soil water, then grow/decay vegetation one step. */
+/** (debugging) What limits the cover cell i can carry: the site potential and its parts. */
+export function debugPotential(world, i) {
+  cacheFields(world);
+  const dbg = {};
+  dbg.potential = potential(world, i, neighbourhood(world), dbg);
+  return dbg;
+}
+
 export function vegetationStep(world, part = 'all') {
   cacheFields(world); // (the grids, gathered once: see cacheFields)
   const V = G.vegetation, H = G.height, P = G.prevHeight, S = G.soil;

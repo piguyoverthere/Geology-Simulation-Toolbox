@@ -76,7 +76,9 @@ export function fungiStep(world) {
     if (V[i] < 0.5) return 0;
     const dry = world.soil ? 1 + 0.6 * Math.max(0, 0.45 - world.soil[i]) / 0.45 : 1;
     const plant = world.landUse && world.landUse[i] === 10 ? 1.6 : 1;
-    return Math.min(1.5, (0.3 + 0.7 * A[i]) * dry * plant * (1.15 - 0.7 * FG[i]));
+    // (it lives on old and stressed trees: young regrowth barely hosts it, so once the old trees
+    // in a patch are dead the rot dies back there and the young stand grows up free of it)
+    return Math.min(1.5, (0.08 + 0.92 * A[i] * A[i]) * dry * plant * (1.15 - 0.7 * FG[i]));
   };
   // A first outbreak now and then in old forest, where there is none
   let total = 0;
@@ -103,7 +105,9 @@ export function fungiStep(world) {
     if (r > 0.15 && V[i] > 0.4) {
       const heavy = Math.max(0, r - 0.55);
       const kill = k * (0.0012 * (r - 0.15) + 0.004 * heavy) * (0.5 + A[i]);
-      V[i] = Math.max(0.2, V[i] - kill);
+      // (it kills trees here and there, opening gaps in the stand, not the whole forest: the stand
+      // thins to open woodland at worst, and the gaps fill again with young trees)
+      V[i] = Math.max(0.6, V[i] - kill);
       A[i] = Math.max(0, A[i] - kill * 1.5);
       if (world.deadWood) world.deadWood[i] = Math.min(1, world.deadWood[i] + kill * 8); // (rotten trunks, snapped and fallen)
       dead += kill;

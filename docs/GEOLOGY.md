@@ -4587,3 +4587,25 @@ tag:
 
 In a stress test of 20 roads packed into a small area (crossings, eight roads side by side and a
 hairpin), 54–57 names were on screen with none overlapping and none over a town tag.
+
+## Less grassland: honey mushroom and the desert margin
+
+Two things turned forest into grassland over long runs:
+
+- **Honey mushroom (Armillaria root rot) cleared whole stands.** An infected stand was thinned all
+  the way down to grass-level cover, and young regrowth next to it hosted the rot straight away, so
+  an outbreak could creep on for centuries. Now an infected stand thins to open woodland at worst
+  (cover no lower than 0.6) and the gaps grow back. The rot mostly lives on old trees: young
+  regrowth barely hosts it, so it dies back once the old trees in a patch are gone.
+- **The desert margin counted ordinary forest soil as desert.** Forest keeps a strip of grassland
+  between itself and desert, but "desert" meant any soil drier than 0.32 within about 20 cells.
+  That is about as dry as normal forest soil, and the rule started thinning forest once only 6% of
+  the surroundings were that dry. Now only real desert or steppe counts (soil below 0.2, the new
+  `aridEdge` setting), and the margin starts thinning forest at 5% desert nearby, fully at 30%.
+
+On a forest test map run for 70 years with Seasons off, forest held at about 99% for 30 years and
+ended at 87%, against 76% before. The rest of the drop follows the map drying out. With root rot on,
+the numbers are about the same as with it off. On a dry plateau map, forest stays mostly back from
+real desert, apart from the drought-hardy pine woodland allowed to reach the steppe.
+`debugPotential(world, i)` (in `sim/vegetation.js`) reports what limits the cover a spot can carry,
+for tracking down problems like this.
