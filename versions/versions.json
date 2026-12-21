@@ -485,5 +485,11 @@
     "version": "2.1.0",
     "date": "2026-12-20",
     "notes": "Towns survive disasters and their people come back; peat bogs gather into mires in waterlogged basins; Pave tool and town parking lots that wear out; Clear panel to clear any mix of civilization, invasive trees, weeds and pollution off the map; road names with Show road names; farmland as surveyed fields with farm roads and seasonal crops; National Forests along survey lines and natural boundaries; rare landscape-wide bark beetle epidemics; grassland ages into perennial meadow and loose ground grows outwash meadow; towns and roads on the topographic map, interstates round lakes; clouds stay where they form; volcanic zone menus stay in step"
+  },
+  {
+    "version": "2.2.0-beta.1",
+    "date": "2026-12-20",
+    "notes": "Logging road tool: lay a winding dirt forest service road (FS-####) between two points, kept up for good; Shift-drag tears a stretch up. What's affecting it: click a biome or tree species in Biomes & trees to see what it has lost and gained ground to (fire, beetles, logging, floods, slides, climate\u2026) and where the climate suits a tree; new Animals tab with births vs deaths by cause and what limits each animal.",
+    "prerelease": true
   }
 ]
