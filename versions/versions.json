@@ -509,5 +509,11 @@
     "date": "2026-12-20",
     "notes": "Fixes: What's affecting it no longer blames root rot or disease for grassland changes (tree-killers only where cover fell; weather causes follow the direction, with wetter/drier/warmer/cooler years for gains); road and trail names no longer overlap each other or town tags; volcano maps no longer throw an error; Seasons-off and fast runs spread changes across the right years.",
     "prerelease": true
+  },
+  {
+    "version": "2.2.0-beta.5",
+    "date": "2026-12-22",
+    "notes": "Rivers no longer sit in deep slots (button to repair older maps). Towns: irregular road blocks, farm and timber districts, beachfront estates, earthworks that cost people, harbours and ship canals, park sales and simpler park boundaries, settlement patterns. Realistic mesas and badlands, more snow on mountains and passes, seven coastal biomes, and no seawater in inland basins.",
+    "prerelease": true
   }
 ]
