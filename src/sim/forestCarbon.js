@@ -1,3 +1,4 @@
+import { DRY } from './seaReach.js';
 // Forest carbon: how much carbon the land holds in its trees and soil, cell by cell, and how much
 // it gains or loses. Trees hold it in their wood: more the denser and older the stand (old growth
 // holds several times what young regrowth does); soil holds it in its organic matter (humus), built
@@ -28,7 +29,7 @@ export function carbonStep(world) {
   let total = 0;
   for (let z = 0; z < N; z += 2) for (let x = 0; x < N; x += 2) {
     const i = z * N + x;
-    if (H[i] >= sea) total += carbonAt(world, i);
+    if ((H[i] >= sea || DRY[i])) total += carbonAt(world, i);
   }
   total *= 4;
   const prev = world.carbonTotal;

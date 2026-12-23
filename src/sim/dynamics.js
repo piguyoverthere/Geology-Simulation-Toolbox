@@ -25,6 +25,7 @@ import { civParams } from './civilization.js';
 import { SPECIES, treeShares } from './species.js';
 import { seedBankStep } from './seedBank.js';
 import { logPop, logPopEvent } from './popLog.js';
+import { DRY } from './seaReach.js';
 
 export const dynParams = {
   floods: true, floodRate: 1,     // river floods in storms and wet seasons
@@ -93,7 +94,7 @@ export function dynamicsStep(world) {
 /** River cells: moving water in a channel (not the sea). */
 function isRiver(world, i, sea) {
   const D = world.water[i];
-  if (D < 0.04 || world.height[i] < sea) return false;
+  if (D < 0.04 || (world.height[i] < sea && !DRY[i])) return false;
   const vx = world.velX[i], vz = world.velZ[i];
   return vx * vx + vz * vz > 0.0025;
 }
@@ -164,7 +165,8 @@ function meanderStep(world) {
     if (isRiver(world, i, sea) && world.flowAvg && world.flowAvg[i] > 0.25) OC[i] = Math.min(1, OC[i] + 0.05);
     else if (OC[i] > 0) OC[i] = Math.max(0, OC[i] - (D[i] > 0.2 ? 0.0004 : 0.003));
   }
-  if (!(rate > 0)) return;
+  if (!(rate > 0) || !world.erosionEnabled) return;
+  const FLOOR = world._bedFloor;
   for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
     const i = z * N + x;
     if (!isRiver(world, i, sea)) continue;
@@ -184,7 +186,10 @@ function meanderStep(world) {
     const ix = Math.round(x + s * uz * 1.5), iz = Math.round(z - s * ux * 1.5);
     const o = oz * N + ox, n2 = iz * N + ix;
     const k = 0.004 * rate * Math.min(1, Math.abs(turn) * 2) * Math.min(1.5, sp * 4);
-    if (o >= 0 && o < N * N && D[o] < 0.05 && H[o] > H[i] && !(LU && LU[o] && LU[o] !== 1)) { H[o] -= k; world.prevHeight[o] = H[o]; }
+    if (o >= 0 && o < N * N && D[o] < 0.05 && H[o] > H[i] && !(LU && LU[o] && LU[o] !== 1)) {
+      // (down to the river's own bed at most, never below it: or bank and bed dig each other ever deeper)
+      H[o] = Math.min(H[o], Math.max(H[o] - k, H[i], FLOOR ? FLOOR[o] : -1e9)); world.prevHeight[o] = H[o];
+    }
     if (n2 >= 0 && n2 < N * N && H[n2] < H[i] + D[i] && !(LU && LU[n2])) { H[n2] += k * 0.5; world.prevHeight[n2] = H[n2]; }
   }
 }
@@ -201,7 +206,7 @@ function debrisFlowStep(world, news) {
   let flows = 0;
   for (let t = 0; t < 200 && flows < 3; t++) {
     const x = 3 + Math.floor(rnd() * (N - 6)), z = 3 + Math.floor(rnd() * (N - 6)), i = z * N + x;
-    if (B[i] < 0.4 || H[i] < sea) continue;
+    if (B[i] < 0.4 || (H[i] < sea && !DRY[i])) continue;
     const gx = (H[i + 1] - H[i - 1]) * 0.5, gz = (H[i + N] - H[i - N]) * 0.5, tan = Math.hypot(gx, gz);
     if (tan < 0.35 || rnd() > 0.15) continue;
     // scour the slope round it, then run down the steepest way, dropping the load where it flattens
@@ -224,7 +229,7 @@ function debrisFlowStep(world, news) {
       const dep = best === c ? load : load * (drop < 0.15 ? 0.35 : 0.05);
       H[c] += dep; world.prevHeight[c] = H[c]; load -= dep;
       world.vegetation[c] *= 0.3; if (world.water[c] > 0.05) world.water[c] *= 0.5; // (buries the ground, blocks the stream)
-      if (H[c] < sea || best === c) break;
+      if ((H[c] < sea && !DRY[c]) || best === c) break;
       cx = best % N; cz = (best / N) | 0;
     }
     flows++;
@@ -259,7 +264,7 @@ function starvedBeachStep(world) {
   for (const d of dams.slice(0, 40)) {
     let c = d, steps = 0;
     while (steps++ < 600) {
-      if (H[c] < sea) { const k = `${c}`; if (!seen.has(k)) { seen.add(k); cut(c % N, (c / N) | 0, 30, 1); } break; }
+      if ((H[c] < sea && !DRY[c])) { const k = `${c}`; if (!seen.has(k)) { seen.add(k); cut(c % N, (c / N) | 0, 30, 1); } break; }
       const x = c % N, z = (c / N) | 0;
       let best = c, bh = H[c] + world.water[c];
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -278,7 +283,7 @@ function starvedBeachStep(world) {
   for (let i = 0; i < n; i++) {
     if (ST[i] <= 0) continue;
     SAND[i] = Math.max(0, SAND[i] - 0.01 * ST[i]);
-    if (SAND[i] < 0.3 && !(LU[i]) && H[i] > sea - 1) { H[i] -= 0.002 * ST[i]; world.prevHeight[i] = H[i]; }
+    if (SAND[i] < 0.3 && !(LU[i]) && (H[i] > sea - 1 || DRY[i])) { H[i] -= 0.002 * ST[i]; world.prevHeight[i] = H[i]; }
   }
 }
 
@@ -304,7 +309,7 @@ function quakeStep(world, news) {
     if (x < 3 || z < 3 || x >= N - 3 || z >= N - 3) continue;
     const i = z * N + x;
     const gx = (H[i + 1] - H[i - 1]) * 0.5, gz = (H[i + N] - H[i - N]) * 0.5, tan = Math.hypot(gx, gz);
-    if (tan < 0.45 || H[i] < sea) continue;
+    if (tan < 0.45 || (H[i] < sea && !DRY[i])) continue;
     const dx = -gx / tan, dz = -gz / tan;
     const fx = Math.round(x + dx * 20), fz = Math.round(z + dz * 20);
     const relief = fx > 0 && fz > 0 && fx < N && fz < N ? Math.max(0, H[i] - H[fz * N + fx]) : 0;
@@ -331,13 +336,13 @@ function quakeStep(world, news) {
   }
   // Undersea: a tsunami
   let tsunami = false;
-  if (H[e] < sea - 2 && M > 6.3) {
+  if ((H[e] < sea - 2 && !DRY[e]) && M > 6.3) {
     tsunami = true;
     const run = 1.2 * (M - 6) + 0.8, reach = R * 4;
     const BS = field(world, 'beachSand'), BT = field(world, 'beachType', Int8Array);
     for (let z = Math.max(1, ez - reach); z <= Math.min(N - 2, ez + reach); z++) for (let x = Math.max(1, ex - reach); x <= Math.min(N - 2, ex + reach); x++) {
       const i = z * N + x;
-      if (H[i] < sea) continue;
+      if ((H[i] < sea && !DRY[i])) continue;
       const d = Math.hypot(x - ex, z - ez);
       if (d > reach) continue;
       const top = sea + run * (1 - d / (reach + 1));
@@ -370,7 +375,7 @@ function permafrostStep(world) {
   const PF = world.permafrost;
   if (!PF || PF.length !== n) {
     world.permafrost = new Float32Array(n);
-    for (let i = 0; i < n; i++) if (H[i] >= sea && T[i] < -3) world.permafrost[i] = 1;
+    for (let i = 0; i < n; i++) if ((H[i] >= sea || DRY[i]) && T[i] < -3) world.permafrost[i] = 1;
     return;
   }
   let released = 0;
@@ -378,7 +383,7 @@ function permafrostStep(world) {
   const PT = field(world, 'pfThawed'), PN = field(world, 'pfThawing');
   for (let i = 0; i < n; i++) {
     PN[i] *= 0.6;
-    if (H[i] < sea) { PF[i] = 0; continue; }
+    if ((H[i] < sea && !DRY[i])) { PF[i] = 0; continue; }
     const t = T[i];
     if (PF[i] > 0 && t > -1.5) {
       const thaw = Math.min(PF[i], 0.01 * (t + 1.5 + 0.5));
@@ -406,7 +411,7 @@ function matureConiferShare(world) {
   const V = world.vegetation, A = world.forestAge, CF = world.conifer, H = world.height, sea = seaOf(world);
   let land = 0, forest = 0, big = 0;
   for (let i = 0; i < V.length; i += 7) {
-    if (H[i] < sea) continue;
+    if ((H[i] < sea && !DRY[i])) continue;
     land++;
     if (V[i] > 0.6) { forest++; if (CF[i] > 0.5 && A[i] > 0.5) big++; }
   }
@@ -543,7 +548,7 @@ function wetlandStep(world) {
         const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
         if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
         const i = z * N + x;
-        if (DR[i] || LU[i] || H[i] < sea || world.water[i] > 0.3) continue;
+        if (DR[i] || LU[i] || (H[i] < sea && !DRY[i]) || world.water[i] > 0.3) continue;
         if ((near[i] > 0.5 && soil[i] > 0.7 && world.vegetation[i] > 0.35) || (world.peat && world.peat[i] > 0.5)) { DR[i] = 1; done++; }
       }
     }
@@ -600,7 +605,7 @@ function bogStep(world) {
   BQ.fill(0);
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
-    if (H[i] < sea) continue;
+    if ((H[i] < sea && !DRY[i])) continue;
     const t = T[i], pr = P ? P[i] : 0.5, surplus = pr - (0.35 + 0.035 * Math.max(0, t));
     const slope = Math.hypot(H[i + 1] - H[i - 1], H[i + N] - H[i - N]) * 0.5;
     const impeded = Math.max(1 - ss(0.025, 0.06, BROAD[i]), ss(0.01, 0.06, NEAR[i] - H[i])) * Math.max(GW ? ss(0.77, 0.88, GW[i]) : 0.5, ss(0.1, 0.3, surplus));
@@ -615,7 +620,7 @@ function bogStep(world) {
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
     const pt = PT[i];
-    if (H[i] < sea) { if (pt) PT[i] = 0; continue; }
+    if ((H[i] < sea && !DRY[i])) { if (pt) PT[i] = 0; continue; }
     // Drained, farmed, built on or burning: the peat dries and rots (or burns) away
     if ((DR && DR[i]) || (LU && LU[i]) || world.fire[i] > 0) {
       if (pt > 0) {

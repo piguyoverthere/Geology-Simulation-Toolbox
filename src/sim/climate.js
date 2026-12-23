@@ -36,6 +36,8 @@ export const climateParams = {
   monthTemp: null,    // month-by-month temperature (12 offsets from the annual mean, °C), or null: automatic (the Summer/winter swing)
   monthSnow: null,    // month-by-month snowfall (12 multipliers 0–2), or null: automatic (the same all year)
   snowLift: 1,        // how much more snow falls high up than low down (orographic: 0 = the same everywhere)
+  passEffect: 1,      // how strongly cold air pouring through mountain passes chills them and piles up snow (0 = not at all)
+  cloudTemp: 0,       // °C the clouds are warmer (+) or colder (−) than the height they float at makes them: cold clouds turn all rain to snow
   aerosol: 0,         // °C a giant eruption's sulfur veil is cooling the climate by (sim/vzones.js; fades over 0.1–2 years)
   warming: 0,         // °C the climate has warmed (climate change, see sim/climateChange.js): every temperature includes it
 };
@@ -167,7 +169,64 @@ export function snowLiftAt(world, i) {
   const sea = world.meanSea > -999 ? world.meanSea : lo;
   const base = Math.max(lo, sea);
   const t = Math.max(0, Math.min(1, (world.height[i] - base) / Math.max(1, hi - base)));
-  return 1 + k * 1.6 * t * t;
+  return (1 + k * 2.6 * Math.pow(t, 1.5)) * (1 + 1.6 * climateParams.passEffect * passAt(world, i));
+}
+
+/** How high cell i stands in this map's relief, 0 (its lowest land) … 1 (its summits); 0 on a map without real hills. */
+function highAt(world, i) {
+  const g = world.geoRange;
+  if (!g) return 0;
+  const base = Math.max(g.lo, world.meanSea > -999 ? world.meanSea : g.lo), rel = g.hi - base;
+  return rel < 20 ? 0 : Math.max(0, Math.min(1, (world.height[i] - base) / rel));
+}
+
+/**
+ * The mountain passes of a map, 0 … 1 (found again now and then as the land changes): saddles, with
+ * higher ground on two opposite sides and lower ground on the other two. Winter storms and the cold
+ * air behind a range are squeezed through them, so they are colder and far snowier than their height
+ * alone would make them (Snoqualmie Pass: 900 m high, ten metres of snow a winter).
+ */
+const passes = new WeakMap();
+let lastWorld = null, lastField = null; // (asked for every cell, so the last answer is kept at hand)
+function passField(world, renew = false) {
+  const N = world.N, n = N * N;
+  if (!renew && world === lastWorld && lastField.length === n) return lastField;
+  let c = passes.get(world);
+  if (c && c.F.length === n && c.of === world.geoRange && (!renew || c.age++ < 25)) { lastWorld = world; lastField = c.F; return c.F; }
+  const H = boxBlur(world.height, N, 1), F = new Float32Array(n), D = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+  for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
+    const i = z * N + x;
+    if (highAt(world, i) < 0.15) continue;
+    let best = 0;
+    for (const R of [7, 13]) {
+      if (x < R || z < R || x >= N - R || z >= N - R) continue;
+      const d = D.map(([dx, dz]) => { const o = R * (dz * N + dx); return [H[i + o] - H[i], H[i - o] - H[i]]; });
+      for (let k = 0; k < 4; k++) {
+        const wall = Math.min(d[k][0], d[k][1]), q = d[(k + 2) % 4], fall = Math.min(-q[0], -q[1]);
+        if (wall > 1 && fall > 0.5) best = Math.max(best, smooth(1, 6, wall) * smooth(0.5, 3, fall));
+      }
+    }
+    F[i] = best;
+  }
+  // (the pass itself and its approaches)
+  const B = boxBlur(boxBlur(F, N, 3), N, 3), G = world.gapCold;
+  for (let i = 0; i < n; i++) F[i] = Math.min(1, Math.max(F[i], 2.2 * B[i], G ? G[i] : 0));
+  passes.set(world, { F, age: 0, of: world.geoRange });
+  lastWorld = world; lastField = F;
+  return F;
+}
+export function passAt(world, i) { return climateParams.passEffect > 0 ? passField(world)[i] : 0; }
+
+/**
+ * The share of what falls at cell i that falls as snow, 0 … 1: all of it from a cloud below freezing,
+ * wherever it is, none from one well above. High on the mountains some snow falls among the rain
+ * even from a cloud a few degrees too warm (the flakes haven't far to fall). `colder`: °C the air is
+ * colder than usual (an Arctic outbreak).
+ */
+export function snowShare(world, i, colder = 0) {
+  const t = cloudTempAt(world, i) - colder, s = smooth(2, 0, t);
+  if (s >= 1 || t > 12) return s;
+  return Math.max(s, 0.6 * smooth(0.55, 0.9, highAt(world, i)) * smooth(12, 6, t));
 }
 
 /** The automatic overcast (grey skies from autumn into spring) at a phase. */
@@ -279,12 +338,12 @@ export function coldSnapActive(world) {
  * seasons swing much less (mild winters, cool summers: a maritime climate) and far inland more
  * (continental: cold winters, hot summers); world.seasonScale holds that per cell. In winter, cold
  * interior air also pours through low mountain passes (gap flow, as at Snoqualmie Pass on I-90),
- * so a pass is far colder than its height alone would make it (world.gapCold).
+ * so a pass is far colder than its height alone would make it (passField; Pass effect slider).
  */
 export function seasonalAt(world, i, st = world.seasonT || 0) {
   const sc = world.seasonScale ? world.seasonScale[i] : 1;
   let v = st * sc;
-  if (st < 0 && world.gapCold) v -= 7 * world.gapCold[i] * Math.min(1, -st / Math.max(1, seasonParams.swing));
+  if (st < 0 && climateParams.passEffect > 0) v -= 11 * climateParams.passEffect * passField(world)[i] * Math.min(1, -st / Math.max(1, seasonParams.swing));
   return v;
 }
 
@@ -368,6 +427,7 @@ export function updatePrecip(world) {
     world.precip = new Float32Array(n); world.cloud = new Float32Array(n); world.humidity = new Float32Array(n);
     world.cloudBase = new Float32Array(n); world.fog = new Float32Array(n);
   }
+  if (p.passEffect > 0) passField(world, true); // (the passes looked for again now and then)
   const CB = world.cloudBase, FG = world.fog;
   const a = (p.windAngle * Math.PI) / 180;
   const wx = Math.cos(a), wz = Math.sin(a);
@@ -477,12 +537,11 @@ export function updateSnow(world, steps = 1, runoff = false) {
       for (let x = 0; x < N; x++) {
         const i = z * N + x;
         // Snow or rain is decided at the cloud base, which is lower in humid air
-        const cloudT = cloudTempAt(world, i);
-        const asSnow = smooth(1, -1, cloudT);
+        const asSnow = background > 0 ? snowShare(world, i) : 0;
         // Drifting: hollows collect snow, crests are scoured
         const l = x > 0 ? i - 1 : i, r = x < N - 1 ? i + 1 : i, u = z > 0 ? i - N : i, d0 = z < N - 1 ? i + N : i;
         const curv = (H[l] + H[r] + H[u] + H[d0]) * 0.25 - H[i];
-        const drift = 1 + Math.max(-0.5, Math.min(0.6, curv * 0.8));
+        const drift = 1 + Math.max(-0.6, Math.min(1, curv * 1.2));
         const before = S[i] + p.snowfall * background * P[i] * asSnow * drift * snowLiftAt(world, i);
         // Snow melts from above (warm air) and from below (ground still warm from summer), but hardly
         // at all while a snowstorm is falling on it (the falling snow chills the air to freezing)
@@ -495,7 +554,7 @@ export function updateSnow(world, steps = 1, runoff = false) {
         if (before > 0 && !snap) {
           // Warm ground: in the mild lowlands (yearly mean well above freezing) the soil holds
           // its heat and melts snow from below, all winter long
-          melt += 0.03 * meltSpeed * Math.max(0, T[i] - 5) * (snowing < 1 ? 0.5 : 1);
+          melt += meltSpeed * (0.03 * Math.max(0, T[i] - 5) + 0.05 * Math.max(0, T[i] - 8)) * (snowing < 1 ? 0.5 : 1);
           // (and rain falling on snow washes it away: see weather.js)
         }
         let d = before - melt;
@@ -537,7 +596,7 @@ export function updateSnow(world, steps = 1, runoff = false) {
 export function cloudTempAt(world, i) {
   const p = climateParams;
   const base = world.cloudBase ? world.cloudBase[i] : Math.max(0, world.height[i]) + p.cloudLift;
-  return p.seaTemp + (p.warming || 0) - (p.aerosol || 0) - p.lapse * base + seasonalAt(world, i);
+  return p.seaTemp + (p.warming || 0) - (p.aerosol || 0) - p.lapse * base + seasonalAt(world, i) + (p.cloudTemp || 0);
 }
 
 /**

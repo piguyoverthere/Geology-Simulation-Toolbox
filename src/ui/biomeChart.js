@@ -37,7 +37,7 @@ export function biomeShares(world, noSnow = true) {
   const ice = world.ice;
   for (let z = 0; z < N; z += 2) for (let x = 0; x < N; x += 2) { // (every fourth cell is plenty)
     const i = z * N + x;
-    if (H[i] < sea) { seaN++; continue; }
+    if ((H[i] < sea && !DRY[i])) { seaN++; continue; }
     const gx = (H[x < N - 1 ? i + 1 : i] - H[x > 0 ? i - 1 : i]) * 0.5;
     const gz = (H[z < N - 1 ? i + N : i] - H[z > 0 ? i - N : i]) * 0.5;
     const slope = Math.sqrt(gx * gx + gz * gz);
@@ -62,7 +62,7 @@ export function speciesShares(world) {
   let land = 0;
   for (let z = 1; z < N; z += 3) for (let x = 1; x < N; x += 3) { // (every ninth cell)
     const i = z * N + x;
-    if (H[i] < sea) continue;
+    if ((H[i] < sea && !DRY[i])) continue;
     land++;
     const v = steadyCover(world, i); // (steady through the seasons; regrowth, and real losses, counted at once)
     if (v < 0.4 || (LU && LU[i] && LU[i] !== 10)) continue;
@@ -115,6 +115,7 @@ const DEATHS = {
 const LIMITS = { food: ['Food', '#6fbf6a'], habitat: ['Habitat (somewhere to live)', '#6f8f3a'], heat: ['Too hot', '#e06a6a'], cold: ['Too cold', '#8fb8e0'], roads: ['Roads (noise and traffic)', '#8a8a8a'] };
 
 import { Seismograph } from './seismograph.js';
+import { DRY } from '../sim/seaReach.js';
 
 export class BiomeChart {
   constructor(app, parent) {

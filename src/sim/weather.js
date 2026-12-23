@@ -37,8 +37,9 @@
 // world.storms: [{ x, z, vx, vz, r, lobes, fuel, peak, age, life, thunder, … }] (grid cells,
 // simulated seconds). world.strikes: recent lightning strikes for the renderer.
 
-import { climateParams, seasonParams, cloudTempAt, seasonalRain, seasonalSnow, snowLiftAt, drySeason, coldSnapActive } from './climate.js';
+import { climateParams, seasonParams, cloudTempAt, seasonalRain, seasonalSnow, snowLiftAt, snowShare, drySeason, coldSnapActive } from './climate.js';
 import { createNoise2D } from '../core/noise.js';
+import { DRY } from './seaReach.js';
 
 export const weatherParams = {
   lightning: 1,    // how often thunderstorms throw lightning (0 = never)
@@ -83,7 +84,6 @@ export function weatherStep(world, simDt) {
   const SM = world.soil, V = world.vegetation, G_PAVED = world.paved, GWT = world.groundwater;
   if (!world.snowingAt || world.snowingAt.length !== N * N) world.snowingAt = new Float32Array(N * N).fill(-1e9);
   const SNW = world.snowingAt;
-  const lowCut = lowlandCut(world);
   // In a cold snap every storm snows down to the lowlands (and doesn't rain the snow away)
   const snapNow = coldSnapActive(world);
   // Snow per storm-second scales with season speed, so a season gets the same snow at any speed
@@ -138,10 +138,9 @@ export function weatherStep(world, simDt) {
         let amount = st.strength * q * (0.35 + 1.3 * (P ? P[i] : 0.5)) * simDt * (st.dry ? 0.08 : 1);
         // Mountain storms drop most of their load on the high ground
         if (st.mountain) amount *= 0.2 + 1.3 * smooth(st.hLow, st.hHigh, H[i]);
-        // Snow or rain at the cloud base. Below the snow level (the lowlands) storms bring rain, except
-        // for the one or two Arctic outbreaks a winter that bring snow right down to sea level
-        let snow = S ? smooth(1, -1, cloudTempAt(world, i) - (st.arctic || snapNow ? 4 : 0)) : 0;
-        if (snow > 0 && !st.arctic && !st.lowlandSnow && !snapNow && H[i] < lowCut + 2) snow *= smooth(lowCut - 1, lowCut + 2, H[i]);
+        // Snow or rain is decided by the cloud's temperature alone: below freezing, all of it is snow,
+        // down in the lowlands too (where the ground is usually warm enough to melt it soon after)
+        const snow = S ? snowShare(world, i, st.arctic || snapNow ? 4 : 0) : 0;
         if (snow > 0) {
           // Snow is spread more evenly than rain (it drifts on the wind instead of being wrung out
           // on the windward slopes), so rain shadows get less but not much less
@@ -149,7 +148,7 @@ export function weatherStep(world, simDt) {
           // The high ground is snowier: air forced up over a range drops far more of its water
           // there (Snow with height), and the Climate timeline's snowfall month scales it
           const lift = snowLiftAt(world, i) * monthSnow;
-          S[i] = Math.min(6, S[i] + amount * shadow * lift * (st.arctic || st.lowlandSnow ? 0.26 : st.mountain ? 0.18 : 0.15) * snow * sf);
+          S[i] = Math.min(6, S[i] + amount * shadow * lift * (st.arctic || st.lowlandSnow ? 0.26 : st.mountain ? 0.2 : 0.15) * snow * sf);
           // Mark it as snowing here: falling snow chills the air, so the ground barely melts it meanwhile
           if (snow > 0.3) SNW[i] = now;
         }
@@ -169,10 +168,10 @@ export function weatherStep(world, simDt) {
           const sm = SM ? SM[i] : 0.5, veg = V[i];
           const sealed = Math.max(G_PAVED ? G_PAVED[i] : 0, 1 - smoothSat(0.05, 0.3, sm + veg)); // (bare rock and pavement shed it)
           // (even soaked ground sheds only part of it: the rest moves down through the ground)
-          const runoff = H[i] < sea ? 1 : Math.min(0.55, 0.04 + 0.35 * smoothSat(0.8, 1, sm) + 0.45 * sealed) * (1 - 0.3 * veg);
+          const runoff = (H[i] < sea && !DRY[i]) ? 1 : Math.min(0.55, 0.04 + 0.35 * smoothSat(0.8, 1, sm) + 0.45 * sealed) * (1 - 0.3 * veg);
           const fall = amount * 0.045 * (1 - snow);
-          D[i] += fall * runoff * (H[i] < sea ? 1 : 0.6);
-          if (H[i] >= sea) {
+          D[i] += fall * runoff * ((H[i] < sea && !DRY[i]) ? 1 : 0.6);
+          if ((H[i] >= sea || DRY[i])) {
             // The rest soaks in: the soil first, then on down to the water table, which feeds the
             // streams from below over the following days (sim/groundwater.js)
             const soak = fall * (1 - runoff);
@@ -183,7 +182,7 @@ export function weatherStep(world, simDt) {
         }
         total += amount; cells++;
         if (snow > 0.5) snowCells++;
-        if (H[i] < sea || D[i] > 1) overWater++;
+        if ((H[i] < sea && !DRY[i]) || D[i] > 1) overWater++;
         }
       }
     }

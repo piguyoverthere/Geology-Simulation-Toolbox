@@ -30,6 +30,7 @@ import { civStep, routeRoad, buildRoad, bestSite, foundTown } from '../sim/civil
 import { vegetationStep } from '../sim/vegetation.js';
 import { updateWind } from '../sim/wind.js';
 import { World } from './world.js';
+import { DRY } from '../sim/seaReach.js';
 
 const SEAM = 10;      // how far in (cells) a cell's edge is eased toward its neighbour's
 const NEW_SEAM = 40;  // how far in a new cell's generated terrain is bent to meet its neighbours
@@ -151,7 +152,7 @@ function edgeAnimals(w) {
 
 /** The sea along each edge: its pollution, silt and saltiness (-1 where there's no sea). */
 function edgeSea(w) {
-  const sea = w.meanSea > -999 ? w.meanSea : -1e9, wet = (i) => w.height[i] < sea, out = {};
+  const sea = w.meanSea > -999 ? w.meanSea : -1e9, wet = (i) => (w.height[i] < sea && !DRY[i]), out = {};
   for (const k of ['pollution', 'silt', 'salinity']) if (w[k]) out[k] = edgeProfile(w, w[k], wet);
   return out;
 }
@@ -166,7 +167,7 @@ function outflowingRivers(w) {
       const i = edgeCell(N, side, k, 0)[0], j = edgeCell(N, side, k, 4)[0];
       // (water standing at the edge, on land, running downhill toward it, and not just a river
       // that came in from that neighbour in the first place)
-      const flowing = H[i] >= sea && D[i] > 0.08 && H[j] + D[j] > H[i] + D[i] && !(w.sources || []).some((s) => s.border && Math.hypot(s.x - (i % N), s.z - ((i / N) | 0)) < 4);
+      const flowing = (H[i] >= sea || DRY[i]) && D[i] > 0.08 && H[j] + D[j] > H[i] + D[i] && !(w.sources || []).some((s) => s.border && Math.hypot(s.x - (i % N), s.z - ((i / N) | 0)) < 4);
       if (flowing) {
         if (!run) run = { pos: k, depth: 0, n: 0 };
         run.depth = Math.max(run.depth, D[i]); run.n++;
@@ -198,7 +199,7 @@ export function thumbnail(w) {
     const i = Math.floor(z * step) * N + Math.floor(x * step), o = (z * S + x) * 4;
     let r, gr, b;
     const lu = w.landUse ? w.landUse[i] : 0;
-    if (H[i] < sea) { r = 30; gr = 70; b = 120; }
+    if ((H[i] < sea && !DRY[i])) { r = 30; gr = 70; b = 120; }
     else if (w.water[i] > 0.3) { r = 50; gr = 100; b = 150; }
     else if (lu === 2 || lu === 4) { r = 200; gr = 120; b = 90; }
     else if (lu === 1) { r = 200; gr = 180; b = 100; }
@@ -307,7 +308,7 @@ export function freshen(app) {
   }
   w.resetEvents();
   for (const k of ['sources', 'faults', 'landslides', 'storms', 'holdovers', 'cones', 'towns', 'probes', 'pollSources', 'currentPaths', 'portalsOut', 'footpaths']) w[k] = [];
-  for (const k of ['moisture', 'soil', 'nearWater', 'standSlope', 'moistureBias', 'gapCold']) w[k] = null;
+  for (const k of ['moisture', 'soil', 'nearWater', 'standSlope', 'mesaKind', 'moistureBias', 'gapCold']) w[k] = null;
   w.popHistory = {}; w.statHistory = {};
   w.coastInit = false;
   w._loadId = (Math.random() * 1e9) | 0; // (a new world in the same object: caches keyed on the world check this too)
@@ -471,7 +472,7 @@ function exchangeEdges(app) {
         if (v === undefined || v < 0) continue;
         for (let d = 0; d < 3; d++) {
           const i = edgeCell(N, side, k, d)[0];
-          if (H[i] >= sea) continue;
+          if ((H[i] >= sea || DRY[i])) continue;
           F[i] += (v - F[i]) * 0.2 * (1 - d / 3);
         }
       }

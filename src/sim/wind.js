@@ -12,6 +12,7 @@
 
 import { climateParams, seasonParams } from './climate.js';
 import { ROCK_INDEX } from '../core/rocks.js';
+import { DRY } from './seaReach.js';
 
 export const windParams = {
   strength: 1,   // overall wind strength (ocean wind)
@@ -101,7 +102,7 @@ export function updateWind(world, force = false) {
     }
   }
   for (let i = 0; i < n; i++) {
-    const f = FS[i], wet = H[i] < sea;
+    const f = FS[i], wet = (H[i] < sea && !DRY[i]);
     let w = wet
       ? 0.55 + 0.75 * f                                            // over the sea: builds with fetch
       : 0.45 + 0.35 * f + Math.min(0.4, Math.max(0, H[i] - sea) * 0.012); // over land: windier up high
@@ -127,7 +128,7 @@ export function windErosion(world) {
   for (let z = 1; z < N - 1; z++) {
     for (let x = 1; x < N - 1; x++) {
       const i = z * N + x, h = H[i];
-      if (h < sea + 0.5 || world.builtUp(i)) continue; // (kept ground does not blow away)
+      if ((h < sea + 0.5 && !DRY[i]) || world.builtUp(i)) continue; // (kept ground does not blow away)
       const w = W[i];
       if (w < 0.6) continue;
       const bare = (1 - Math.min(1, V[i] * 1.4)) * (1 - Math.min(1, (world.humus ? world.humus[i] : 0) * 1.2));
@@ -141,7 +142,7 @@ export function windErosion(world) {
       const tx = x + dx, tz = z + dz;
       if (tx < 0 || tz < 0 || tx >= N || tz >= N) continue;
       const j = tz * N + tx;
-      if (H[j] < sea) { if (world.silt) world.silt[j] = Math.min(4, world.silt[j] + cut * 4); }
+      if ((H[j] < sea && !DRY[j])) { if (world.silt) world.silt[j] = Math.min(4, world.silt[j] + cut * 4); }
       else H[j] += cut;
     }
   }

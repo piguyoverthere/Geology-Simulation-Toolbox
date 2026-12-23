@@ -17,6 +17,7 @@
 // come back.
 
 import { boxBlur } from '../core/grid.js';
+import { DRY } from './seaReach.js';
 
 export const qualityParams = {
   settle: 0.03,   // share of the silt that settles out each step
@@ -62,7 +63,7 @@ export function addSiltAt(world, x, z, amount, r) {
   const cells = [];
   for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
     const i = zz * N + xx;
-    if ((xx - x) ** 2 + (zz - z) ** 2 <= r * r && world.height[i] < sea) cells.push(i);
+    if ((xx - x) ** 2 + (zz - z) ** 2 <= r * r && (world.height[i] < sea && !DRY[i])) cells.push(i);
   }
   if (!cells.length) return;
   const each = amount / cells.length;
@@ -81,7 +82,7 @@ export function waterQualityStep(world, sea, half, filterOf, sensitivity, pace, 
   const M = world.marine, MG = world.mangrove, SED = world.sediment, p = qualityParams;
   // The water body: the sea and the tidal fringe
   const mask = new Float32Array(n);
-  for (let i = 0; i < n; i++) mask[i] = H[i] < sea + half ? 1 : 0;
+  for (let i = 0; i < n; i++) mask[i] = (H[i] < sea + half && !DRY[i]) ? 1 : 0;
   // Pollution sources (the Pollution source tool): each pours pollutants into the nearest
   // seawater, a little every step, for as long as it's there
   for (const src of world.pollSources || []) {
@@ -91,7 +92,7 @@ export function waterQualityStep(world, sea, half, filterOf, sensitivity, pace, 
       for (let z = Math.max(0, cz - r); z <= Math.min(N - 1, cz + r); z++) {
         for (let x = Math.max(0, cx - r); x <= Math.min(N - 1, cx + r); x++) {
           const i = z * N + x;
-          if (H[i] < sea && (x - cx) ** 2 + (z - cz) ** 2 <= r * r) cells.push(i);
+          if ((H[i] < sea && !DRY[i]) && (x - cx) ** 2 + (z - cz) ** 2 <= r * r) cells.push(i);
         }
       }
     }
@@ -104,7 +105,7 @@ export function waterQualityStep(world, sea, half, filterOf, sensitivity, pace, 
     for (const i of cells) PO[i] = Math.min(4, PO[i] + each);
   }
   // Rivers deliver their muddy load to the sea
-  for (let i = 0; i < n; i++) if (mask[i] && H[i] < sea) SI[i] = Math.min(4, SI[i] + 0.4 * SED[i]);
+  for (let i = 0; i < n; i++) if (mask[i] && (H[i] < sea && !DRY[i])) SI[i] = Math.min(4, SI[i] + 0.4 * SED[i]);
   // Tides and currents mix it about (an average over the water only, so it doesn't leak onto land).
   // Silt is stirred quickly; pollutants creep outward slowly from where they came in, a plume that
   // widens and thins over time (qualityParams.spread)

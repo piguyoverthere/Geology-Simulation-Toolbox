@@ -42,6 +42,7 @@
 // neighbourhood (averaged slope and moisture), and cover is pulled toward the local average. That
 // grows continuous expanses with clean edges instead of a speckle of single-cell groves.
 
+import { updateMesas } from './mesas.js';
 import { createNoise2D, fbm } from '../core/noise.js';
 import { boxBlur } from '../core/grid.js';
 import { FOREST, FOREST_TYPES, forestTypeAt } from './forests.js';
@@ -51,6 +52,7 @@ import { seedFactor } from './seedBank.js';
 import { waterParams } from './water.js';
 import { coastParams } from './coast.js';
 import { civParams } from './civilization.js';
+import { DRY } from './seaReach.js';
 
 export const vegetationParams = {
   growth: 0.03,       // how fast cover moves toward the site's potential per step
@@ -215,7 +217,8 @@ function neighbourhood(world) {
   sample.sort((a, b) => a - b);
   const p = vegetationParams;
   const gentle = Math.max(p.forestSlopeMin, Math.min(p.forestSlopeMax, sample[Math.floor(p.forestShare * (sample.length - 1))]));
-  world.gentleSlope = gentle; // renderer: dry ground gentler than this is desert, steeper is mesa
+  world.gentleSlope = gentle; // renderer: dry ground gentler than this can gather dunes
+  updateMesas(world); // (which dry, steep ground is mesa and which badlands: sim/mesas.js)
   return {
     slope,
     gentle,
@@ -345,7 +348,7 @@ export function exposure(world, i) {
 
 function potential(world, i, f, dbg = null) {
   const h = G.height[i];
-  if (h < G.seaLevel) return G.mangrove && G.mangrove[i] > 0 ? 0.92 * G.mangrove[i] : 0;
+  if (h < G.seaLevel && !DRY[i]) return G.mangrove && G.mangrove[i] > 0 ? 0.92 * G.mangrove[i] : 0;
   const p = vegetationParams;
   const slope = f.slope[i];
 
@@ -568,13 +571,13 @@ export function vegetationStep(world, part = 'all') {
     const ls = (LOOSE[i] = Math.min(1, Math.max(gentle * smoothstep(0.25, 1.0, H[i] - SBASE[i]), (TILL ? TILL[i] : 0) * 0.9, ASH ? Math.min(0.8, ASH[i] * 0.6) : 0)));
     if (ls > 0.25) target = Math.min(target, 0.66 - 0.12 * ls);
     // Salt: 0 dry land, 1 tidal fringe, 2 under the sea
-    const salt = H[i] < highTide ? (H[i] < meanSea ? 2 : 1) : 0;
+    const salt = (H[i] < highTide && !DRY[i]) ? ((H[i] < meanSea && !DRY[i]) ? 2 : 1) : 0;
     // (a swamp remembers it was one, so it keeps its tolerance once the sea comes in)
     if (salt === 0) SW[i] = v > 0.5 && forestTypeAt(world, i) === FOREST.swamp ? 1 : 0;
     const mang = G.mangrove ? G.mangrove[i] : 0;
     let saltKill = false;
     if (salt > 0) {
-      const swampOK = SW[i] && (salt === 1 || H[i] > meanSea - 0.4); // brackish fringe, shallow flooding
+      const swampOK = SW[i] && (salt === 1 || (H[i] > meanSea - 0.4 || DRY[i])); // brackish fringe, shallow flooding
       // (the tide scours the ground between the tide lines bare: only mangroves and swamp forest
       // hold on; grass and shrubs are stripped away)
       const tolerated = Math.max(0.92 * mang, swampOK ? 0.8 : 0);
@@ -584,7 +587,7 @@ export function vegetationStep(world, part = 'all') {
       // Just above high tide, storm surges and storm waves wash over the ground every so often:
       // grass and low scrub only, no forest down to the waterline
       const surgeTop = highTide + 1.2 + Math.max(0, G.surge || 0);
-      if (H[i] < surgeTop && mang < 0.2) {
+      if ((H[i] < surgeTop && !DRY[i]) && mang < 0.2) {
         target = Math.min(target, 0.35 + 0.3 * smoothstep(highTide, surgeTop, H[i]));
         if (v > target + 0.05) saltKill = true; // (salt-water floods kill even old trees)
       }
@@ -635,6 +638,7 @@ export function vegetationStep(world, part = 'all') {
     if (G.landUse && G.landUse[i]) {
       if (G.paved[i] > 0.3) { target = 0; v = Math.min(v, 1 - G.paved[i]); }
       else if (G.landUse[i] === 1) target = Math.min(target, 0.45);
+      else if (G.landUse[i] === 16) target = 0.35; // (an estate's lawns and gardens: mown and watered)
       // (timber plantations: planted and tended, they grow back to full forest wherever trees can)
       // (in dry country, a watered and tended woodlot still grows, if less well)
       else if (G.landUse[i] === 10) target = Math.max(target, target > 0.45 ? 0.85 : 0.75);
@@ -924,7 +928,7 @@ function updateNearWater(world) {
   // or the sea.
   const seaOn = sea !== undefined && sea > -999;
   for (let i = 0; i < D.length; i++) {
-    wet[i] = D[i] > 0.3 || (D[i] > 0.04 && RI && RI[i] > 0) || (seaOn && GH[i] < sea) ? 1 : 0;
+    wet[i] = D[i] > 0.3 || (D[i] > 0.04 && RI && RI[i] > 0) || (seaOn && (GH[i] < sea && !DRY[i])) ? 1 : 0;
   }
   const r = vegetationParams.riparianReach;
   const spread = boxBlur(boxBlur(wet, world.N, r), world.N, r);

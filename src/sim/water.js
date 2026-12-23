@@ -15,6 +15,7 @@
 
 // Pipe directions: 4 sides then 4 diagonals. PIPE weights follow the isotropic 9-point Laplacian
 // (sides 4×, diagonals 1×), scaled so the total conductance matches the old 4-pipe model.
+import { DRY } from './seaReach.js';
 const DX = [-1, 1, 0, 0, -1, 1, -1, 1];
 const DZ = [0, 0, -1, 1, -1, -1, 1, 1];
 const OPP = [1, 0, 3, 2, 7, 6, 5, 4];
@@ -36,6 +37,7 @@ export const waterParams = {
   critSpeed: 0.4,      // flow slower than this cannot lift grains off the bed (Hjulström/Shields threshold)
   maxConcentration: 0.3, // most sediment a unit of water depth can carry
   channelDepth: 2,     // flow this deep carries full capacity; shallower sheet flow carries less
+  channelCut: 1,       // how deep rivers may cut below their banks (× what they need to carry their water: sim/channels.js)
   damping: 0.997,      // flux friction per step: calms sloshing in pools without choking river flow
   erosionEnabled: true,
 };
@@ -54,6 +56,7 @@ export function waterStep(world) {
   const n = N * N;
   if (!tmpSed || tmpSed.length !== n) { tmpSed = new Float32Array(n); dBed = new Float32Array(n); }
   dBed.fill(0);
+  const FLOOR = world._bedFloor && world._bedFloor.length === n ? world._bedFloor : null; // (how deep each bed may go: sim/channels.js)
 
   // 1. Water sources: rain, springs, and the sea acting as a constant-level reservoir
   if (p.rain > 0) {
@@ -73,8 +76,9 @@ export function waterStep(world) {
   }
   const sea = world.seaLevel;
   // The sea holds its surface at sea level (which rises and falls with the tide): flooding the
-  // intertidal zone at high tide and letting it drain at low tide
-  for (let i = 0; i < n; i++) if (B[i] < sea) D[i] = sea - B[i];
+  // intertidal zone at high tide and letting it drain at low tide. (Only where it can get to: a basin
+  // inland that dips below sea level fills with its own rain and rivers, not the sea: seaReach.js)
+  for (let i = 0; i < n; i++) if (B[i] < sea && !DRY[i]) D[i] = sea - B[i];
 
   // 2. Outflow flux through the 8 virtual pipes
   const k = dt * p.gravity;
@@ -192,7 +196,8 @@ export function waterStep(world) {
         if (cap > S[i]) {
           // Never dig below the lowest neighbour: a channel keeps running downhill instead of
           // hollowing out a pit (pit → slowdown → lip → pool is how slopes turn into stairs)
-          const room = Math.max(0, B[i] - lowest) * 0.5;
+          // (and never deeper below its banks than it needs to carry its water)
+          const room = Math.max(0, B[i] - (FLOOR && FLOOR[i] > lowest ? FLOOR[i] : lowest)) * 0.5;
           const amt = Math.min(p.erode * (cap - S[i]) * dt * world.erodibilityAt(B[i], i), 0.05, room);
           dBed[i] -= amt;
           S[i] += amt;

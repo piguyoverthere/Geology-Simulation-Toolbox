@@ -25,6 +25,7 @@ import { boxBlur } from '../core/grid.js';
 import { climateParams, seasonParams } from './climate.js';
 import { updateWind } from './wind.js';
 import { spawnStormAt } from './weather.js';
+import { DRY } from './seaReach.js';
 
 export const oceanParams = {
   currents: 1,   // strength of the tidal currents (0 = still water)
@@ -47,13 +48,13 @@ export function startGreatStorm(world) {
   if (sea === undefined || sea < -999) return null;
   // Where the land is (its middle), and the open sea upwind of it (the storm comes in off the ocean)
   let lx = 0, lz = 0, ln = 0;
-  for (let i = 0; i < n; i += 7) if (H[i] >= sea) { lx += i % N; lz += (i / N) | 0; ln++; }
+  for (let i = 0; i < n; i += 7) if ((H[i] >= sea || DRY[i])) { lx += i % N; lz += (i / N) | 0; ln++; }
   if (!ln) return null;
   lx /= ln; lz /= ln;
   let best = -1, bestD = -1;
   for (let k = 0; k < 400; k++) {
     const i = (Math.random() * n) | 0;
-    if (H[i] >= sea - 4) continue;
+    if ((H[i] >= sea - 4 || DRY[i])) continue;
     const d = Math.hypot((i % N) - lx, ((i / N) | 0) - lz);
     if (d > bestD) { bestD = d; best = i; }
   }
@@ -119,7 +120,7 @@ function openSeaDistance(world, sea) {
   const N = world.N, n = N * N, H = world.height;
   // Recompute when the sea or the coastline moves noticeably (cheap check on a sample)
   let sig = Math.round(sea * 4);
-  for (let k = 0; k < 400; k++) { const i = (k * 2654435761) % n >>> 0; if (H[i] < sea) sig = (sig * 31 + i) | 0; }
+  for (let k = 0; k < 400; k++) { const i = (k * 2654435761) % n >>> 0; if ((H[i] < sea && !DRY[i])) sig = (sig * 31 + i) | 0; }
   if (distCache && distCache.key === sig && distCache.N === N) return distCache.dist;
   const dist = new Float32Array(n).fill(1e9);
   const q = new Int32Array(n);
@@ -127,14 +128,14 @@ function openSeaDistance(world, sea) {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     if (x > 0 && z > 0 && x < N - 1 && z < N - 1) continue;
     const i = z * N + x;
-    if (H[i] < sea) { dist[i] = 0; q[tail++] = i; }
+    if ((H[i] < sea && !DRY[i])) { dist[i] = 0; q[tail++] = i; }
   }
   while (head < tail) {
     const i = q[head++], x = i % N, z = (i / N) | 0, d = dist[i] + 1;
-    if (x > 0 && H[i - 1] < sea && dist[i - 1] > d) { dist[i - 1] = d; q[tail++] = i - 1; }
-    if (x < N - 1 && H[i + 1] < sea && dist[i + 1] > d) { dist[i + 1] = d; q[tail++] = i + 1; }
-    if (z > 0 && H[i - N] < sea && dist[i - N] > d) { dist[i - N] = d; q[tail++] = i - N; }
-    if (z < N - 1 && H[i + N] < sea && dist[i + N] > d) { dist[i + N] = d; q[tail++] = i + N; }
+    if (x > 0 && (H[i - 1] < sea && !DRY[i - 1]) && dist[i - 1] > d) { dist[i - 1] = d; q[tail++] = i - 1; }
+    if (x < N - 1 && (H[i + 1] < sea && !DRY[i + 1]) && dist[i + 1] > d) { dist[i + 1] = d; q[tail++] = i + 1; }
+    if (z > 0 && (H[i - N] < sea && !DRY[i - N]) && dist[i - N] > d) { dist[i - N] = d; q[tail++] = i - N; }
+    if (z < N - 1 && (H[i + N] < sea && !DRY[i + N]) && dist[i + N] > d) { dist[i + N] = d; q[tail++] = i + N; }
   }
   distCache = { key: sig, N, dist };
   return dist;
@@ -215,7 +216,7 @@ export function oceanStep(world, sea, half, exposure, Tw, tidePeriod) {
   const U = world.curU, V = world.curV, SAL = world.salinity, PL = world.plankton, OX = world.oxygen;
   const ICE = world.seaIce, SURF = world.surf, SW = world.stormWave;
   const mask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) mask[i] = H[i] < sea + half ? 1 : 0;
+  for (let i = 0; i < n; i++) mask[i] = (H[i] < sea + half && !DRY[i]) ? 1 : 0;
 
   const WIND = updateWind(world);
 
@@ -354,7 +355,7 @@ export function oceanStep(world, sea, half, exposure, Tw, tidePeriod) {
   // Seawater freezes at about −1.9 °C, fresher water closer to 0 °C; sheltered, shallow water
   // freezes first and open, wavy water last
   for (let i = 0; i < n; i++) {
-    if (!(H[i] < sea)) { ICE[i] = 0; continue; }
+    if (!((H[i] < sea && !DRY[i]))) { ICE[i] = 0; continue; }
     const depth = sea - H[i];
     const freeze = -1.9 * SAL[i];
     const shelter = 1 - Math.min(1, exposure[i] * 1.6);

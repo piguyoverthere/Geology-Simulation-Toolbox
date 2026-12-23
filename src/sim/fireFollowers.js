@@ -23,6 +23,7 @@
 
 import { boxBlur } from '../core/grid.js';
 import { ecoParams } from './ecology.js';
+import { DRY } from './seaReach.js';
 
 const seaOf = (w) => (w.meanSea !== undefined && w.meanSea > -999 ? w.meanSea : -1e9);
 let label = null, queue = null;
@@ -34,7 +35,7 @@ function ensure(world) {
     // (a seed bank under dry, open ground and scrub to start with)
     world.poppySeeds = new Float32Array(n);
     const V = world.vegetation, sea = seaOf(world);
-    for (let i = 0; i < n; i++) if (world.height[i] >= sea && V[i] > 0.15 && V[i] < 0.85) world.poppySeeds[i] = 0.35;
+    for (let i = 0; i < n; i++) if ((world.height[i] >= sea || DRY[i]) && V[i] > 0.15 && V[i] < 0.85) world.poppySeeds[i] = 0.35;
   }
 }
 
@@ -56,7 +57,7 @@ export function fireFollowerStep(world) {
   label.fill(0);
   let next = 0;
   for (let s = 0; s < n; s++) {
-    if (label[s] || B[s] < 0.15 || H[s] < sea) continue;
+    if (label[s] || B[s] < 0.15 || (H[s] < sea && !DRY[s])) continue;
     next++;
     let head = 0, tail = 0, burning = false;
     queue[tail++] = s; label[s] = next;
@@ -64,7 +65,7 @@ export function fireFollowerStep(world) {
       const i = queue[head++], x = i % N, z = (i - x) / N;
       if (F[i] > 0) burning = true;
       const nb = [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, z > 0 ? i - N : -1, z < N - 1 ? i + N : -1];
-      for (const j of nb) if (j >= 0 && !label[j] && B[j] >= 0.15 && H[j] >= sea) { label[j] = next; queue[tail++] = j; }
+      for (const j of nb) if (j >= 0 && !label[j] && B[j] >= 0.15 && (H[j] >= sea || DRY[j])) { label[j] = next; queue[tail++] = j; }
     }
     if (burning) continue; // (still burning: wait until it is out to know how big it was)
     const size = tail, sm = smallness(size);
@@ -85,7 +86,7 @@ export function fireFollowerStep(world) {
   // --- The fire followers grow, spread and fade ---
   const seedRain = boxBlur(FW, N, 6);
   for (let i = 0; i < n; i++) {
-    if (H[i] < sea || F[i] > 0) { FW[i] *= 0.5; FP[i] *= 0.5; continue; }
+    if ((H[i] < sea && !DRY[i]) || F[i] > 0) { FW[i] *= 0.5; FP[i] *= 0.5; continue; }
     const su = SU[i];
     // (the burn greens over: shrubs and trees shade the followers out)
     const open = 1 - Math.max(0, Math.min(1, (V[i] - 0.55) / 0.3));

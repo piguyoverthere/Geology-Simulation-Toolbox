@@ -31,6 +31,7 @@ import { createNoise2D, fbm } from '../core/noise.js';
 import { simYear } from './crustAge.js';
 import { climateParams } from './climate.js';
 import { logPop, logPopEvent } from './popLog.js';
+import { DRY } from './seaReach.js';
 
 export const ERUPTION_TYPES = {
   basaltic: {
@@ -792,7 +793,7 @@ function eruptionPollution(world, ev, dt) {
     if (e >= 1) continue;
     const f = (1 - e) * (1 - e) * strength * share, i = z * N + x;
     AP[i] = Math.min(3, AP[i] + 1.2 * f);
-    if (H[i] < sea && (!world.openSea || world.openSea[i])) { world.pollution[i] = Math.min(4, world.pollution[i] + 0.6 * f); world.silt[i] = Math.min(4, world.silt[i] + 1.5 * f); }
+    if ((H[i] < sea && !DRY[i]) && (!world.openSea || world.openSea[i])) { world.pollution[i] = Math.min(4, world.pollution[i] + 0.6 * f); world.silt[i] = Math.min(4, world.silt[i] + 1.5 * f); }
     else if (D[i] > 0.05) RP[i] = Math.min(3, RP[i] + 2 * f);
     else SS[i] = Math.min(1, SS[i] + 0.25 * f);
   }
@@ -807,7 +808,7 @@ function eruptionPollution(world, ev, dt) {
 export function ashIntoWater(world, i, thick) {
   if (thick <= 0) return;
   const sea = world.meanSea, H = world.height;
-  if (sea !== undefined && sea > -999 && H[i] < sea && (!world.openSea || world.openSea[i])) {
+  if (sea !== undefined && sea > -999 && (H[i] < sea && !DRY[i]) && (!world.openSea || world.openSea[i])) {
     ensureQuality(world);
     world.silt[i] = Math.min(4, world.silt[i] + thick * 25);
     world.pollution[i] = Math.min(1, world.pollution[i] + thick * 3);
@@ -856,7 +857,7 @@ function depositRock(world, i, thick, rock) {
 function underWater(world, i) {
   if (world.water[i] > 0.3) return true;
   const sea = world.meanSea, O = world.openSea;
-  return sea !== undefined && sea > -999 && world.height[i] < sea - 0.3 && !!(O && O.length === world.height.length && O[i]);
+  return sea !== undefined && sea > -999 && (world.height[i] < sea - 0.3 && !DRY[i]) && !!(O && O.length === world.height.length && O[i]);
 }
 
 /** How deep the water over cell i is (the open sea's, or what stands on it). */

@@ -13,6 +13,7 @@
 import { classifyBiome } from '../render/biomes.js';
 import { SPECIES, treeShares, steadyCover } from './species.js';
 import { seasonParams } from './climate.js';
+import { DRY } from './seaReach.js';
 
 export const CAUSES = {
   eruption: { label: 'Eruptions (lava, ash, blasts)', color: '#d0532c' },
@@ -63,7 +64,7 @@ function causeAt(world, i, s, k) {
   if ((world.fire && world.fire[i] > 0) || (world.burnt && world.burnt[i] > 0.05) || (world.burnDepth && world.burnDepth[i] > 0.02)) return 'fire';
   if (world.ice && world.ice[i] > 0.05) return 'ice';
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
-  if (world.height[i] < sea + 0.6 || (world.beachSand && world.beachSand[i] > 0.3)) return 'sea';
+  if ((world.height[i] < sea + 0.6 && !DRY[i]) || (world.beachSand && world.beachSand[i] > 0.3)) return 'sea';
   if (LU && (LU[i] === 10 || S.lu[k] === 10)) return 'logging';
   if (LU && (LU[i] || S.lu[k])) return 'civ';
   if (Math.abs(world.height[i] - S.h[k]) > 0.8) return 'slide';
@@ -155,12 +156,12 @@ export function ledgerStep(world) {
   const dt = Math.max(0, Math.min(5, time - (S.lastTime ?? time)));
   S.lastTime = time;
   let land = 0;
-  for (let k = 0; k < S.cells.length; k++) if (H[S.cells[k]] >= sea) land++;
+  for (let k = 0; k < S.cells.length; k++) if ((H[S.cells[k]] >= sea || DRY[S.cells[k]])) land++;
   const unit = 1 / Math.max(1, land);
   const sh = new Float32Array(K), LU = world.landUse;
   for (let k = 0; k < S.cells.length; k++) {
     const i = S.cells[k];
-    const onLand = H[i] >= sea;
+    const onLand = (H[i] >= sea || DRY[i]);
     const x = i % N;
     const gx = (H[x < N - 1 ? i + 1 : i] - H[x > 0 ? i - 1 : i]) * 0.5, gz = (H[i + N < n ? i + N : i] - H[i - N >= 0 ? i - N : i]) * 0.5;
     const b = onLand ? classifyBiome(world, i, Math.sqrt(gx * gx + gz * gz), true) : null;
@@ -216,7 +217,7 @@ export function speciesClimate(world, id) {
   const r = { cold: 0, warm: 0, dry: 0, wet: 0, ok: 0, land: 0 };
   for (let z = 1; z < N; z += 4) for (let x = 1; x < N; x += 4) {
     const i = z * N + x;
-    if (H[i] < sea) continue;
+    if ((H[i] < sea && !DRY[i])) continue;
     r.land++;
     const T = TT[i], m = MM[i];
     if (T < s.temp[0] - 1.5 || (s.cold !== undefined && T < s.cold)) r.cold++;

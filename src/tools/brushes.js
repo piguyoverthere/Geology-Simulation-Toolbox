@@ -20,6 +20,7 @@ import { thermalStep } from '../sim/thermal.js';
 import { addWater } from '../sim/water.js';
 import { startEruption, startIntrusion, volcanoSettings } from '../sim/volcanism.js';
 import { startFault, faultSettings } from '../sim/tectonics.js';
+import { DRY } from '../sim/seaReach.js';
 
 const detailNoise = createNoise2D(777);
 
@@ -524,7 +525,7 @@ export const TOOLS = {
       ensureOcean(world);
       const I = world.seaIce, k = strength * 1.5 * dt;
       forEachCell(world, x, z, radius, (i, w) => {
-        if (world.height[i] < world.meanSea) I[i] = Math.max(0, Math.min(1.5, I[i] + (invert ? -1 : 1) * k * w));
+        if ((world.height[i] < world.meanSea && !DRY[i])) I[i] = Math.max(0, Math.min(1.5, I[i] + (invert ? -1 : 1) * k * w));
       });
       world.dirty = true;
     },
@@ -539,7 +540,7 @@ export const TOOLS = {
       const sea = world.meanSea + (world.tide || 0) + world.surge, prev = world.seaLevel;
       const H = world.height, D = world.water;
       for (let i = 0; i < D.length; i++) {
-        if (H[i] < sea) D[i] = sea - H[i];
+        if ((H[i] < sea && !DRY[i])) D[i] = sea - H[i];
         else if (H[i] < prev && Math.abs(H[i] + D[i] - prev) < 0.5) D[i] = 0;
       }
       world.seaLevel = sea;
@@ -640,7 +641,7 @@ TOOLS.fireFlowers = {
     for (const key of ['fireweed', 'firePoppy', 'poppySeeds', 'burnSuit', 'burnSize']) if (!world[key] || world[key].length !== n) world[key] = new Float32Array(n);
     const k = Math.min(1, strength * 2 * dt), H = world.height, sea = seaOn(world) ? world.meanSea : -1e9;
     forEachCell(world, x, z, radius, (i, w) => {
-      if (H[i] < sea) return;
+      if ((H[i] < sea && !DRY[i])) return;
       if (invert) { const c = 1 - Math.min(1, k * w * 2); world.fireweed[i] *= c; world.firePoppy[i] *= c; world.poppySeeds[i] *= c; return; }
       world.poppySeeds[i] = Math.min(1, world.poppySeeds[i] + k * w);
       // (on fire-follower ground they come up at once: fireweed, and the poppies if it's freshly burnt)
@@ -661,7 +662,7 @@ TOOLS.fungiTool = {
     ensureFungi(world);
     const FG = world.fungi, IN = world.inoculum, H = world.height, sea = seaOn(world) ? world.meanSea : -1e9, k = Math.min(1, strength * 2 * dt);
     forEachCell(world, x, z, radius, (i, w) => {
-      if (H[i] < sea) return;
+      if ((H[i] < sea && !DRY[i])) return;
       if (invert) { const c = 1 - Math.min(1, k * w * 2); FG[i] *= c; IN[i] *= c; return; }
       IN[i] = Math.min(1, IN[i] + k * w);
       if (world.vegetation[i] > 0.05) FG[i] = Math.min(1, FG[i] + k * w * 0.8);
@@ -709,7 +710,7 @@ TOOLS.groundwater = {
     ensureGroundwater(world);
     const G = world.groundwater, H = world.height, sea = seaOn(world) ? world.meanSea : -1e9, k = Math.min(1, strength * 1.5 * dt);
     forEachCell(world, x, z, radius, (i, w) => {
-      if (H[i] < sea) return;
+      if ((H[i] < sea && !DRY[i])) return;
       G[i] = invert ? Math.max(0, G[i] - k * w) : Math.min(1, G[i] + k * w);
     });
     world.dirty = true;
@@ -722,10 +723,10 @@ TOOLS.fish = {
   apply({ world, x, z, radius, strength, dt, invert }) {
     if (!seaOn(world)) return;
     const n = world.N * world.N, H = world.height, sea = world.meanSea;
-    if (!world.fishStock || world.fishStock.length !== n) { world.fishStock = new Float32Array(n); for (let i = 0; i < n; i++) world.fishStock[i] = H[i] < sea ? 0.9 : 0; }
+    if (!world.fishStock || world.fishStock.length !== n) { world.fishStock = new Float32Array(n); for (let i = 0; i < n; i++) world.fishStock[i] = (H[i] < sea && !DRY[i]) ? 0.9 : 0; }
     const FS = world.fishStock, k = Math.min(1, strength * 1.5 * dt);
     forEachCell(world, x, z, radius, (i, w) => {
-      if (H[i] >= sea) return;
+      if ((H[i] >= sea || DRY[i])) return;
       FS[i] = invert ? Math.max(0, FS[i] - k * w) : Math.min(1, FS[i] + k * w);
     });
     world.dirty = true;
@@ -900,13 +901,13 @@ TOOLS.road = {
   help: 'Drag from one point to another to build a road: the hills along the route are terraced to an even grade (cut and fill), it is paved, and rivers are bridged. Towns grow out along their roads where the land suits. Hold Shift while dragging to tear up the road along the line instead.',
   place({ world, invert }, a, b) {
     ensureCiv(world);
-    if (!invert) { buildRoad(world, [a, b]); return; }
+    if (!invert) { buildRoad(world, [a, b], null, { keep: true }); return; }
     const N = world.N, len = Math.hypot(b.x - a.x, b.z - a.z);
     for (let k = 0; k <= len * 2; k++) {
       const x = Math.round(a.x + ((b.x - a.x) * k) / (len * 2 || 1)), z = Math.round(a.z + ((b.z - a.z) * k) / (len * 2 || 1));
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const i = (z + dz) * N + x + dx;
-        if (i >= 0 && i < N * N && world.landUse[i] === 3) { world.landUse[i] = 0; world.paved[i] = 0; if (world.roadCore) world.roadCore[i] = 0; }
+        if (i >= 0 && i < N * N && world.landUse[i] === 3) { world.landUse[i] = 0; world.paved[i] = 0; if (world.roadCore) world.roadCore[i] = 0; if (world.roadKeep) world.roadKeep[i] = 0; }
       }
     }
     world.dirty = true;

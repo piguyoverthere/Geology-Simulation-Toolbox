@@ -1,6 +1,7 @@
 // Biomes: what the land surface looks like, decided by plant cover, soil water, slope and height.
 // The Natural view blends between them smoothly; the Biomes view shows the hard categories.
 
+import { COAST_BIOMES, coastBiomeAt } from '../sim/coastBiomes.js';
 import { FOREST_TYPES, forestTypeAt } from '../sim/forests.js';
 import { climateParams, snowAt, treeLineTemp } from '../sim/climate.js';
 import { SUCCESSION, successionStage, exposure } from '../sim/vegetation.js';
@@ -12,6 +13,7 @@ const forestBiomes = Object.fromEntries(FOREST_TYPES.map((f) => [f.id, { label: 
 /** Colours are sRGB 0..1. Order is the legend order. */
 export const BIOMES = {
   ...forestBiomes,
+  ...COAST_BIOMES,
   fen:       { label: 'Fen (filling pond)', color: [0.50, 0.58, 0.36], help: 'A pond or wet hollow filling in: a mat of sedges and bog moss creeps out over the still water from the shore, floating at first, and the peat it lays down fills the pond. In time the peat lifts the surface out of reach of the ground water and it becomes a bog.' },
   bog:       { label: 'Peat bog',  color: [0.55, 0.47, 0.33], help: 'A raised bog: metres of peat built up from sphagnum moss over thousands of years on cool, flat, waterlogged ground, with dwarf shrubs, cotton grass and a few stunted trees. It holds its own water, so it lasts, and it stores huge amounts of carbon. Drained, it dries out, rots away (giving its carbon off) and turns to heath shrubland.' },
   wetland:   { label: 'Wetland',   color: [0.27, 0.40, 0.31], help: 'Flat, waterlogged ground beside rivers and lakes: marsh and swamp.' },
@@ -20,7 +22,8 @@ export const BIOMES = {
   desert:    { label: 'Sand sea (dunes)', color: [0.88, 0.78, 0.48], help: 'An erg: dunes of loose, wind-blown sand with almost nothing growing. Much rarer than the picture of a desert suggests \u2014 only about a fifth of the hot deserts \u2014 and only on the flattest, driest, lowest ground, where the wind has gathered the sand. Erodes and drifts easily.' },
   rockdesert: { label: 'Rocky desert', color: [0.64, 0.55, 0.43], help: 'The usual desert: hamada and reg \u2014 bare rock, and pavements of wind-polished gravel and stones left behind once the fine dust and sand blew away, with a few hardy shrubs in the washes. Most hot desert looks like this, not like dunes.' },
   sagebrush: { label: 'Sagebrush steppe', color: [0.60, 0.64, 0.52], help: 'Cold desert and semi-desert: grey-green sagebrush and saltbush with bunchgrass between, on dry ground with cold, often snowy winters \u2014 the Great Basin, the high plateaus and the steppes of continental interiors. Burns readily in dry summers; cheatgrass makes that worse.' },
-  mesa:      { label: 'Mesa',      color: [0.78, 0.42, 0.24], help: 'Dry, steep ground: bare banded red rock, like mesas and badlands.' },
+  mesa:      { label: 'Mesa',      color: [0.78, 0.42, 0.24], help: 'A flat-topped hill with cliffs round it (a small one is a butte): a leftover of a plateau. It forms only where the rock lies in level layers with a hard one on top of softer ones, in dry country. The soft rock wears back, the hard cap breaks off in a cliff, and the plateau is eaten away into separate tables, all of one height.' },
+  badlands:  { label: 'Badlands',  color: [0.74, 0.62, 0.52], help: 'Dry, steep ground on soft rock (shale, volcanic ash) with hardly a plant on it: every storm cuts it into a maze of gullies and sharp ridges.' },
   barren:    { label: 'Barren',    color: [0.55, 0.43, 0.30], help: 'Bare soil and rock: recently eroded, buried or too steep to grow on.' },
   krummholz: { label: 'Krummholz', color: [0.19, 0.29, 0.20], help: 'The crooked wood: the last trees below the tree line, stunted by wind and cold. Every shoot that climbs above the winter snow is killed by frost and blown grit, so they grow outward instead of upward \u2014 knee-high thickets flagged downwind, bent flat over the rock, often centuries old. They give way upward to alpine meadow and tundra, and downward to ordinary forest in the sheltered gullies.' },
   alpine:    { label: 'Alpine meadow', color: [0.49, 0.63, 0.39], help: 'Treeless herb and grass meadow above the forest, and on the raw ground a glacier has left \u2014 moraine and outwash gravel, stony and free-draining with no soil in it yet. Grasses, sedges, cushion plants and dwarf willow live on it; trees cannot root in it for a very long time.' },
@@ -61,13 +64,14 @@ export const BIOMES = {
   harbor:    { label: 'Harbour',   color: [0.50, 0.40, 0.30], help: 'A coastal town\'s docks: home to its fishing boats, which also carry settlers across the water.' },
   industry:  { label: 'Industrial area', color: [0.42, 0.45, 0.50], help: 'A town\'s industry on the water\'s edge: mass-paved, pouring pollution into the water beside it and down the rivers on a very large scale.' },
   towncenter: { label: 'Town centre', color: [0.45, 0.44, 0.44], help: 'A town\'s downtown: entirely paved, solid streets, squares and buildings, sprawling out from its centre as it grows.' },
+  estate:    { label: 'Beachfront estate', color: [0.80, 0.74, 0.62], help: 'Houses in their own grounds, on small lots all much the same size, each at the end of a short private driveway: they gather on flat land along the coast, on streets laid out in blocks. A coastal town gives more land to them than to anything but its fields.' },
   town:      { label: 'Town',      color: [0.62, 0.52, 0.48], help: 'Paved streets and buildings: flat, sealed ground where nothing grows.' },
   snow:      { label: 'Snow',      color: [0.95, 0.96, 0.98], help: 'Below freezing with enough moisture, on slopes gentle enough to hold snow.' },
   beach:     { label: 'Sand beach', color: [0.90, 0.83, 0.62], help: 'Sand the waves have laid down: bare ground within reach of the tide and storm surges, where sand gathers on gentle shores; and grassland the sea once covered, its turf stripped (out of the water again it stays beach for decades, then dune grass creeps back and it slowly turns back into grassland).' },
   mudflat:   { label: 'Mudflat', color: [0.46, 0.41, 0.33], help: 'Bare mud within reach of the tide and storm surges, on flat, sheltered shores: floods and drains with every tide.' },
   shingle:   { label: 'Shingle beach', color: [0.60, 0.58, 0.54], help: 'Pebbles and cobbles within reach of the tide and storm surges, on steeper or exposed shores with little sand (black boulders where the rock is basalt).' },
   seacliff:  { label: 'Sea cliff', color: [0.50, 0.46, 0.42], help: 'A steep rock face the waves are undercutting: it retreats as they erode it.' },
-  breakwater: { label: 'Breakwater', color: [0.52, 0.52, 0.50], help: 'A long mound of boulders piled up out at sea off a busy waterfront, a little above high tide, to break the waves before they reach the harbour. The water behind it is calm: the shore erodes less and sand builds up.' },
+  breakwater: { label: 'Breakwater or jetty', color: [0.52, 0.52, 0.50], help: 'A long mound of boulders piled up out at sea off a busy waterfront, a little above high tide, to break the waves before they reach the harbour. The water behind it is calm: the shore erodes less and sand builds up.' },
   dock:      { label: 'Dock (pier)', color: [0.46, 0.40, 0.34], help: 'A paved deck built out over the water from a town\'s waterfront, deep water dredged on both sides for ships to tie up.' },
 };
 
@@ -115,6 +119,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (world.landUse && world.landUse[i] === 12) return 'spoil';
   if (world.landUse && world.landUse[i] === 13) return 'dock';
   if (world.landUse && world.landUse[i] === 14) return 'breakwater';
+  if (world.landUse && world.landUse[i] === 16) return 'estate';
   if (world.landUse && world.landUse[i] === 4 && world.paved[i] > 0.5) return 'industry';
   if (world.landUse && world.landUse[i] === 2 && world.townCore && world.townCore[i]) return 'towncenter';
   if (world.landUse && world.landUse[i] === 2 && world.paved[i] > 0.5) return 'town';
@@ -147,6 +152,8 @@ export function classifyBiome(world, i, slope, noSnow = false) {
     }
   }
   if (world.dune && world.dune[i] > 0.3 && v <= 0.66) return 'dunes';
+  const byTheSea = coastBiomeAt(world, i, slope, v, soil, T); // (sim/coastBiomes.js)
+  if (byTheSea === 'saltMarsh' || byTheSea === 'fogDesert') return byTheSea;
   // Ground on its way back from bare: weeds, perennials, heather, then brush (or dwarf mats high up)
   if (world.deadWood && world.deadWood[i] > 0.4 && v > 0.15) return 'snags';
   if (world.riparian && world.riparian[i] > 0.35 && v > 0.5 && (world.moisture ? world.moisture[i] < 0.45 : soil < 0.5)) return 'riparian';
@@ -154,6 +161,7 @@ export function classifyBiome(world, i, slope, noSnow = false) {
   if (world.avalanche && world.avalanche[i] > 0.2 && v > 0.2 && v < 0.66) return 'avalancheChute';
   if (world.beaverPond && world.beaverPond[i] > 0.25 && v > 0.25 && v < 0.7 && world.water[i] < 0.15) return 'beaverMeadow';
   if (world.invWeed && world.invWeed[i] > 0.4 && v > 0.1 && v < 0.62) return 'invweeds';
+  if (byTheSea) return byTheSea;
   const st = successionStage(world, i);
   if (st >= 0 && st < SUCCESSION.length - 1) {
     const id = SUCCESSION[st].id;
@@ -180,10 +188,14 @@ export function classifyBiome(world, i, slope, noSnow = false) {
     return 'grassland';
   }
   if (v > 0.25 && soil >= DRY_SOIL) return cold > 0.5 ? 'sagebrush' : 'shrubland';
-  // Desert vs mesa is decided by the lie of the land around, not one cell, so each forms whole regions
+  // Desert is judged by the lie of the land around, not one cell, so it forms whole regions
   const stand = world.standSlope ? world.standSlope[i] : slope;
   if (soil < DRY_SOIL) {
-    if (stand >= world.gentleSlope * 1.1) return 'mesa';
+    // (steep and dry is not enough for a mesa: level layers with a hard cap, sim/mesas.js)
+    const mk = world.mesaKind ? world.mesaKind[i] : 0;
+    if (mk === 1) return 'mesa';
+    if (mk === 2) return 'badlands';
+    if (stand >= world.gentleSlope * 1.1) return cold > 0.5 && v > 0.08 ? 'sagebrush' : 'rockdesert';
     // Cold dry country is sagebrush wherever anything grows at all
     if (cold > 0.5 && v > 0.08) return 'sagebrush';
     // Dunes only where the sand has gathered; everywhere else, rock and gravel

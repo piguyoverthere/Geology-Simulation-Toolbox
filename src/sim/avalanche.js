@@ -1,3 +1,4 @@
+import { DRY } from './seaReach.js';
 // Avalanches, and the chutes they cut through the forest.
 //
 // Deep snow on a steep slope lets go now and then and runs down the fall line, snapping the trees
@@ -32,7 +33,7 @@ export function avalancheStep(world) {
   for (let t = 0; t < tries; t++) {
     const x = 2 + ((Math.random() * (N - 4)) | 0), z = 2 + ((Math.random() * (N - 4)) | 0);
     const i = z * N + x;
-    if (S[i] < p.minSnow || H[i] < sea) continue;
+    if (S[i] < p.minSnow || (H[i] < sea && !DRY[i])) continue;
     const gx = (H[i + 1] - H[i - 1]) * 0.5, gz = (H[i + N] - H[i - N]) * 0.5;
     const slope = Math.sqrt(gx * gx + gz * gz);
     if (slope < 0.45 || slope > 2.5) continue; // (too gentle to run; too steep to hold snow at all)

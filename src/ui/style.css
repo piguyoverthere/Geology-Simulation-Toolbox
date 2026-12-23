@@ -389,6 +389,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .tb-disease.chosen { border-color: var(--accent); }
 
 /* Fire history (Climate → Wildfire) and the names of big fires on the map */
+.tb-road-list { margin: 6px 0; }
+.tb-road { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+.tb-road-go { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tb-road-go:hover, .tb-road-go:focus-visible { border-color: var(--accent); }
+.tb-road-go small, .tb-park summary small { color: var(--muted); white-space: nowrap; }
+.tb-park { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 4px 8px; }
+.tb-park summary { cursor: pointer; }
+.tb-park summary .tb-animal-name { margin-right: 8px; }
+.tb-park .tb-park-rules { margin: 6px 0; }
+.tb-park .tb-clear-row { flex-wrap: wrap; }
 .tb-fire-list { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; }
 .tb-fire { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
 .fire-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none;

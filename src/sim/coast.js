@@ -31,6 +31,7 @@ import { climateParams, seasonParams, seasonalRain } from './climate.js';
 import { ROCK_INDEX } from '../core/rocks.js';
 import { waterQualityStep, addSilt, ensureQuality } from './waterQuality.js';
 import { oceanStep, ensureOcean } from './ocean.js';
+import { DRY, updateSeaReach } from './seaReach.js';
 
 export const coastParams = {
   tideRange: 1.5,     // height between low and high tide
@@ -164,8 +165,10 @@ export function coastStep(world) {
   if (sea === undefined || sea < -999) {
     world.shore.fill(-1); world.marine.fill(-1); world.coastal.fill(0); world.dune.fill(0);
     world.seasonScale = null;
+    updateSeaReach(world);
     return;
   }
+  updateSeaReach(world); // (basins the sea can't reach stay land)
   const p = coastParams, half = 0.5 * p.tideRange;
   const SAND = world.sand, SH = world.shore, SET = world.shoreSet, M = world.marine, CO = world.coral;
   // Open water around each spot: how exposed it is to waves (bays are sheltered, headlands exposed).
@@ -250,7 +253,7 @@ export function coastStep(world) {
     for (let x = 1; x < N - 1; x++) {
       const i = z * N + x, h = H[i];
       // --- Ocean: biome by temperature and depth ---
-      if (h < sea - half) {
+      if (h < sea - half && !DRY[i]) {
         const depth = sea - h;
         let m;
         // (each spot's own limits differ a little: currents, shade, upwelling)
@@ -315,7 +318,7 @@ export function coastStep(world) {
       if (RB[i] > 0) { SAND[i] = Math.min(3, SAND[i] + 0.05 * RB[i]); RB[i] *= 0.9; if (RB[i] < 0.01) RB[i] = 0; }
       CO[i] *= 0.95;
       // --- Shore: land within reach of the waves (up to a little above high tide) ---
-      if (h > sea + half + 2.5 + Math.max(0, world.surge || 0) || nearSea[i] <= 0) { SH[i] = -1; continue; } // (up to where storm surges reach)
+      if (h > sea + half + 2.5 + Math.max(0, world.surge || 0) || nearSea[i] <= 0 || DRY[i]) { SH[i] = -1; continue; } // (up to where storm surges reach)
       const gx = (H[i + 1] - H[i - 1]) * 0.5, gz = (H[i + N] - H[i - N]) * 0.5;
       const slope = Math.sqrt(gx * gx + gz * gz);
       const ex = exposure[i];
@@ -406,7 +409,7 @@ export function coastStep(world) {
   const blown = C.blown;
   for (let i = 0; i < n; i++) {
     const h = H[i];
-    const low = h > sea + half && h < sea + half + 8 ? 1 : 0;
+    const low = !DRY[i] && h > sea + half && h < sea + half + 8 ? 1 : 0;
     world.dune[i] = low * Math.min(1, blown[i] * 12);
   }
   // Salt spray: the sea wind drives spray a few cells inland, so the first stretch of land behind
@@ -415,7 +418,7 @@ export function coastStep(world) {
   if (!world.spray || world.spray.length !== n) { world.spray = new Float32Array(n); world.sandy = new Float32Array(n); }
   const sandNear = C.sandNear;
   for (let i = 0; i < n; i++) {
-    if (H[i] < sea) { world.spray[i] = 0; world.sandy[i] = 0; continue; }
+    if ((H[i] < sea && !DRY[i])) { world.spray[i] = 0; world.sandy[i] = 0; continue; }
     const wind = world.wind ? Math.min(1.3, world.wind[i] + 0.2) / 1.3 : 0.7;
     world.spray[i] = Math.min(1, nearSea[i] * 2.5) * (0.35 + 0.65 * wind);
     world.sandy[i] = Math.min(1, Math.max(world.dune[i], SH[i] === SHORE.sand ? Math.min(1, SAND[i] * 0.7) : 0, sandNear[i] * 0.8, world.beachSand && (!world.beachType || world.beachType[i] === SHORE.sand) ? world.beachSand[i] : 0));
@@ -431,7 +434,7 @@ export function coastStep(world) {
     if (warm > 0) {
       if (SH[i] === SHORE.mudflat) target = warm;
       else if (SH[i] === SHORE.sand && exposure[i] < 0.3) target = 0.6 * warm;
-      else if (h < sea - half && h > sea - half - 1.2 && exposure[i] < 0.75 && i > N && i < n - N
+      else if (!DRY[i] && h < sea - half && h > sea - half - 1.2 && exposure[i] < 0.75 && i > N && i < n - N
         && Math.max(MG[i - 1], MG[i + 1], MG[i - N], MG[i + N]) > 0.35) target = 0.8 * warm; // spreading out into the shallows
     }
     MG[i] += (target - MG[i]) * (target > MG[i] ? 0.03 : 0.08);
@@ -506,7 +509,17 @@ function pointRib(x, z, seed) {
 /** How strong a rib has to be to count (more Rocky points: wider ribs, about 2 cells at 1). */
 const ribLine = (p) => 1 - 0.4 * Math.min(1.8, p.rockyPoints);
 /** Is cell (x, z) on a rib of harder rock? */
-export function onRib(world, x, z) { return coastParams.rockyPoints > 0 && pointRib(x, z, world.ribSeed || 1) > ribLine(coastParams); }
+export function onRib(world, x, z) {
+  if (!(coastParams.rockyPoints > 0)) return false;
+  const r = pointRib(x, z, world.ribSeed || 1);
+  if (r <= 0) return false;
+  // (a low, flat shore wears back evenly either side of one, so weaker ribs are left standing there
+  // too: more natural jetties than along a steep coast)
+  const N = world.N, H = world.height, i = z * N + x;
+  let hi = H[i];
+  for (const j of [i - 3, i + 3, i - 3 * N, i + 3 * N]) if (j >= 0 && j < N * N) hi = Math.max(hi, H[j]);
+  return r > ribLine(coastParams) - 0.25 * Math.max(0, 1 - (hi - H[i]) / 1.5);
+}
 
 let cliffSea = null;
 const CRYSTALLINE = new Set(['basalt', 'andesite', 'rhyolite', 'granite', 'gneiss', 'schist', 'marble', 'tuff'].map((id) => ROCK_INDEX[id]));
@@ -526,7 +539,7 @@ function cliffStep(world, sea, half, exposure, erodeK) {
   for (let z = 2; z < N - 2; z++) {
     for (let x = 2; x < N - 2; x++) {
       const i = z * N + x, h = H[i];
-      if (h < low) continue;
+      if (h < low && !DRY[i]) continue;
       const w = S[i - 1], e = S[i + 1], nn = S[i - N], s = S[i + N];
       const seaSides = w + e + nn + s;
       if (!seaSides) { if (NT[i] > 0) NT[i] *= 0.98; continue; }
@@ -597,7 +610,7 @@ function cliffStep(world, sea, half, exposure, erodeK) {
       const todo = [i - 1, i + 1, i - N, i + N];
       for (let guard = 0; todo.length && guard < 60; guard++) {
         const j = todo.pop(), jx = j % N, jz = (j / N) | 0;
-        if (jx < 2 || jz < 2 || jx > N - 3 || jz > N - 3 || S[j] || H[j] < low) continue;
+        if (jx < 2 || jz < 2 || jx > N - 3 || jz > N - 3 || S[j] || (H[j] < low && !DRY[j])) continue;
         if (world.builtUp(j)) continue;
         if (p.rockyPoints > 0 && pointRib(jx, jz, world.ribSeed || 1) > ribLine(p)) continue; // (a rib stands)
         const a1 = S[j - 1], a2 = S[j + 1], a3 = S[j - N], a4 = S[j + N];
@@ -616,7 +629,7 @@ function cliffStep(world, sea, half, exposure, erodeK) {
   // (the faces next to a cliff cell's fallen neighbours hold steep too)
   for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
     const i = z * N + x;
-    if (CL[i] || H[i] < low) continue;
+    if (CL[i] || (H[i] < low && !DRY[i])) continue;
     if ((CL[i - N - 1] || CL[i - N + 1] || CL[i + N - 1] || CL[i + N + 1]) && (isSea(i - N - 1) || isSea(i - N + 1) || isSea(i + N - 1) || isSea(i + N + 1))) CL[i] = 2;
   }
 }
@@ -684,7 +697,7 @@ export function paintShore(world, i, w, type, dt) {
     world.vegetation[i] *= 1 - s;
   } else if (k === SHORE.cliff) {
     // Lift the land above the tide into a steep face
-    if (H[i] > sea + half) H[i] += s * 3;
+    if ((H[i] > sea + half || DRY[i])) H[i] += s * 3;
     world.sand[i] *= 1 - s;
   } else if (k === SHORE.basalt) {
     // Basalt at the surface, with a rough, bouldery face

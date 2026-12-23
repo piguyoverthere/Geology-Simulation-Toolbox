@@ -34,6 +34,7 @@ import { ROCK_INDEX } from '../core/rocks.js';
 import { thermalStep } from './thermal.js';
 import { collapseWalls, despikeArea, addLaharArea } from './landslides.js';
 import { createNoise2D, fbm } from '../core/noise.js';
+import { DRY } from './seaReach.js';
 
 export const vzParams = {
   enabled: true,
@@ -515,7 +516,7 @@ export function vzoneStep(world) {
       GT[i] = Math.min(98, 12 + 80 * h + (vzParams.springsHeat ? 14 * fill * fill * h : 0));
       if (inside) { hot += h * g; hotN++; }
       // (out beyond the outline only hot springs and their kin, and only in porous, wet ground)
-      if (H[i] < (world.meanSea ?? -1e9)) {
+      if ((H[i] < (world.meanSea ?? -1e9) && !DRY[i])) {
         // (on the sea floor: hydrothermal vents, their hot water and gas bubbling up to the surface
         // as a slick of steam where the sea over them is shallow enough)
         if (vzParams.vents && inside && h > 0.5 && world.meanSea - H[i] < 8 && vnoise(x, z, 5, zone.id * 3 + 2) + 0.3 * h > 0.95 && rnd() < 0.08) vents.push({ i, burst: 0, size: 0.4 });
@@ -1119,7 +1120,7 @@ function waterMinerals(world) {
   const WM = world.waterMineral, PH = world.waterPH, HS = world.hotSpring, FU = world.fumarole, SI = world.sinter, PT = world.peat;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
   for (let i = 0; i < n; i++) {
-    if (H[i] < sea) { WM[i] = 0.55; PH[i] = 8.1; continue; } // (seawater)
+    if ((H[i] < sea && !DRY[i])) { WM[i] = 0.55; PH[i] = 8.1; continue; } // (seawater)
     const r = world.rockAt(H[i], i);
     let m = LIME.has(r) ? 0.4 : 0.12, ph = LIME.has(r) ? 8.1 : ACIDROCK.has(r) ? 6.4 : 7.1;
     if (PT && PT[i] > 0.3) { ph = Math.min(ph, 4.4); m = Math.min(m, 0.06); }
@@ -1165,7 +1166,7 @@ function riverPollutionFlow(world) {
     const f = D[i] > 1 ? 0.15 : 0.6; // (a lake holds it; a stream carries it on)
     const go = p * f;
     RP[i] = p - go;
-    if (H[d] < sea) { if (world.pollution) world.pollution[d] = Math.min(4, world.pollution[d] + go * 0.5); }
+    if ((H[d] < sea && !DRY[d])) { if (world.pollution) world.pollution[d] = Math.min(4, world.pollution[d] + go * 0.5); }
     else RP[d] += go;
   }
 }

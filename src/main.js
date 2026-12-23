@@ -1,3 +1,4 @@
+import { DRY, updateSeaReach } from './sim/seaReach.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { World } from './core/world.js';
@@ -535,7 +536,10 @@ class App {
         s.name = p.name;
         s.restrict ||= {};
         for (const [k, v] of Object.entries(p.restrict)) if (v) s.restrict[k] = true;
-      } else {
+        // (rules set on or off as towns ease or restore them, sim/parkDeals.js)
+        for (const [k, v] of Object.entries(p.set || {})) s.restrict[k] = v;
+      } else if (p.update) continue; // (a change to a park you have since deleted)
+      else {
         s = { id: d.nextId++, name: p.name, points: p.points.map((q) => ({ ...q })), closed: true, color: p.color || '#7dff6a', protected: false, limited: false, restrict: { ...p.restrict }, park: p.id, obj: null, label: null };
         d.shapes.push(s);
       }
@@ -901,6 +905,7 @@ class App {
     set(oceanParams, pr.ocean);
     set(vegetationParams, pr.vegetation);
     set(fireParams, pr.fire);
+    set(this.civParams, pr.civ);
     set(this.waterParams, pr.water);
     if (pr.sea) set(this.sim, { seaEnabled: pr.sea.enabled, seaLevel: pr.sea.level });
   }
@@ -935,6 +940,7 @@ class App {
     this.world.seaLevel = this.sim.seaEnabled ? this.sim.seaLevel : -1000;
     this.world.meanSea = this.world.seaLevel;
     this.world.tide = 0;
+    updateSeaReach(this.world);
     if (this.sim.seaEnabled) {
       // Fill (or lower) the sea straight away, even while paused. Lowering it drains the strip it
       // used to cover, rather than leaving the old seawater standing there.
@@ -942,6 +948,7 @@ class App {
       // (on loading a level, its water is already as it was: nothing to drain)
       const prev = loading ? sea : this.lastSea ?? sea;
       for (let i = 0; i < D.length; i++) {
+        if (DRY[i]) continue; // (cut off from the sea)
         if (H[i] < sea) D[i] = sea - H[i];
         else if (H[i] < prev && Math.abs(H[i] + D[i] - prev) < 0.5) D[i] = 0;
       }

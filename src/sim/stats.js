@@ -7,6 +7,7 @@ import { seasonalAt, climateParams } from './climate.js';
 import { waterQuality } from './waterQuality.js';
 import { isLivingBed } from './coast.js';
 import { groundwaterShare } from './groundwater.js';
+import { DRY } from './seaReach.js';
 
 const HISTORY = 300;
 
@@ -40,6 +41,7 @@ export const STATS = [
   { id: 'boats', label: 'Boats', group: 'Civilization', unit: '', help: 'Fishing boats in the towns\' harbours.' },
   { id: 'industry', label: 'Industrial land', group: 'Civilization', unit: '%', help: 'Share of the land given over to industry.' },
   { id: 'farmland', label: 'Farmland', group: 'Civilization', unit: '%', help: 'Share of the land cleared for farming.' },
+  { id: 'estates', label: 'Estates', group: 'Civilization', unit: '%', help: 'Share of the land taken up by beachfront estates.' },
   { id: 'timber', label: 'Timber plantations', group: 'Civilization', unit: '%', help: 'Share of the land the towns grow timber on.' },
   { id: 'wood', label: 'Wood harvested', group: 'Civilization', unit: 'loads', help: 'Timber felled in the plantations since the last sample (by the towns, and with the Harvest tool): each felled cell yields as much as its trees had grown, so felling young trees gives little.' },
   { id: 'dirtyRivers', label: 'Polluted rivers', group: 'Civilization', unit: '%', help: 'Share of the rivers and streams carrying pollution from the towns upstream.' },
@@ -57,14 +59,14 @@ export function computeStats(world) {
   const N = world.N, n = N * N, H = world.height, V = world.vegetation;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
   let land = 0, tempN = 0, forest = 0, grass = 0, bare = 0, old = 0, healthSum = 0, densSum = 0, snow = 0, ice = 0, burnt = 0, dead = 0, temp = 0;
-  let paved = 0, farmland = 0, timber = 0, industry = 0, streams = 0, dirtyStreams = 0;
+  let paved = 0, farmland = 0, estates = 0, timber = 0, industry = 0, streams = 0, dirtyStreams = 0;
   let smoky = 0, all = 0, diseased = 0, ff = 0, fgSum = 0, rotN = 0, pestN = 0, invN = 0;
   let seaN = 0, clean = 0, lowOx = 0, beds = 0, bedsOK = 0, coral = 0, seaIce = 0;
   const st = world.seasonT || 0;
   for (let i = 0; i < n; i += 2) { // (every other cell: plenty for a map-wide share)
     all++;
     if ((world.fireSmoke ? world.fireSmoke[i] : 0) + (world.airPollution ? world.airPollution[i] : 0) > 0.1) smoky++;
-    if (H[i] < sea) {
+    if ((H[i] < sea && !DRY[i])) {
       seaN++;
       if (world.silt && waterQuality(world, i) > 0.65) clean++;
       if (world.oxygen && world.oxygen[i] < 0.6) lowOx++;
@@ -77,6 +79,7 @@ export function computeStats(world) {
     land++;
     if (world.paved && world.paved[i] > 0.5) paved++;
     if (world.landUse && world.landUse[i] === 1) farmland++;
+    if (world.landUse && world.landUse[i] === 16) estates++;
     if (world.landUse && world.landUse[i] === 10) timber++;
     if (world.landUse && world.landUse[i] === 4) industry++;
     if (world.water[i] > 0.05) { streams++; if (world.riverPollution && world.riverPollution[i] > 0.1) dirtyStreams++; }
@@ -108,9 +111,9 @@ export function computeStats(world) {
     snow: pct(snow, land), ice: pct(ice, land), burnt: pct(burnt, land), deadWood: pct(dead, land),
     temp: tempN ? temp / tempN : 0, smoky: pct(smoky, all), carbon: world.carbonPPM ?? 280, warming: world.warmed || 0,
     sea: pct(seaN, seaN + land), clean: pct(clean, seaN), lowOxygen: pct(lowOx, seaN), beds: pct(bedsOK, beds),
-    coral: pct(coral, seaN), seaIce: pct(seaIce, seaN), fish: world.fishStock ? (() => { let s = 0, c = 0; for (let i = 0; i < world.fishStock.length; i += 5) if (world.height[i] < (world.meanSea > -999 ? world.meanSea : -1e9)) { s += world.fishStock[i]; c++; } return c ? (100 * s) / c : null; })() : null,
+    coral: pct(coral, seaN), seaIce: pct(seaIce, seaN), fish: world.fishStock ? (() => { let s = 0, c = 0; for (let i = 0; i < world.fishStock.length; i += 5) if ((world.height[i] < (world.meanSea > -999 ? world.meanSea : -1e9) && !DRY[i])) { s += world.fishStock[i]; c++; } return c ? (100 * s) / c : null; })() : null,
     people: (world.towns || []).reduce((t, x) => t + x.pop, 0), towns: (world.towns || []).length, boats: (world.towns || []).reduce((t, x) => t + (x.boats || 0), 0),
-    paved: pct(paved, land), farmland: pct(farmland, land), timber: pct(timber, land), wood: world.woodRate ?? 0, industry: pct(industry, land), dirtyRivers: pct(dirtyStreams, streams),
+    paved: pct(paved, land), farmland: pct(farmland, land), estates: pct(estates, land), timber: pct(timber, land), wood: world.woodRate ?? 0, industry: pct(industry, land), dirtyRivers: pct(dirtyStreams, streams),
   };
 }
 

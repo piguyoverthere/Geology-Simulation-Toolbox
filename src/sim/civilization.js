@@ -33,6 +33,18 @@ import { tourismFor } from './vzones.js';
 import { FOREST_TYPES } from './forests.js';
 import { BIOMES, classifyBiome } from '../render/biomes.js';
 import { logPop, logPopEvent } from './popLog.js';
+import { blockStep, tidyRoads, clearAlongside, interstateField, sharedStretches, joinInterstate } from './roads.js';
+import { farmDistrictStep } from './farmDistricts.js';
+import { estateStep, ESTATE_CELL } from './estates.js';
+import { jettyStep } from './jetties.js';
+import { restDiggers, digRoom, spendDig, worthLevelling } from './earthworks.js';
+import { portStep } from './shipCanals.js';
+import { settlementStep, townFactor, floodRisk } from './settlement.js';
+import { parkBounds, joinBounds, simplifyOutline, tidyBounds } from './parkBounds.js';
+import { neededRoads, mendLinks } from './roadLinks.js';
+import { newPlot, dropStrayPlots } from './timberDistricts.js';
+import { conservedRoom, parkDealsStep, NF_RULES, tightenForests } from './parkDeals.js';
+import { DRY } from './seaReach.js';
 
 export const civParams = {
   pavedLots: true,   // towns pave parking lots and works yards as they grow
@@ -43,7 +55,20 @@ export const civParams = {
   farmSlope: 15,  // steepest ground (degrees) that can be farmed; steeper must be terraced flat first
   farmCap: 100,   // most of the land (%) that may be farmland, all towns together (100 = no cap)
   destruction: 1, // how hard towns are on the land: burning to clear it, pollution, terracing
-  quarrying: true, // whether big towns quarry hills away
+  quarrying: true, // whether towns dig for rock and ore: quarries, mines and their spoil heaps
+  jetties: 1,       // how many jetties coastal towns build, most of them on flat shores (0 = none)
+  conservedCap: 30, // most of the land (%) that parks and National Forests may take up between them
+  estates: 1,       // how much land coastal towns give to estates (× the usual; 0 = none)
+  earthCost: 1,     // what cutting, quarrying, filling and canal digging cost a town, in people (0 = nothing … 3 dear)
+  shipCanals: true, // inland towns dig ship canals to the sea for a port of their own
+  patterns: true,   // boom towns, resorts, commuter towns, crossroads, rural flight, memory of floods (sim/settlement.js)
+  roadCost: 1,      // what roads cost a town to keep up, in people (0 = nothing … 3 dear)
+  fsSpacing: 8,     // how far apart forest (FS-####) roads keep (cells)
+  interstateGrade: 10, // the steepest an interstate climbs (% grade: units up per 100 along)
+  resilience: 1,    // how well towns ride out bad years, disease and disasters (0.25 fragile … 3 very hardy)
+  roadBlocks: true, // towns lay streets and lanes that divide their land into irregular blocks
+  timberConversion: true, // a town short of timber plants trees on its own fields, lots and outer streets
+  parkDeals: true,  // towns in need ease a park's rules or buy land out of it; parks with wild forest beside them grow
   extraPlantations: false, // towns keep starting plantations even when they have all the timber they need
   plotSize: 120,  // largest plantation plot a town lays out (cells): smaller plots rotate faster
   epidemics: true, // crowded towns with dirty water suffer outbreaks of disease, spreading along their links
@@ -121,7 +146,7 @@ function nearestWater(world) {
   const N = world.N, n = N * N, H = world.height, D = world.water, sea = seaOf(world);
   const near = new Int32Array(n).fill(-1), dist = new Uint8Array(n).fill(255), q = new Int32Array(n);
   let head = 0, tail = 0;
-  for (let i = 0; i < n; i++) if (H[i] < sea || D[i] > 0.05) { near[i] = i; dist[i] = 0; q[tail++] = i; }
+  for (let i = 0; i < n; i++) if ((H[i] < sea && !DRY[i]) || D[i] > 0.05) { near[i] = i; dist[i] = 0; q[tail++] = i; }
   while (head < tail) {
     const c = q[head++], d = dist[c] + 1;
     if (d > 12) continue;
@@ -208,16 +233,16 @@ function landComponents(world) {
   const comp = new Int32Array(n), q = new Int32Array(n);
   let label = 0;
   for (let s0 = 0; s0 < n; s0++) {
-    if (comp[s0] || H[s0] < sea) continue;
+    if (comp[s0] || (H[s0] < sea && !DRY[s0])) continue;
     label++;
     let head = 0, tail = 0;
     q[tail++] = s0; comp[s0] = label;
     while (head < tail) {
       const c = q[head++], x = c % N, z = (c / N) | 0;
-      if (x > 0 && !comp[c - 1] && H[c - 1] >= sea) { comp[c - 1] = label; q[tail++] = c - 1; }
-      if (x < N - 1 && !comp[c + 1] && H[c + 1] >= sea) { comp[c + 1] = label; q[tail++] = c + 1; }
-      if (z > 0 && !comp[c - N] && H[c - N] >= sea) { comp[c - N] = label; q[tail++] = c - N; }
-      if (z < N - 1 && !comp[c + N] && H[c + N] >= sea) { comp[c + N] = label; q[tail++] = c + N; }
+      if (x > 0 && !comp[c - 1] && (H[c - 1] >= sea || DRY[c - 1])) { comp[c - 1] = label; q[tail++] = c - 1; }
+      if (x < N - 1 && !comp[c + 1] && (H[c + 1] >= sea || DRY[c + 1])) { comp[c + 1] = label; q[tail++] = c + 1; }
+      if (z > 0 && !comp[c - N] && (H[c - N] >= sea || DRY[c - N])) { comp[c - N] = label; q[tail++] = c - N; }
+      if (z < N - 1 && !comp[c + N] && (H[c + N] >= sea || DRY[c + N])) { comp[c + N] = label; q[tail++] = c + N; }
     }
   }
   return comp;
@@ -229,17 +254,17 @@ function buildHarbor(world, t, R = 10, fresh = false) {
   let best = -1, bs = -1e9;
   for (let z = Math.max(1, Math.floor(t.z - R)); z <= Math.min(N - 2, Math.ceil(t.z + R)); z++) for (let x = Math.max(1, Math.floor(t.x - R)); x <= Math.min(N - 2, Math.ceil(t.x + R)); x++) {
     const i = z * N + x;
-    if (H[i] < sea || world.water[i] > 0.2 || (LU[i] !== 0 && LU[i] !== 1 && LU[i] !== 6) || zoneHas(world, i, Z.towns | Z.earthworks)) continue;
+    if ((H[i] < sea && !DRY[i]) || world.water[i] > 0.2 || (LU[i] !== 0 && LU[i] !== 1 && LU[i] !== 6) || zoneHas(world, i, Z.towns | Z.earthworks)) continue;
     let depth = 0;
     for (const j of [i - 1, i + 1, i - N, i + N]) {
-      if (H[j] < sea) depth = Math.max(depth, sea - H[j]);
+      if ((H[j] < sea && !DRY[j])) depth = Math.max(depth, sea - H[j]);
       else if (fresh && world.water[j] > 0.5 && !world.channel[j]) depth = Math.max(depth, world.water[j] * 0.8); // (a river or lake landing)
     }
     if (!depth) continue;
     const score = Math.min(4, depth) + (LU[i] === 6 ? 3 : 0) - Math.hypot(x - t.x, z - t.z) * 0.3; // (a quay: deep water at the wall)
     if (score > bs) { bs = score; best = i; }
   }
-  if (best >= 0) { pave(world, best, t.num, 5); t.harbor = best; t.harborLake = H[best - 1] >= sea && H[best + 1] >= sea && H[best - N] >= sea && H[best + N] >= sea; }
+  if (best >= 0) { pave(world, best, t.num, 5); t.harbor = best; t.harborLake = (H[best - 1] >= sea || DRY[best - 1]) && (H[best + 1] >= sea || DRY[best + 1]) && (H[best - N] >= sea || DRY[best - N]) && (H[best + N] >= sea || DRY[best + N]); }
   return best >= 0;
 }
 
@@ -262,9 +287,9 @@ function buildQuay(world, t, count) {
     for (let x = Math.max(2, Math.floor(cx - R)); x <= Math.min(N - 3, Math.ceil(cx + R)); x++) {
       const i = z * N + x;
       if (LU[i] === 6 || LU[i] === 5 || LU[i] === 3 || LU[i] === 4 || LU[i] === 13 || zoneHas(world, i, Z.earthworks)) continue;
-      if (H[i] < sea - half || H[i] > sea + half + 2) continue; // (the shore, in reach of the tide)
+      if ((H[i] < sea - half && !DRY[i]) || H[i] > sea + half + 2) continue; // (the shore, in reach of the tide)
       let seaward = false, quayNext = false;
-      for (const j of [i - 1, i + 1, i - N, i + N]) { if (H[j] < sea) seaward = true; if (LU[j] === 6 || LU[j] === 5) quayNext = true; }
+      for (const j of [i - 1, i + 1, i - N, i + N]) { if ((H[j] < sea && !DRY[j])) seaward = true; if (LU[j] === 6 || LU[j] === 5) quayNext = true; }
       if (!seaward) continue;
       const d = Math.hypot(x - cx, z - cz);
       if (d > R) continue;
@@ -283,7 +308,7 @@ function buildQuay(world, t, count) {
     world.water[i] = 0;
     // The water in front dredged deep: a steep drop-off
     for (const j of [i - 1, i + 1, i - N, i + N, i - N - 1, i - N + 1, i + N - 1, i + N + 1]) {
-      if (LU[j] || H[j] >= sea + half) continue;
+      if (LU[j] || (H[j] >= sea + half || DRY[j])) continue;
       H[j] = Math.min(H[j], sea - 2.6); world.prevHeight[j] = H[j];
       if (world.marineHealth) world.marineHealth[j] = 0; // (the bed there is gone)
       markBerth(world, j);
@@ -291,7 +316,7 @@ function buildQuay(world, t, count) {
     // …and the sea bed around churned up and smothered, the water clouded
     for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
       const j = (z + dz) * N + x + dx;
-      if (j < 0 || j >= N * N || H[j] >= sea) continue;
+      if (j < 0 || j >= N * N || (H[j] >= sea || DRY[j])) continue;
       const f = 1 - Math.hypot(dx, dz) / 5.7;
       if (f <= 0) continue;
       if (world.marineHealth) world.marineHealth[j] *= 1 - 0.25 * f;
@@ -383,7 +408,7 @@ function townCoreStep(world, t) {
       const xx = x + dx, zz = z + dz;
       if (xx < 1 || zz < 1 || xx >= N - 1 || zz >= N - 1) continue;
       const j = zz * N + xx;
-      if (H[j] < sea + half || world.water[j] > 0.3 || zoneHas(world, j, Z.towns)) continue;
+      if ((H[j] < sea + half && !DRY[j]) || world.water[j] > 0.3 || zoneHas(world, j, Z.towns)) continue;
       const lu = LU[j];
       // (it spreads over open ground and through its own streets and roads; other towns' ground,
       // industry, harbours, quays, dams and the like stop it)
@@ -420,7 +445,7 @@ function buildDock(world, t) {
       const i = z * N + x;
       if (LU[i] !== 6 || OW[i] !== t.num) continue;
       // (straight out to sea: the one side facing open water)
-      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => H[i + dz * N + dx] < sea && H[i + 2 * dz * N + 2 * dx] < sea);
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => (H[i + dz * N + dx] < sea && !DRY[i + dz * N + dx]) && (H[i + 2 * dz * N + 2 * dx] < sea && !DRY[i + 2 * dz * N + 2 * dx]));
       if (dirs.length !== 1) continue;
       let near = false;
       for (let dz = -3; dz <= 3 && !near; dz++) for (let dx = -3; dx <= 3; dx++) { const j = i + dz * N + dx; if (j >= 0 && j < n && LU[j] === 13) { near = true; break; } }
@@ -437,7 +462,7 @@ function buildDock(world, t) {
     const x = x0 + dx * k, z = z0 + dz * k;
     if (x < 2 || z < 2 || x >= N - 2 || z >= N - 2) break;
     const j = z * N + x;
-    if (H[j] >= sea || LU[j] || zoneHas(world, j, Z.earthworks)) break;
+    if ((H[j] >= sea || DRY[j]) || LU[j] || zoneHas(world, j, Z.earthworks)) break;
     pave(world, j, t.num, 13);
     H[j] = sea + half + 0.9; world.prevHeight[j] = H[j]; world.water[j] = 0;
     // Deep water dredged along both sides (and off the end)
@@ -445,7 +470,7 @@ function buildDock(world, t) {
     if (k === len) side.push([dx, dz]);
     for (const [sx, sz] of side) {
       const s = j + sz * N + sx;
-      if (LU[s] || H[s] >= sea) continue;
+      if (LU[s] || (H[s] >= sea || DRY[s])) continue;
       H[s] = Math.min(H[s], sea - 2.8); world.prevHeight[s] = H[s];
       markBerth(world, s);
       if (world.marineHealth) world.marineHealth[s] = 0;
@@ -472,7 +497,7 @@ export function buildBreakwater(world, t) {
   for (let z = Math.max(2, Math.floor(t.z - R)); z <= Math.min(N - 3, Math.ceil(t.z + R)); z++) {
     for (let x = Math.max(2, Math.floor(t.x - R)); x <= Math.min(N - 3, Math.ceil(t.x + R)); x++) {
       const i = z * N + x;
-      if (H[i] < sea - half) { sx += x - t.x; sz += z - t.z; }
+      if ((H[i] < sea - half && !DRY[i])) { sx += x - t.x; sz += z - t.z; }
       if ((LU[i] === 6 || LU[i] === 13) && OW[i] === t.num) { fx += x; fz += z; nf++; }
     }
   }
@@ -497,7 +522,7 @@ export function buildBreakwater(world, t) {
         const depth = sea - H[i];
         if (depth < 1.2 || depth > 14 || LU[i] || zoneHas(world, i, Z.earthworks)) { ok = false; break; }
         // (out in the water, detached: no land within a few cells)
-        for (let dz = -3; dz <= 3 && ok; dz++) for (let dx = -3; dx <= 3; dx++) if (H[i + dz * N + dx] >= sea - half && LU[i + dz * N + dx] !== 14) { ok = false; break; }
+        for (let dz = -3; dz <= 3 && ok; dz++) for (let dx = -3; dx <= 3; dx++) if ((H[i + dz * N + dx] >= sea - half || DRY[i + dz * N + dx]) && LU[i + dz * N + dx] !== 14) { ok = false; break; }
         cells.push(i); seg.push(s);
       }
     }
@@ -554,7 +579,7 @@ export function waterfrontSprawl(world, t, count) {
       const x = fx + dx, z = fz + dz;
       if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
       const i = z * N + x;
-      if ((LU[i] && LU[i] !== 1) || H[i] < sea + half || world.water[i] > 0.3) continue;
+      if ((LU[i] && LU[i] !== 1) || (H[i] < sea + half && !DRY[i]) || world.water[i] > 0.3) continue;
       if (zoneHas(world, i, Z.towns) || (world.footpath && world.footpath[i])) continue;
       cands.push([Math.hypot(dx, dz) + Math.random() * 0.8, i]);
     }
@@ -582,6 +607,8 @@ function terraform(world, t, cells) {
   const half = 0.5 * coastParams.tideRange;
   const R = 8 + Math.sqrt(t.pop) / 3;
   const base = H[t.z * N + t.x];
+  let room = digRoom(t); // (the earth its workers can move now: sim/earthworks.js)
+  if (room < 6) return 0;
   // Cut: the steepest slopes and highest knobs near the town (not paved or protected)
   const cuts = [];
   for (let z = Math.max(2, Math.floor(t.z - R)); z <= Math.min(N - 3, Math.ceil(t.z + R)); z++) {
@@ -592,13 +619,13 @@ function terraform(world, t, cells) {
       if (d > R) continue;
       const slope = slopeAt(world, i), rise = H[i] - base;
       if (slope < 0.35 && rise < 5) continue;
-      cuts.push([slope + Math.max(0, rise - 5) * 0.15 - d / R * 0.5, i]);
+      cuts.push([(slope + Math.max(0, rise - 5) * 0.15) * (1.4 - d / R), i]); // (close in to the middle of town first: worth the most there)
     }
   }
   if (!cuts.length) return 0;
   cuts.sort((a, b) => b[0] - a[0]);
-  let spoil = 0;
-  for (let k = 0; k < Math.min(cells, cuts.length); k++) {
+  let spoil = 0, moved = 0;
+  for (let k = 0; k < Math.min(cells, cuts.length) && moved < room; k++) {
     const i = cuts[k][1];
     // Down toward the terrace bench below (steps of 1.5), and knobs toward the town's level. Only
     // ground above the town is cut: below it the bench is the step above (toward the town), so a
@@ -620,15 +647,17 @@ function terraform(world, t, cells) {
       const j = zz * N + xx;
       // (streets, works, fields, roads and plantations in the way are re-graded with the terrace,
       // never left standing on a pillar)
-      if ((LU[j] && LU[j] !== 1 && LU[j] !== 2 && LU[j] !== 3 && LU[j] !== 4 && LU[j] !== 10) || world.bridge[j] || zoneHas(world, j, Z.earthworks) || H[j] < sea + half) continue;
-      if (H[j] > target) { const dh = H[j] - target; H[j] -= dh; spoil += dh; }
-      else if (H[j] > target - 3) { const fill = target - H[j]; H[j] = target; spoil -= fill; }
+      if ((LU[j] && LU[j] !== 1 && LU[j] !== 2 && LU[j] !== 3 && LU[j] !== 4 && LU[j] !== 10) || world.bridge[j] || zoneHas(world, j, Z.earthworks) || (H[j] < sea + half && !DRY[j])) continue;
+      if (H[j] > target) { const dh = H[j] - target; H[j] -= dh; spoil += dh; moved += dh; }
+      else if (H[j] > target - 3) { const fill = target - H[j]; H[j] = target; spoil -= fill; moved += fill; }
       else continue;
       world.prevHeight[j] = H[j];
       TF[j] = 1;
       world.vegetation[j] = Math.min(world.vegetation[j], 0.1); world.forestAge[j] = 0;
     }
   }
+  if (!moved) return 0;
+  spendDig(t, moved);
   t.terraformed = (t.terraformed || 0) + 1;
   if (spoil <= 0) { world.dirty = true; return 1; }
   dumpSpoil(world, t, spoil, R);
@@ -641,7 +670,7 @@ function smother(world, i, put) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world), x = i % N, z = (i / N) | 0;
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
     const j = (z + dz) * N + x + dx;
-    if (j < 0 || j >= n || H[j] >= sea) continue;
+    if (j < 0 || j >= n || (H[j] >= sea || DRY[j])) continue;
     const f = 1 - Math.hypot(dx, dz) / 4.3;
     if (f <= 0) continue;
     if (world.marineHealth) world.marineHealth[j] *= 1 - 0.2 * f;
@@ -711,8 +740,10 @@ function buildMole(world, t, spoil) {
 }
 
 /**
- * A quarry: a big town picks a hill or mountain near it and cuts it away, a level at a time, until
- * it is down to the town's level (whole mountains go in the end). The rock goes into the harbour's
+ * A quarry: a big town picks a hill in its way and cuts it down, a level at a time, until it is
+ * level with the town: the hill whose ground would be worth the most to the most people for the
+ * least digging, so one close to the middle of a big town comes first, and one out in the country
+ * is left alone. It takes on only what its workers can manage (sim/earthworks.js). The rock goes into the harbour's
  * breakwater and to build new land along the coast.
  */
 function quarry(world, t) {
@@ -722,7 +753,10 @@ function quarry(world, t) {
   // not left standing on a ridge)
   // (streets and works in the way are re-graded too, never left standing on pillars)
   const ok = (j) => (!LU[j] || LU[j] === 1 || LU[j] === 2 || LU[j] === 3 || LU[j] === 4 || LU[j] === 10) && !world.bridge[j] && !zoneHas(world, j, Z.earthworks) && world.water[j] < 0.4;
-  // One quarry per town, well out beyond the town and its fields, worked as a single pit: the face
+  const room = digRoom(t);
+  if (room < 14) return 0; // (its gangs still busy)
+  if (t.quarrySite !== undefined && !t.quarryNear) t.quarrySite = undefined; // (a pit from before, far out in the country)
+  // One quarry per town, worked as a single pit: the face
   // moves about inside it, and the pit widens bit by bit (to about 12 cells across) until the hill
   // there is down to the town's level. Only then is a new one opened.
   const pick = () => {
@@ -743,24 +777,22 @@ function quarry(world, t) {
   }
   if (t.quarrySite === undefined) {
     const reach = 4 + 2.8 * Math.sqrt(t.pop / PER_FARM_CELL) * Math.max(1, civParams.growth);
-    const minD = reach + 10, maxD = minD + 45;
-    let best = -1, bs = 0;
+    const minD = 5, maxD = reach + 16;
+    let best = -1, bs = 0.35;
     for (let z = Math.max(2, Math.floor(t.z - maxD)); z <= Math.min(N - 3, Math.ceil(t.z + maxD)); z += 2) for (let x = Math.max(2, Math.floor(t.x - maxD)); x <= Math.min(N - 3, Math.ceil(t.x + maxD)); x += 2) {
-      const j = z * N + x, d = Math.hypot(x - t.x, z - t.z);
-      if (d < minD || d > maxD || !ok(j)) continue;
-      const score = H[j] - base - 4 - (d - minD) * 0.08; // (a big hill, not too far to haul from)
+      const j = z * N + x, d = Math.hypot(x - t.x, z - t.z), rise = H[j] - base;
+      if (d < minD || d > maxD || rise < 3 || !ok(j)) continue;
+      // (what the level ground is worth, against the earth to be moved: a hill, not a mountainside)
+      const score = (worthLevelling(world, x, z) * Math.min(1, rise / 5)) / (60 + 45 * rise);
       if (score <= bs) continue;
-      // (away from any town)
-      let nearTown = false;
-      for (const u of world.towns) if (Math.hypot(u.x - x, u.z - z) < 8 + Math.sqrt(u.pop) / 4) { nearTown = true; break; }
-      if (nearTown) continue;
+      if ((world.parkSites || []).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 5 && (inPark(p, x, z) || edgeDist(p, x, z) < 5))) continue;
       bs = score; best = j;
     }
     if (best < 0) return 0;
-    t.quarrySite = best; t.quarryR = 4;
+    t.quarrySite = best; t.quarryR = 4; t.quarryNear = true;
     // (a haul road out to it)
-    const path = routeRoad(world, t, { x: best % N, z: (best / N) | 0 });
-    if (path && path.length > 1) buildRoad(world, path, `${t.name} Quarry Road`);
+    const path = Math.hypot((best % N) - t.x, ((best / N) | 0) - t.z) > 9 ? routeRoad(world, t, { x: best % N, z: (best / N) | 0 }) : null;
+    if (path && path.length > 1) { if (affordRoad(world, [t], path)) buildRoad(world, path, `${t.name} Quarry Road`); else layDirt(world, path); }
     face = pick();
     if (face < 0) return 0;
   }
@@ -780,7 +812,7 @@ function quarry(world, t) {
   }
   // Cut the top off: everything within the face's reach above the next level down
   const c = t.quarry, cx = c % N, cz = (c / N) | 0;
-  const level = Math.max(t.quarryFloor, H[c] - 2.2 * Math.max(0.3, civParams.destruction));
+  const level = Math.max(t.quarryFloor, H[c] - Math.max(0.4, Math.min(1, room / 90)) * 2.2 * Math.max(0.3, civParams.destruction));
   // (the floor is cut level around the face; beyond it the walls are cut back in benches to a
   // slope of about 50°, never a sheer face for the rain to gully into spikes)
   const r = 5, wall = 1.2, R2 = r + 10;
@@ -804,6 +836,7 @@ function quarry(world, t) {
     if (world.humus) world.humus[j] = 0;
   }
   t.quarried = (t.quarried || 0) + spoil;
+  spendDig(t, spoil);
   // (quarry dust and runoff foul the streams below)
   if (world.riverPollution) world.riverPollution[c] += 0.02 * spoil;
   if (spoil > 0) dumpSpoil(world, t, spoil, 8 + Math.sqrt(t.pop) / 3);
@@ -825,10 +858,10 @@ function dumpSpoil(world, t, spoil, R) {
   for (let z = Math.max(2, Math.floor(t.z - R - 8)); z <= Math.min(N - 3, Math.ceil(t.z + R + 8)); z++) {
     for (let x = Math.max(2, Math.floor(t.x - R - 8)); x <= Math.min(N - 3, Math.ceil(t.x + R + 8)); x++) {
       const i = z * N + x;
-      if (H[i] >= sea + half + 1.6 || sea - H[i] > 5 || zoneHas(world, i, Z.earthworks)) continue;
+      if (H[i] >= sea + half + 1.6 || DRY[i] || sea - H[i] > 5 || zoneHas(world, i, Z.earthworks)) continue;
       if (world.berth && world.berth[i]) continue; // (dredged berths beside the quays and docks are kept deep)
       let shoreNext = false;
-      for (const j of [i - 1, i + 1, i - N, i + N]) if (H[j] >= sea + half) shoreNext = true;
+      for (const j of [i - 1, i + 1, i - N, i + N]) if ((H[j] >= sea + half || DRY[j])) shoreNext = true;
       if (!shoreNext) continue; // (built out from the shore)
       dumps.push([-Math.hypot(x - t.x, z - t.z) - (sea - H[i]) * 0.5, i]);
     }
@@ -842,15 +875,21 @@ function dumpSpoil(world, t, spoil, R) {
     smother(world, i, put); // (the dumped rock and soil smother the sea bed, cloud and foul the water)
   }
   // (no sea to take it: into the hollows near town)
-  for (let k = 0; spoil > 0.01 && k < 200; k++) {
-    const x = Math.round(t.x + (Math.random() - 0.5) * 2 * R), z = Math.round(t.z + (Math.random() - 0.5) * 2 * R);
-    if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
-    const i = z * N + x;
-    if (LU[i] || H[i] < sea || zoneHas(world, i, Z.earthworks)) continue;
-    const avg = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25;
-    if (avg - H[i] < 0.2) continue;
-    const put = Math.min(spoil, avg - H[i]);
-    H[i] += put; world.prevHeight[i] = H[i]; spoil -= put; TF[i] = 1;
+  // (those nearest the middle of town first, where level ground is worth the most)
+  if (spoil > 0.01) {
+    const hollows = [];
+    for (let z = Math.max(2, Math.floor(t.z - R)); z <= Math.min(N - 3, Math.ceil(t.z + R)); z++) for (let x = Math.max(2, Math.floor(t.x - R)); x <= Math.min(N - 3, Math.ceil(t.x + R)); x++) {
+      const i = z * N + x;
+      if (LU[i] || (H[i] < sea && !DRY[i]) || (world.shipCanal && world.shipCanal[i]) || world.water[i] > 0.3 || zoneHas(world, i, Z.earthworks)) continue;
+      const deep = (H[i - 1] + H[i + 1] + H[i - N] + H[i + N]) * 0.25 - H[i];
+      if (deep >= 0.2) hollows.push([Math.hypot(x - t.x, z - t.z) - 3 * deep, i, deep]);
+    }
+    hollows.sort((p, q) => p[0] - q[0]);
+    for (const [, i, deep] of hollows) {
+      if (spoil <= 0.01) break;
+      const put = Math.min(spoil, deep);
+      H[i] += put; world.prevHeight[i] = H[i]; spoil -= put; TF[i] = 1;
+    }
   }
   world.dirty = true;
 }
@@ -866,7 +905,7 @@ function buildDam(world, t) {
   let best = -1, bs = -1e9;
   for (let z = Math.max(8, t.z - 25); z <= Math.min(N - 9, t.z + 25); z++) for (let x = Math.max(8, t.x - 25); x <= Math.min(N - 9, t.x + 25); x++) {
     const i = z * N + x;
-    if (D[i] < 0.05 || H[i] < sea + 3 || LU[i] || zoneHas(world, i, Z.earthworks)) continue;
+    if (D[i] < 0.05 || (H[i] < sea + 3 && !DRY[i]) || LU[i] || zoneHas(world, i, Z.earthworks)) continue;
     const vx = world.velX[i], vz = world.velZ[i], sp = Math.hypot(vx, vz);
     if (sp < 0.05) continue;
     // A narrow valley: the ground rises steeply on both sides across the flow
@@ -920,7 +959,7 @@ function digChannel(world, path, startLevel, kind, owner) {
     level -= 0.04;
     const lu = world.landUse[i];
     // (canals cross open land and fields; sewers also run under the town's streets and works)
-    if (H[i] < sea || (lu && lu !== 1 && lu !== 8 && lu !== 9 && !(kind === 2 && (lu === 2 || lu === 4)))) continue;
+    if ((H[i] < sea && !DRY[i]) || (lu && lu !== 1 && lu !== 8 && lu !== 9 && !(kind === 2 && (lu === 2 || lu === 4)))) continue;
     if (lu === 2 || lu === 4) world.paved[i] = 0;
     const bed = Math.min(H[i] - 0.3, level);
     if (bed < sea) break;
@@ -959,7 +998,7 @@ function digCanal(world, t, NW) {
   let src = -1, bd = 30;
   for (let z = Math.max(0, Math.round(fz) - 30); z <= Math.min(N - 1, Math.round(fz) + 30); z++) for (let x = Math.max(0, Math.round(fx) - 30); x <= Math.min(N - 1, Math.round(fx) + 30); x++) {
     const i = z * N + x;
-    if (H[i] < sea || world.water[i] < 0.08 || world.channel[i]) continue;
+    if ((H[i] < sea && !DRY[i]) || world.water[i] < 0.08 || world.channel[i]) continue;
     const d = Math.hypot(x - fx, z - fz);
     if (d < bd && d > 3) { bd = d; src = i; }
   }
@@ -975,7 +1014,7 @@ function nearestSea(world, x, z) {
   let best = -1, bd = Infinity;
   for (let zz = 1; zz < N - 1; zz++) for (let xx = 1; xx < N - 1; xx++) {
     const i = zz * N + xx;
-    if (H[i] >= sea - 0.3) continue;
+    if ((H[i] >= sea - 0.3 || DRY[i])) continue;
     const d = (xx - x) * (xx - x) + (zz - z) * (zz - z);
     if (d < bd) { bd = d; best = i; }
   }
@@ -1112,7 +1151,7 @@ function timberStep(world, t, farmCells, R) {
       for (let h = 0; h < q.length && pl.alive < capF; h++) {
         const j = q[h], x = j % N, z = (j / N) | 0;
         if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
-        if (LU[j] || V[j] <= 0.6 || FS[j] < 0.5 || (HU && HU[j] < 0.15) || H[j] < sea + 0.5 || world.water[j] > 0.1 || zoneHas(world, j, Z.timber)) continue;
+        if (LU[j] || V[j] <= 0.6 || FS[j] < 0.5 || (HU && HU[j] < 0.15) || (H[j] < sea + 0.5 && !DRY[j]) || world.water[j] > 0.1 || zoneHas(world, j, Z.timber)) continue;
         fell(j); LU[j] = 10; OW[j] = t.num; pl.cells.push(j); cut++; pl.alive++; cells++;
         for (const k of [j - 1, j + 1, j - N, j + N]) if (!seen[k]) { seen[k] = 1; q.push(k); }
       }
@@ -1134,65 +1173,29 @@ function timberStep(world, t, farmCells, R) {
   // (the felled wood goes into the town's stock; its average income, for when the stock runs dry)
   t.woodStock = (t.woodStock ?? 40) + woodNow;
   t.woodIn = (t.woodIn || 0) * 0.95 + woodNow * 0.05;
+  // Short of timber: the town plants trees on land of its own, worn fields first, then paved lots and
+  // the outer streets and works (convertTownLand)
+  const reserve = t.woodStock / Math.max(0.01, t.woodNeed || 0.01);
+  if (t.woodNeed && (t.woodSupply ?? 1) < 0.95 && reserve < 10) t.woodShort = (t.woodShort || 0) + 1;
+  else if (reserve > 30 || !t.woodNeed) t.woodShort = 0;
+  if (t.convertRest > 0) t.convertRest--;
+  if (civParams.timberConversion !== false && t.woodShort > 3 && !(t.convertRest > 0) && t.pop >= 60) t.convertRest = convertTownLand(world, t, farmCells) ? 45 : 15;
   // New plantations: about twice the land of its fields. Every village must have one: a village
   // without one looks twice as far afield, and failing that turns some of its own fields over to
   // timber
   // A town keeps 2 to 4 plots to rotate among: it always starts a second one, and goes on to up to
-  // four while its timber land is under twice its farmland (with Extra plantations on, without limit)
+  // four while it has less wood put by than it should and its timber land is under twice its farmland (with Extra plantations on, without limit)
   const plots = t.plantations.filter((pl) => !pl.resting).length;
   const need = (plots === 0 && t.pop >= 20) || (plots < 2 && t.pop >= 60);
   const more = civParams.extraPlantations;
-  if (!need && ((!more && (cells >= 2 * farmCells || plots >= 4)) || t.pop < (more ? 20 : 80) || Math.random() > 0.5 * civParams.growth)) return;
-  const reach = R * (need ? 6 : 3);
-  let best = null, bs = need ? 0.12 : 0.25;
-  for (let k = 0; k < (need ? 90 : 60); k++) {
-    const a = Math.random() * Math.PI * 2, d = 6 + Math.random() * reach;
-    const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
-    if (x < 5 || z < 5 || x > N - 6 || z > N - 6) continue;
-    let s = 0, c = 0;
-    for (let dz = -4; dz <= 4; dz += 2) for (let dx = -4; dx <= 4; dx += 2) {
-      const j = (z + dz) * N + x + dx;
-      if (LU[j] || H[j] < sea + 0.5 || world.water[j] > 0.1 || zoneHas(world, j, Z.timber)) continue;
-      if (FS[j] < 0.6 || (HU && HU[j] < 0.08)) continue; // (worn-out or thin-soiled ground is not planted again until its soil has recovered)
-      s += forestSuitability(world, j); c++;
-    }
-    const score = s / 25 - d / (reach * 4) + (V[z * N + x] > 0.6 ? 0.3 : 0); // (an existing forest first)
-    if (c > 12 && score > bs) { bs = score; best = { x, z }; }
-  }
-  if (!best && need && plots === 0) { convertFieldsToTimber(world, t); return; } // (only for a village with none at all)
-  if (!best) return;
-  // The plantation takes in the whole forest there: every connected forest cell, however big the
-  // forest (or, on open ground suitable for trees, a block planted around the site)
-  const claimed = [], c0 = best.z * N + best.x;
-  const free = (j) => !LU[j] && H[j] >= sea + 0.5 && world.water[j] < 0.1 && !zoneHas(world, j, Z.timber) && FS[j] >= 0.5 && (!HU || HU[j] >= 0.06);
-  if (V[c0] > 0.6 && free(c0)) {
-    // (a compact block of the forest there, grown out from the site to the plot size)
-    const seen = new Uint8Array(N * N), q = [c0], cap = Math.max(10, isLimited(world, c0) ? civParams.plotSize * 0.25 : civParams.plotSize);
-    seen[c0] = 1;
-    for (let h = 0; h < q.length && claimed.length < cap; h++) {
-      const j = q[h], x = j % N, z = (j / N) | 0;
-      if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
-      LU[j] = 10; OW[j] = t.num; claimed.push(j);
-      for (const k of [j - 1, j + 1, j - N, j + N]) if (!seen[k]) { seen[k] = 1; if (V[k] > 0.6 && free(k)) q.push(k); }
-    }
-  } else {
-    const r = Math.max(2, Math.round(Math.sqrt(Math.max(10, isLimited(world, c0) ? civParams.plotSize * 0.25 : civParams.plotSize) / Math.PI)));
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-      if (dx * dx + dz * dz > r * r + 1) continue;
-      const x = best.x + dx, z = best.z + dz;
-      if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
-      const j = z * N + x;
-      if (!free(j) || FS[j] < 0.6 || forestSuitability(world, j) < 0.3) continue;
-      LU[j] = 10; OW[j] = t.num;
-      if (V[j] < 0.35) V[j] = 0.35; // (planted with saplings)
-      claimed.push(j);
-    }
-  }
-  if (!claimed.length) return;
+  dropStrayPlots(world, t);
+  if (!need && ((!more && (cells >= 2 * farmCells || plots >= (reserve > 30 ? 2 : 4))) || t.pop < (more ? 20 : 80) || Math.random() > 0.5 * civParams.growth)) return;
+  const plot = newPlot(world, t, R, need); // (against its other plots, in the one large forest: sim/timberDistricts.js)
+  if (!plot) { if (need && plots === 0) convertFieldsToTimber(world, t); return; } // (only for a village with none at all)
+  const best = plot, claimed = plot.cells;
   t.plantations.push({ x: best.x, z: best.z, cells: claimed, alive: claimed.length });
-  // (a timber road from the town centre out to it)
-  const path = routeRoad(world, t, best);
-  if (path && path.length > 1) buildRoad(world, path);
+  // (reached by a dirt logging road, loggingRoads: not a paved road of its own for every plot, which
+  // over the centuries filled the map with them)
   world.dirty = true;
 }
 
@@ -1216,7 +1219,7 @@ function convertFieldsToTimber(world, t) {
     if (dx * dx + dz * dz > r * r + 1) continue;
     const j = (bz + dz) * N + bx + dx;
     const ownField = LU[j] === 1 && OW[j] === t.num;
-    if (!ownField && (LU[j] || zoneHas(world, j, Z.timber) || world.water[j] > 0.1 || world.height[j] < seaOf(world) + 0.5)) continue;
+    if (!ownField && (LU[j] || zoneHas(world, j, Z.timber) || world.water[j] > 0.1 || (world.height[j] < seaOf(world) + 0.5 && !DRY[j]))) continue;
     LU[j] = 10; OW[j] = t.num; world.irrigated[j] = 0;
     if (V[j] < 0.35) V[j] = 0.35; // (planted with saplings)
     if (ownField) { if (!world.plantedField) world.plantedField = new Uint8Array(N * N); world.plantedField[j] = 1; } // (ploughed field: planted out with nursery stock)
@@ -1226,6 +1229,69 @@ function convertFieldsToTimber(world, t) {
   t.plantations.push({ x: bx, z: bz, cells: claimed, alive: claimed.length, fromFields: true });
   world.dirty = true;
   return true;
+}
+
+/**
+ * A town short of timber turns a block of its own land over to trees: the block (of the plot size,
+ * at most about 60 cells) that would cost it least. Worn-out fields go first, then paved lots, then
+ * streets of houses and works at its edge, whose paving is broken up. Never its centre, harbour or
+ * roads, nor ground closed to plantations; at most a third of its fields and an eighth of its
+ * streets at once. Returns the number of cells planted.
+ */
+export function convertTownLand(world, t, farmCells = 0) {
+  const N = world.N, n = N * N, LU = world.landUse, OW = world.civOwner, FS = world.farmSoil, TC = world.townCore;
+  const own = [];
+  let built = 0;
+  const R = Math.ceil(12 + 5.6 * Math.sqrt(t.pop / PER_FARM_CELL) * Math.max(1, civParams.growth));
+  for (let z = Math.max(3, t.z - R); z <= Math.min(N - 4, t.z + R); z++) for (let x = Math.max(3, t.x - R); x <= Math.min(N - 4, t.x + R); x++) {
+    const i = z * N + x;
+    if (OW[i] !== t.num) continue;
+    if (LU[i] === 2 || LU[i] === 4) built++;
+    if (LU[i] === 1 || LU[i] === 15 || LU[i] === 2 || LU[i] === 4) own.push(i);
+  }
+  if (!own.length) return 0;
+  const inner = 2 + 0.6 * Math.sqrt(built / Math.PI);
+  const worth = (i) => {
+    if (OW[i] !== t.num || zoneHas(world, i, Z.timber) || (TC && TC[i])) return 0;
+    const u = LU[i], T = world.temperature[i];
+    if (T < 1 || T > 29 || Math.hypot((i % N) - t.x, ((i / N) | 0) - t.z) < inner) return 0;
+    return u === 1 ? 0.7 + 0.5 * (1 - FS[i]) : u === 15 ? 0.6 : u === 2 ? 0.3 : u === 4 ? 0.25 : 0;
+  };
+  const r = Math.max(2, Math.min(4, Math.round(Math.sqrt(civParams.plotSize / Math.PI))));
+  let best = -1, bs = 4;
+  for (let k = 0; k < 160; k++) {
+    const c = own[(Math.random() * own.length) | 0];
+    let v = 0;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dz * dz <= r * r + 1) { const j = c + dz * N + dx; if (j >= 0 && j < n) v += worth(j); }
+    if (v > bs) { bs = v; best = c; }
+  }
+  if (best < 0) return 0;
+  let fieldsLeft = Math.floor(farmCells / 3), builtLeft = Math.floor(built / 8);
+  const claimed = [], took = { field: 0, built: 0 };
+  if (!world.plantedField || world.plantedField.length !== n) world.plantedField = new Uint8Array(n);
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    if (dx * dx + dz * dz > r * r + 1) continue;
+    const j = best + dz * N + dx;
+    if (j < 0 || j >= n || !(worth(j) > 0)) continue;
+    if (LU[j] === 1) { if (fieldsLeft-- <= 0) continue; took.field++; }
+    else {
+      if (LU[j] !== 15 && builtLeft-- <= 0) continue;
+      took.built++;
+      // (the paving broken up and carted off, and soil brought in)
+      world.paved[j] = 0; world.roadCond[j] = 0;
+      if (world.paveScar) world.paveScar[j] = 0;
+      if (world.humus) world.humus[j] = Math.max(world.humus[j], 0.25);
+    }
+    LU[j] = 10; OW[j] = t.num; world.irrigated[j] = 0; world.plantedField[j] = 1;
+    FS[j] = Math.max(FS[j], 0.5);
+    world.vegetation[j] = 0.35;
+    claimed.push(j);
+  }
+  if (!claimed.length) return 0;
+  t.plantations.push({ x: best % N, z: (best / N) | 0, cells: claimed, alive: claimed.length, fromFields: true });
+  logPopEvent(world, t, `short of timber: planted trees on ${took.field ? `${took.field} cells of its fields` : ''}${took.field && took.built ? ' and ' : ''}${took.built ? `${took.built} cells of lots and streets` : ''}`);
+  world.dirty = true;
+  return claimed.length;
 }
 
 /**
@@ -1268,7 +1334,7 @@ export function fishing(world, t) {
   for (let z = Math.max(0, Math.floor(hz - FR)); z <= Math.min(N - 1, Math.ceil(hz + FR)); z++) {
     for (let x = Math.max(0, Math.floor(hx - FR)); x <= Math.min(N - 1, Math.ceil(hx + FR)); x++) {
       const i = z * N + x;
-      if (H[i] >= sea || zoneHas(world, i, Z.fishing)) continue; // (not in a marine reserve)
+      if ((H[i] >= sea || DRY[i]) || zoneHas(world, i, Z.fishing)) continue; // (not in a marine reserve)
       const d = Math.hypot(x - hx, z - hz);
       if (d > FR) continue;
       // (fishing effort here; with quotas, cut back as the town's grounds run low)
@@ -1320,39 +1386,43 @@ function slopeAt(world, i) {
  */
 export function siteScore(world, i, near) {
   const H = world.height, sea = seaOf(world);
-  if (H[i] < sea + 1 || world.water[i] > 0.1 || (world.lava && world.lava[i] > 0) || (world.ice && world.ice[i] > 0.05) || zoneHas(world, i, Z.towns)) return 0;
+  if ((H[i] < sea + 1 && !DRY[i]) || world.water[i] > 0.1 || (world.lava && world.lava[i] > 0) || (world.ice && world.ice[i] > 0.05) || zoneHas(world, i, Z.towns)) return 0;
   const T = world.temperature[i];
-  const climate = Math.max(0, Math.min(1, (T - 2) / 6)) * Math.max(0, Math.min(1, (26 - T) / 6));
-  const slope = slopeAt(world, i);
-  const flat = Math.max(0, 1 - slope / 0.4);
-  const water = Math.min(1, near.fresh[i] * 3 + near.sea[i] * 1.5);       // a river, lake or the coast
-  const land = Math.min(1, near.fertile[i] * 1.6);                           // farmland around
+  // (temperate country, a yearly mean of about 8–18 °C, is much the best; cold and hot fall off fast)
+  const climate = (Math.max(0, Math.min(1, (T - 2) / 6)) * Math.max(0, Math.min(1, (26 - T) / 8))) ** 1.3;
+  // (level ground, and level all round, not a ledge on a steep hillside)
+  const slope = Math.max(slopeAt(world, i), 1.2 * near.slope[i]);
+  const flat = slope > 1 || slopeAt(world, i) > 0.45 ? 0 : 0.04 + 0.96 * Math.max(0, 1 - slope / 0.32) ** 1.5; // (hill country: only where there's nothing better)
+  const water = Math.min(1, near.fresh[i] * 3 + near.sea[i] * 1.2);       // a river, lake or the coast
+  const land = Math.min(1, near.fertile[i] * 1.4) ** 1.4;                    // farmland around, deep and rich
+  // (the flats beside a river: level, watered, with the river's silt for soil)
+  const bottom = 1 + 0.8 * Math.min(1, near.fresh[i] * 4) * flat * (world.valley ? Math.max(0.4, Math.min(1, 0.6 + world.valley[i])) : 0.7);
   const resources = 0.6 + 0.25 * Math.min(1, near.forest[i] * 2) + 0.15 * Math.min(1, near.sea[i] * 3); // timber, fish
-  const flood = H[i] < sea + 2 ? 0.5 : 1;
+  const flood = (H[i] < sea + 2 && !DRY[i]) ? 0.5 : 1;
   const crowd = (world.towns || []).some((t) => Math.hypot(t.x - (i % world.N), t.z - ((i / world.N) | 0)) < 18) ? 0 : 1;
   // (by an interstate interchange: trade and travellers, a good place for a town whatever the land)
   let hub = 1;
   for (const c of world.interchanges || []) { const d = Math.hypot(c.x - (i % world.N), c.z - ((i / world.N) | 0)); if (d < 14) hub = Math.max(hub, 1 + 1.8 * (1 - d / 14)); }
-  return climate * flat * Math.min(1, (0.15 + 0.85 * water) * (hub > 1 ? 1.6 : 1)) * (0.2 + 0.8 * land) * resources * flood * crowd * hub;
+  return climate * flat * Math.min(1, (0.15 + 0.85 * water) * (hub > 1 ? 1.6 : 1)) * (0.1 + 0.9 * land) * bottom * resources * flood * crowd * hub;
 }
 
 /** Neighbourhood fields used to judge sites (fresh water, sea, fertile land and forest nearby). */
 export function siteFields(world) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
-  const fresh = new Float32Array(n), seaM = new Float32Array(n), fert = new Float32Array(n), forest = new Float32Array(n);
+  const fresh = new Float32Array(n), seaM = new Float32Array(n), fert = new Float32Array(n), forest = new Float32Array(n), steep = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const wet = H[i] < sea;
+    const wet = (H[i] < sea && !DRY[i]);
     seaM[i] = wet ? 1 : 0;
     fresh[i] = !wet && world.water[i] > 0.05 ? 1 : 0;
-    if (!wet) { fert[i] = fertility(world, i, slopeAt(world, i)); forest[i] = world.vegetation[i] > 0.66 ? 1 : 0; }
+    if (!wet) { const sl = (steep[i] = slopeAt(world, i)); fert[i] = fertility(world, i, sl); forest[i] = world.vegetation[i] > 0.66 ? 1 : 0; }
   }
-  return { fresh: boxBlur(fresh, N, 5), sea: boxBlur(seaM, N, 5), fertile: boxBlur(fert, N, 7), forest: boxBlur(forest, N, 8) };
+  return { fresh: boxBlur(fresh, N, 5), sea: boxBlur(seaM, N, 5), fertile: boxBlur(fert, N, 7), forest: boxBlur(forest, N, 8), slope: boxBlur(steep, N, 4) };
 }
 
 /** The best place to settle within `r` of (x, z) (or anywhere, if r is large). */
 export function bestSite(world, x, z, r, fields = siteFields(world)) {
   const N = world.N;
-  let best = -1, bs = 0.02;
+  let best = -1, bs = 0.002;
   const x0 = Math.max(2, Math.round(x - r)), x1 = Math.min(N - 3, Math.round(x + r));
   const z0 = Math.max(2, Math.round(z - r)), z1 = Math.min(N - 3, Math.round(z + r));
   for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
@@ -1414,7 +1484,7 @@ function buildLots(world, t, k, R) {
   const z0 = Math.max(2, Math.floor(t.z - R)), z1 = Math.min(N - 3, Math.ceil(t.z + R));
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const i = z * N + x;
-    if ((LU[i] && LU[i] !== 1) || H[i] < sea || world.water[i] > 0.1) continue;
+    if ((LU[i] && LU[i] !== 1) || (H[i] < sea && !DRY[i]) || world.water[i] > 0.1) continue;
     if (Math.abs(H[i + 1] - H[i - 1]) + Math.abs(H[i + N] - H[i - N]) > 0.9) continue; // (flat ground only)
     let score = 0;
     for (const j of [i - 1, i + 1, i - N, i + N]) {
@@ -1453,7 +1523,7 @@ export function paveLot(world, i, owner = 0) {
   ensureCiv(world);
   const LU = world.landUse;
   if (LU[i] && LU[i] !== 1 && LU[i] !== 15) return false;
-  if (world.height[i] < seaOf(world) || world.water[i] > 0.3 || (world.lava && world.lava[i] > 0.05)) return false;
+  if ((world.height[i] < seaOf(world) && !DRY[i]) || world.water[i] > 0.3 || (world.lava && world.lava[i] > 0.05)) return false;
   pave(world, i, owner, 15);
   world.roadCond[i] = 1;
   if (world.paveScar) world.paveScar[i] = 0;
@@ -1489,14 +1559,17 @@ function ensureDirt(world) {
 function layDirt(world, path) {
   const N = world.N, DR = ensureDirt(world), V = world.vegetation, TD = world.treeDensity, LU = world.landUse;
   let laid = 0;
-  for (const p of path) {
-    const i = Math.round(p.z) * N + Math.round(p.x);
+  const fresh = []; // (the new stretch, joined to what it comes off: only that gets a name)
+  for (let k = 0; k < path.length; k++) {
+    const p = path[k], i = Math.round(p.z) * N + Math.round(p.x);
+    const old = LU[i] === 3 || DR[i] > 0.3;
+    if (!old || (path[k + 1] && !(LU[Math.round(path[k + 1].z) * N + Math.round(path[k + 1].x)] === 3 || DR[Math.round(path[k + 1].z) * N + Math.round(path[k + 1].x)] > 0.3))) fresh.push({ x: Math.round(p.x), z: Math.round(p.z) });
     if (LU[i] === 3) continue; // (on a real road already)
     if (!(DR[i] > 0.3)) laid++;
     DR[i] = 1;
     V[i] = Math.min(V[i], 0.1); if (TD) TD[i] *= 0.15; world.forestAge[i] = 0;
   }
-  if (laid > 2) addNamedRoad(world, 'fs', path.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) })));
+  if (laid > 2) addNamedRoad(world, 'fs', fresh);
   world.dirty = true;
   return laid;
 }
@@ -1558,20 +1631,22 @@ function nearestCell(world, x, z, r, ok) {
 export function loggingRoads(world, t) {
   if (!t.plantations || !t.plantations.length) return;
   const N = world.N, LU = world.landUse, H = world.height, DR = ensureDirt(world), sea = seaOf(world);
-  const onRoad = (j) => LU[j] === 3 || DR[j] > 0.3;
+  const onRoad = (j) => LU[j] === 3 || DR[j] > 0.3, FSS = Math.max(2, civParams.fsSpacing ?? 8);
   // Every plantation reached by a track (one new track a step)
   for (const pl of t.plantations) {
     if (pl.access && Math.random() > 0.01) continue; // (checked again now and then: a track buried or grown over)
-    const r = Math.round(Math.sqrt((pl.cells ? pl.cells.length : 20) / Math.PI)) + 2;
+    const r = Math.round(Math.sqrt((pl.cells ? pl.cells.length : 20) / Math.PI)) + 1 + Math.round(FSS * 0.6);
     if (nearestCell(world, pl.x, pl.z, r, onRoad)) { pl.access = true; continue; }
     pl.access = false;
     const src = nearestCell(world, pl.x, pl.z, 50, onRoad) || { x: Math.round(t.x), z: Math.round(t.z) };
     const path = routeRoad(world, src, { x: pl.x, z: pl.z }, false, { dirt: true });
-    if (path && path.length > 1) { t.dirtCells = (t.dirtCells || 0) + layDirt(world, path); pl.access = true; }
+    // (too long a track for one plot: worked without one)
+    if (path && path.length > 1 && path.length < 12 + 0.1 * t.pop) layDirt(world, path);
+    pl.access = true;
     return;
   }
   // Spurs off the tracks, into the plantations and the forest round them
-  const cap = 80 + 80 * t.plantations.length;
+  const cap = Math.min(15 + 14 * t.plantations.length, 20 + 0.25 * t.pop) * (8 / FSS); // (what the town can keep open)
   if ((t.dirtCells || 0) >= cap || Math.random() > 0.12 * Math.max(0.3, civParams.growth)) return;
   const pl = t.plantations[(Math.random() * t.plantations.length) | 0];
   const reach = Math.round(Math.sqrt((pl.cells ? pl.cells.length : 20) / Math.PI)) + 12;
@@ -1583,18 +1658,17 @@ export function loggingRoads(world, t) {
   }
   if (!from) return;
   for (let k = 0; k < 12; k++) {
-    const a = Math.random() * Math.PI * 2, L = 5 + Math.random() * 10;
+    const a = Math.random() * Math.PI * 2, L = FSS * 1.1 + Math.random() * 9;
     const x = Math.round(from.x + Math.cos(a) * L), z = Math.round(from.z + Math.sin(a) * L);
     if (x < 3 || z < 3 || x > N - 4 || z > N - 4) continue;
     const i = z * N + x;
-    if (H[i] < sea + 0.5 || world.water[i] > 0.1 || (LU[i] && LU[i] !== 10) || zoneHas(world, i, Z.roads)) continue;
+    if ((H[i] < sea + 0.5 && !DRY[i]) || world.water[i] > 0.1 || (LU[i] && LU[i] !== 10) || zoneHas(world, i, Z.roads)) continue;
     // (into the trees: plantation or forest; not where the tracks are thick already)
     if (LU[i] !== 10 && world.vegetation[i] < 0.45) continue;
-    let near = 0;
-    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (DR[i + dz * N + dx] > 0.3) near++;
-    if (near > 4) continue;
+    if (nearestCell(world, x, z, FSS, onRoad)) continue;
     const path = routeRoad(world, from, { x, z }, false, { dirt: true });
     if (!path || path.length < 3 || path.length > L * 2.4) continue;
+    if (path.slice(4).some((p) => onRoad(Math.round(p.z) * N + Math.round(p.x)))) continue; // (it would only double back on another)
     t.dirtCells = (t.dirtCells || 0) + layDirt(world, path);
     return;
   }
@@ -1606,10 +1680,10 @@ function dirtRoadStep(world) {
   if (!DR || DR.length !== world.N * world.N) return;
   const N = world.N, n = N * N, V = world.vegetation, TD = world.treeDensity, L = world.lava, F = world.freshRock, ASH = world.ashFall, LU = world.landUse;
   const DK = world.dirtKeep && world.dirtKeep.length === n ? world.dirtKeep : null; // (laid with the Logging road tool)
-  // (the plantations: a track within 45 cells of one is in use)
+  // (the plantations: a track within 20 cells of one is in use)
   const pls = [];
   for (const t of world.towns || []) for (const pl of t.plantations || []) pls.push(pl);
-  const used = (x, z) => pls.some((pl) => Math.abs(pl.x - x) < 45 && Math.abs(pl.z - z) < 45);
+  const used = (x, z) => pls.some((pl) => Math.abs(pl.x - x) < 20 && Math.abs(pl.z - z) < 20);
   const tick = (world._dirtTick = ((world._dirtTick || 0) + 1) % 16);
   let any = false;
   for (let i = 0; i < n; i++) {
@@ -1631,9 +1705,11 @@ function dirtRoadStep(world) {
 
 /**
  * Build a road along points [{x, z}…]: terrace the hills along the route to an even grade (cut and
- * fill), pave it, bridge any rivers. Roads let towns grow out along them.
+ * fill), pave it, bridge any rivers. Roads let towns grow out along them. Where the way runs along
+ * a road that is already there, that road is used as it is: only the new stretches are built, and
+ * only they get a name. opt.minor: a side street or lane, never widened.
  */
-export function buildRoad(world, pts, name = null) {
+export function buildRoad(world, pts, name = null, opt = {}) {
   ensureCiv(world);
   const N = world.N, H = world.height, sea = seaOf(world);
   // Sample the route every half cell
@@ -1655,23 +1731,76 @@ export function buildRoad(world, pts, name = null) {
     for (let d = -6; d <= 6; d++) { const j = k + d; if (j >= 0 && j < prof.length) { s += prof[j]; c++; } }
     return s / c;
   });
+  const core = opt.minor ? 2 : 1, was = cells.map((i) => world.landUse[i] === 3);
+  // (it ramps up or down to meet each road it joins or crosses, an interstate above all, level with it)
+  for (let k = 0; k < cells.length; k++) {
+    if (was[k]) continue;
+    for (let d = 1; d <= 6; d++) {
+      const q = was[k - d] ? k - d : was[k + d] ? k + d : -1;
+      if (q >= 0) { smooth[k] = H[cells[q]] + (smooth[k] - H[cells[q]]) * ((d - 1) / 6); break; }
+    }
+  }
   for (let k = 0; k < cells.length; k++) {
     const i = cells[k];
-    if (H[i] < sea || world.water[i] > 0.4 || world.channel[i]) { world.landUse[i] = 3; world.roadCond[i] = 1; world.roadCore[i] = 1; world.bridge[i] = 1; world.paved[i] = 1; continue; } // (a bridge)
+    if (world.landUse[i] === 5) continue; // (a road ends at a harbour, not over it)
+    if (was[k]) { // (a road here already: kept, and put in good order)
+      if (!(world.interstate && world.interstate[i])) { world.roadCond[i] = 1; world.paved[i] = 1; if (!world.roadCore[i] || core === 1) world.roadCore[i] = core; }
+      if (opt.keep) markKept(world, i);
+      continue;
+    }
+    if (opt.keep) markKept(world, i);
+    if ((H[i] < sea && !DRY[i]) || world.water[i] > 0.4 || world.channel[i]) { world.landUse[i] = 3; world.roadCond[i] = 1; world.roadCore[i] = core; world.bridge[i] = 1; world.paved[i] = 1; continue; } // (a bridge)
     const target = Math.max(smooth[k], sea + 0.6);
     // Terrace: the road bed and its shoulders follow the grade
     for (const j of [i, i - 1, i + 1, i - N, i + N]) {
-      if (H[j] < sea || world.channel[j]) continue; // (and over a canal or sewer, a bridge)
+      if ((H[j] < sea && !DRY[j]) || world.channel[j]) continue; // (and over a canal or sewer, a bridge)
+      if (j !== i && world.landUse[j] === 3) continue; // (not the road it joins)
       const w = j === i ? 1 : 0.5;
       H[j] += (target - H[j]) * w;
       world.prevHeight[j] = H[j];
     }
     pave(world, i, 0, 3);
-    world.roadCore[i] = 1; // (the road's centre line: lanes are added beside it)
+    world.roadCore[i] = core; // (the road's centre line: lanes are added beside it)
   }
-  addNamedRoad(world, 'road', cells.map((i) => ({ x: i % N, z: (i / N) | 0 })), name);
+  // Named: each new stretch (from the road it leaves to the road it meets); the longest of them has
+  // the name asked for
+  const runs = [];
+  for (let k = 0; k < cells.length; k++) {
+    if (was[k]) continue;
+    let e = k; while (e + 1 < cells.length && !was[e + 1]) e++;
+    if (e - k >= 2) runs.push(cells.slice(Math.max(0, k - 1), Math.min(cells.length, e + 2)));
+    k = e;
+  }
+  runs.sort((a, b) => b.length - a.length);
+  runs.forEach((run, k) => addNamedRoad(world, 'road', run.map((i) => ({ x: i % N, z: (i / N) | 0 })), k ? null : name));
   world.dirty = true;
   return cells.length;
+}
+
+/**
+ * Can the towns (one, or the two a road joins) afford to build along this path and keep it up? Each
+ * new cell counts against what they can look after (roadBudget), more on steep ground and three
+ * times over for a bridge. If so it is taken on. `share`: how much of their budget it may fill.
+ */
+export function affordRoad(world, towns, path, share = 1) {
+  const N = world.N;
+  let c = 0;
+  for (const p of path) {
+    const i = Math.round(p.z) * N + Math.round(p.x);
+    if (world.landUse[i] === 3) continue;
+    c += world.water[i] > 0.4 || (world.height[i] < seaOf(world) && !DRY[i]) ? 3 : 1 + Math.min(2, 2 * slopeAt(world, i));
+  }
+  const spare = towns.reduce((q, t) => q + Math.max(0, (t.roadBudget ?? 60) * share - (t.roadLoad || 0)), 0);
+  if (c > spare) return false;
+  for (const t of towns) t.roadLoad = (t.roadLoad || 0) + c / towns.length;
+  return true;
+}
+
+/** Mark a road you drew yourself (world.roadKeep): tidying never takes it up. */
+function markKept(world, i) {
+  const n = world.N * world.N;
+  if (!world.roadKeep || world.roadKeep.length !== n) world.roadKeep = new Uint8Array(n);
+  world.roadKeep[i] = 1;
 }
 
 /** One civilization step (a couple of times a second). */
@@ -1706,7 +1835,7 @@ export function civStep(world) {
   // to the nearest open sea, where it all pours out at one spot (the outfall)
   const outfallOf = {}, seaLoad = {};
   for (const t of towns) {
-    if (t.seaOutfall === undefined || !(H[t.seaOutfall] < sea)) t.seaOutfall = nearestSea(world, t.x, t.z);
+    if (t.seaOutfall === undefined || !((H[t.seaOutfall] < sea && !DRY[t.seaOutfall]))) t.seaOutfall = nearestSea(world, t.x, t.z);
     if (t.seaOutfall >= 0) outfallOf[t.num] = t.seaOutfall;
   }
   // (old sewer channels, from before: filled in and built over)
@@ -1727,13 +1856,13 @@ export function civStep(world) {
       // (industry: on a vastly larger scale, straight into the water beside it and down the drains)
       const ind = (LU[i] === 4 ? 12 : LU[i] === 6 ? 3 : 1) * civParams.destruction;
       // (a bridge drips its road runoff, oil and grit straight into the water under it)
-      if (world.bridge[i]) { if (H[i] < sea) { if (world.pollution) world.pollution[i] = Math.min(4, world.pollution[i] + 0.004); } else RP[i] += 0.01; }
+      if (world.bridge[i]) { if ((H[i] < sea && !DRY[i])) { if (world.pollution) world.pollution[i] = Math.min(4, world.pollution[i] + 0.004); } else RP[i] += 0.01; }
       // (and a dam's works leach into the river)
       if (LU[i] === 7) for (const j of [i - 1, i + 1, i - N, i + N]) if (world.water[j] > 0.05) RP[j] += 0.006;
       // (a working quay keeps fouling the water at its foot and wearing the beds there down)
-      if (LU[i] === 6) for (const j of [i - 1, i + 1, i - N, i + N]) if (H[j] < sea && world.marineHealth) world.marineHealth[j] = Math.max(0, world.marineHealth[j] - 0.002);
+      if (LU[i] === 6) for (const j of [i - 1, i + 1, i - N, i + N]) if ((H[j] < sea && !DRY[j]) && world.marineHealth) world.marineHealth[j] = Math.max(0, world.marineHealth[j] - 0.002);
       for (const j of [i - 1, i + 1, i - N, i + N]) {
-        if (H[j] < sea) { if (world.pollution) world.pollution[j] = Math.min(4, world.pollution[j] + 0.006 * ind); }
+        if ((H[j] < sea && !DRY[j])) { if (world.pollution) world.pollution[j] = Math.min(4, world.pollution[j] + 0.006 * ind); }
         else if (world.water[j] > 0.05 && !(OW[i] && outfallOf[OW[i]] !== undefined)) RP[j] += 0.006 * ind; // (a sewered town's drains carry it off to sea)
       }
       // Heavy: down the drainage to the rivers and on to the sea (or, where the town has dug a
@@ -1744,7 +1873,7 @@ export function civStep(world) {
       if (LU[i] === 3) continue; // (a road's runoff stays by the road: no foul stream down the valley)
       let c = i;
       for (let k = 0; k < 160; k++) {
-        if (H[c] < sea) { if (world.pollution) world.pollution[c] = Math.min(4, world.pollution[c] + load * 1.6); break; }
+        if ((H[c] < sea && !DRY[c])) { if (world.pollution) world.pollution[c] = Math.min(4, world.pollution[c] + load * 1.6); break; }
         if (world.water[c] > 0.1) RP[c] += load; // (only real streams: a damp patch is not a river)
         const cx = c % N, cz = (c / N) | 0;
         if (cx < 1 || cz < 1 || cx > N - 2 || cz > N - 2) break;
@@ -1761,7 +1890,7 @@ export function civStep(world) {
   // Each town's sewage pours into the sea at its outfall and spreads from there
   if (world.pollution) for (const num in seaLoad) {
     const c = outfallOf[num], load = seaLoad[num];
-    for (const j of [c, c - 1, c + 1, c - N, c + N]) if (j >= 0 && j < n && H[j] < sea) world.pollution[j] = Math.min(4, world.pollution[j] + load * (j === c ? 0.8 : 0.3));
+    for (const j of [c, c - 1, c + 1, c - N, c + N]) if (j >= 0 && j < n && (H[j] < sea && !DRY[j])) world.pollution[j] = Math.min(4, world.pollution[j] + load * (j === c ? 0.8 : 0.3));
   }
   // Upkeep of the ground: a kept cell left standing as a spike (its surroundings worn or dug away)
   // is levelled down to the ground around it, and a hole in the middle of kept ground is filled
@@ -1798,7 +1927,7 @@ export function civStep(world) {
   for (let i = 0; i < n; i++) {
     // Under the sea (sunk, eroded away, or drowned by a surge): fields, plantations and canals are
     // destroyed: the crop and trees killed, the soil salted (it takes years to be farmable again)
-    if ((LU[i] === 1 || LU[i] === 10 || LU[i] === 8) && (H[i] < sea || (H[i] < seaNow && world.water[i] > 0.2))) {
+    if ((LU[i] === 1 || LU[i] === 10 || LU[i] === 8) && ((H[i] < sea && !DRY[i]) || ((H[i] < seaNow && !DRY[i]) && world.water[i] > 0.2))) {
       LU[i] = 0; OW[i] = 0; world.irrigated[i] = 0; if (world.channel) world.channel[i] = 0;
       FS[i] = Math.min(FS[i], 0.05);
       world.vegetation[i] = 0; world.forestAge[i] = 0;
@@ -1817,20 +1946,34 @@ export function civStep(world) {
   // town keeps up more road, farther out). A neglected road cracks, then breaks up and grows over;
   // only a road in working order lets towns grow along it and trade over it.
   const RC = world.roadCond;
-  const upkeep = new Float32Array(n);
-  for (const t of towns) {
-    const reach = 14 + 4 * Math.sqrt(t.pop / 100), budget = t.pop / 25; // (road cells a step's work can fix)
+  // Keeping roads up takes people: a town can look after only so much road (roadBudget), and it does
+  // the main roads and those nearest it first. What it can't, and any road too far from every town,
+  // is left to crumble away.
+  const upkeep = new Uint8Array(n), CORE0 = world.roadCore, KEEPR = world.roadKeep, DRc = world.dirtRoad;
+  const cost = Math.max(0, civParams.roadCost ?? 1);
+  for (const t of [...towns].sort((p, q) => q.pop - p.pop)) {
+    t.roadBudget = cost > 0 ? (45 + 0.3 * t.pop) / cost : 1e6;
+    const reach = 14 + 4 * Math.sqrt(t.pop / 100), cells = [];
     const bx0 = Math.max(1, Math.floor(t.x - reach)), bx1 = Math.min(N - 2, Math.ceil(t.x + reach));
     const bz0 = Math.max(1, Math.floor(t.z - reach)), bz1 = Math.min(N - 2, Math.ceil(t.z + reach));
-    let count = 0;
-    for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) { const i = z * N + x; if (LU[i] === 3 && (x - t.x) ** 2 + (z - t.z) ** 2 < reach * reach) count++; }
-    if (!count) continue;
-    const share = Math.min(1, budget / count);
+    let dirt = 0;
     for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
-      const i = z * N + x;
-      if (LU[i] === 3 && (x - t.x) ** 2 + (z - t.z) ** 2 < reach * reach) upkeep[i] = Math.max(upkeep[i], share);
+      const i = z * N + x, d = Math.hypot(x - t.x, z - t.z);
+      if (d > reach) continue;
+      if (LU[i] === 3 && !upkeep[i] && !(world.interstate && world.interstate[i])) cells.push([d * (CORE0[i] === 1 ? 0.7 : 1), i]);
+      else if (DRc && DRc[i] > 0.3) dirt++;
     }
+    // (the way home from its estates and its half of the roads to linked towns come first, however
+    // far out: sim/roadLinks.js)
+    const { need } = neededRoads(world, t), have = new Set(cells.map((c) => c[1]));
+    for (const c of cells) if (need.has(c[1])) c[0] -= 1e4;
+    for (const i of need) if (!have.has(i) && LU[i] === 3 && !upkeep[i] && !(world.interstate && world.interstate[i])) cells.push([-1e4 + Math.hypot((i % N) - t.x, ((i / N) | 0) - t.z), i]);
+    cells.sort((p, q) => p[0] - q[0]);
+    t.roadLoad = cells.length; t.dirtCells = dirt;
+    const m = Math.min(cells.length, Math.max(Math.ceil(t.roadBudget), Math.min(Math.ceil(t.roadBudget * 1.4), cells.filter((c) => c[0] < 0).length)));
+    for (let k = 0; k < m; k++) upkeep[cells[k][1]] = 1;
   }
+  if (KEEPR && KEEPR.length === n) for (let i = 0; i < n; i++) if (KEEPR[i]) upkeep[i] = 1; // (roads you drew are looked after for you)
   // Traffic: how many people use each road (the towns it serves, nearer and bigger ones most)
   const TR = world.roadTraffic;
   TR.fill(0);
@@ -1845,12 +1988,12 @@ export function civStep(world) {
       if (d < reach) TR[i] += t.pop / (1 + d / 12);
     }
   }
-  // Busy roads are widened: a second lane past ~600 people a day, a third past ~1500
+  // Busy roads are widened: a second lane past ~2200 people a day, a third past ~5000
   let widened = 0;
   const CORE = world.roadCore;
   for (let i = N; i < n - N && widened < 40; i++) {
-    if (LU[i] !== 3 || !CORE[i] || RC[i] < 0.5) continue; // (widen from the centre line only)
-    const lanes = TR[i] > 1500 ? 3 : TR[i] > 600 ? 2 : 1;
+    if (LU[i] !== 3 || CORE[i] !== 1 || RC[i] < 0.5 || (world.interstate && world.interstate[i])) continue; // (widen main roads, from the centre line only: not side streets)
+    const lanes = TR[i] > 5000 ? 3 : TR[i] > 2200 ? 2 : 1;
     if (lanes < 2) continue;
     const x = i % N;
     if (x < 1 || x > N - 2) continue;
@@ -1861,7 +2004,10 @@ export function civStep(world) {
     const nb = lanes === 3 ? side : [side[0]];
     for (const j of nb) {
       if (LU[j] !== 0 && LU[j] !== 1) continue;
-      if (H[j] < sea || world.water[j] > 0.2 || zoneHas(world, j, Z.roads)) continue;
+      if ((H[j] < sea && !DRY[j]) || world.water[j] > 0.2 || zoneHas(world, j, Z.roads)) continue;
+      // (not where the lane would run into the road next door, filling in the block between)
+      const o = j - i, across = Math.abs(o) === 1 ? N : 1;
+      if ([j + o, j + o + across, j + o - across, j + 2 * o].some((q) => q >= 0 && q < n && LU[q] === 3)) continue;
       // (graded to the road and paved)
       H[j] += (H[i] - H[j]) * 0.8; world.prevHeight[j] = H[j];
       pave(world, j, 0, 3);
@@ -1874,7 +2020,7 @@ export function civStep(world) {
     if (LU[i] !== 3) continue;
     if (IST && IST[i]) { if (!(world.istDamage && world.istDamage[i])) { RC[i] = 1; P[i] = 1; } continue; } // (an interstate is kept up by the state, towns or none; a closed stretch waits for its rebuild)
     const slope = slopeAt(world, i);
-    const wear = 0.0025 * (1 + 4 * slope) * (world.water[i] > 0.3 && H[i] >= sea ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.6 : 1)
+    const wear = 0.0025 * (1 + 4 * slope) * (world.water[i] > 0.3 && (H[i] >= sea || DRY[i]) ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.6 : 1)
       * (world.fire[i] > 0 ? 3 : 1) * (Math.abs(H[i] - world.prevHeight[i]) > 0.3 ? 10 : 1); // (landslides, floods)
     RC[i] = Math.max(0, Math.min(1, RC[i] - wear + 0.03 * upkeep[i]));
     P[i] = Math.min(1, RC[i] * 1.6); // (a broken road loses its paving: plants creep back)
@@ -1889,15 +2035,18 @@ export function civStep(world) {
       const kept = OWN[i] && live.has(OWN[i]) ? 1 : 0;
       if (!kept) OWN[i] = 0;
       const slope = slopeAt(world, i);
-      const wear = 0.002 * (1 + 3 * slope) * (world.water[i] > 0.3 && H[i] >= sea ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.4 : 1)
+      const wear = 0.002 * (1 + 3 * slope) * (world.water[i] > 0.3 && (H[i] >= sea || DRY[i]) ? 3 : 1) * (world.snow && world.snow[i] > 0.4 ? 1.4 : 1)
         * (world.fire[i] > 0 ? 3 : 1) * (Math.abs(H[i] - world.prevHeight[i]) > 0.3 ? 10 : 1);
       RC[i] = Math.max(0, Math.min(1, RC[i] - wear + 0.03 * kept));
       P[i] = Math.min(1, RC[i] * 1.6);
-      if (RC[i] <= 0.03 || H[i] < sea || (world.lava && world.lava[i] > 0.05)) breakLot(world, i);
+      if (RC[i] <= 0.03 || (H[i] < sea && !DRY[i]) || (world.lava && world.lava[i] > 0.05)) breakLot(world, i);
     }
   }
   fishStockStep(world); // (the sea's fish breed back, and drift)
   if (!world.roadNames) nameExistingRoads(world); // (an older map: its roads named now)
+  if (!world.roadsTidied) { tidyRoads(world); world.roadsTidied = 1; } // (a map from before roads kept to blocks: its clusters thinned out, once)
+  if (!world.forestRules) { tightenForests(world); world.forestRules = 1; }
+  if (!world.parkLines) { tidyBounds(world); world.parkLines = 1; }
   if ((world._roadPrune = ((world._roadPrune || 0) + 1) % 20) === 0) pruneRoadNames(world); // (roads gone: their names dropped)
   if (civParams.nationalForests && towns.length) nationalForestStep(world); // (only once there is a civilization to set them aside)
   if (!towns.length) { world.civPop = 0; if (world.popDensity) world.popDensity.fill(0); airPollutionStep(world); desertStep(world); invasiveStep(world); return; } // (the smoke, worn land and pine carry on without towns)
@@ -1914,14 +2063,17 @@ export function civStep(world) {
   let total = 0;
   for (const t of [...towns]) {
     const ci = t.z * N + t.x;
+    restDiggers(t);
     // Its land: town cells and farms (owner = t.num)
     let townCells = 0, farmCells = 0, indCells = 0, lotCells = 0, food = 0;
     let burning = 0, flooded = 0, drowned = 0, lavaHit = 0; // (town cells hit by each disaster this step)
     const exhausted = [];
     // (how far out the town reaches: farmers can only work fields within a day's walk or so)
     const R = (4 + 2.8 * Math.sqrt(t.pop / PER_FARM_CELL)) * Math.max(1, civParams.growth);
-    const x0 = Math.max(1, Math.floor(t.x - R - 4)), x1 = Math.min(N - 2, Math.ceil(t.x + R + 4));
-    const z0 = Math.max(1, Math.floor(t.z - R - 4)), z1 = Math.min(N - 2, Math.ceil(t.z + R + 4));
+    // (the farming district lies out past the suburbs, up to twice as far: its fields count too)
+    const RF = Math.max(R * 2 + 6, t.farmDist ? Math.hypot(t.farmDist.x - t.x, t.farmDist.z - t.z) + t.farmDist.r * 2 : 0);
+    const x0 = Math.max(1, Math.floor(t.x - RF)), x1 = Math.min(N - 2, Math.ceil(t.x + RF));
+    const z0 = Math.max(1, Math.floor(t.z - RF)), z1 = Math.min(N - 2, Math.ceil(t.z + RF));
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const i = z * N + x;
       if (OW[i] !== t.num) continue;
@@ -1930,7 +2082,7 @@ export function civStep(world) {
       if (LU[i] === 2) {
         townCells++;
         // Disasters on the town: floods, fire, lava, the sea
-        if (H[i] < (world.seaLevel ?? -1e9)) drowned++;
+        if ((H[i] < (world.seaLevel ?? -1e9) && !DRY[i])) drowned++;
         else if (world.water[i] > 0.6) flooded++;
         if (world.fire[i] > 0) burning++;
         if (world.lava && world.lava[i] > 0.05) { lavaHit++; LU[i] = 0; P[i] = 0; OW[i] = 0; }
@@ -1940,7 +2092,7 @@ export function civStep(world) {
         // dry, the field gets only the rain. Fertiliser and soil wash off into the nearest water.
         const src = NW[i];
         let watered = false;
-        if (src >= 0 && H[src] >= sea && world.water[src] > 0.03) {
+        if (src >= 0 && (H[src] >= sea || DRY[src]) && world.water[src] > 0.03) {
           world.water[src] = Math.max(0, world.water[src] - 0.0015);
           watered = true;
           if (world.soil[i] < 0.6) world.soil[i] = 0.6;
@@ -1951,7 +2103,7 @@ export function civStep(world) {
           // an outfall; otherwise into the water they draw on)
           const out = t.seaOutfall !== undefined && t.seaOutfall >= 0 ? t.seaOutfall : -1;
           if (out >= 0) { if (world.pollution) world.pollution[out] = Math.min(4, world.pollution[out] + 0.0012 * civParams.destruction); }
-          else if (H[src] < sea) { if (world.pollution) world.pollution[src] = Math.min(4, world.pollution[src] + 0.0012 * civParams.destruction); }
+          else if ((H[src] < sea && !DRY[src])) { if (world.pollution) world.pollution[src] = Math.min(4, world.pollution[src] + 0.0012 * civParams.destruction); }
           else RP[src] += 0.003 * civParams.destruction;
         }
         // Cropping wears the soil out (faster when irrigated, cropped harder); a worn-out field
@@ -2004,11 +2156,12 @@ export function civStep(world) {
     if (t.pop > 250 - 100 * Math.min(1, wf) && fields.sea[ci] > 0.02 && (t.quay || 0) < Math.floor(((t.pop - 150) / 60) * (1 + 2 * wf)) && Math.random() < 0.3 + 0.2 * wf) buildQuay(world, t, 2 + Math.round(2 * wf));
     // …and a built-up waterfront: docks out into the water, dense streets packed in behind the quays
     if (wf > 0 && (t.quay || 0) >= 4) {
-      if ((t.docks || 0) < Math.floor((t.quay || 0) / 6) && Math.random() < 0.25 * wf) buildDock(world, t);
+      if ((t.docks || 0) < Math.floor((t.quay || 0) / 6) && !t.canalPort && Math.random() < 0.25 * wf) buildDock(world, t);
       const bwk = civParams.breakwaters ?? 1;
       if (bwk > 0 && t.pop > 500 && (t.breakwaters || 0) < Math.min(6, Math.floor(bwk * (1 + t.pop / 2500))) && Math.random() < 0.08 * bwk) buildBreakwater(world, t);
       if (Math.random() < 0.5 * wf) waterfrontSprawl(world, t, Math.round(4 + 6 * wf));
     }
+    jettyStep(world, t); // (arms of boulders out from the beach, most on flat coasts: sim/jetties.js)
     if (t.harbor === undefined && t.pop > 120 && fields.sea[ci] > 0.02) buildHarbor(world, t);
     // A town past a thousand needs a harbour for its trade: it searches farther along the coast,
     // then for a river or lake landing; without one it can't grow beyond about a thousand
@@ -2091,7 +2244,8 @@ export function civStep(world) {
     t.foodRaw = food;
     // (trade, sim/dynamics.js: food bought from the towns it trades with)
     if (dynParams.trade && t.tradeFood) food += t.tradeFood;
-    let K = Math.max(20, Math.min(food * waterOK * (1 - 0.4 * dirty), (townCells / 2 + indCells + 4) * PER_TOWN_CELL * 1.3));
+    let K = Math.max(20, Math.min(food * waterOK * (1 - 0.4 * dirty), (townCells / 2 + indCells + 4) * PER_TOWN_CELL * 1.3 + (t.estates || 0) * ESTATE_CELL));
+    K = Math.max(20, K * townFactor(t)); // (mines, visitors, commuters, markets: sim/settlement.js)
     if (t.harbor === undefined && K > 1000) K = 1000; // (no harbour, no trade: it cannot grow past a thousand)
     // Timber: a town burns and builds with wood all the time (more people, more wood). Its stock is
     // filled by felling its plantations; a small village gets by gathering fallen wood from the forest
@@ -2111,15 +2265,31 @@ export function civStep(world) {
     // ever farther fields, crowding, disease, upkeep), so its growth tails off smoothly toward
     // about 25,000 people (times the Expansion speed) rather than running away
     { const soft = 25000 * Math.max(0.2, civParams.growth); K = K / (1 + K / soft); }
+    // Room: a town hemmed in by the sea, mountains or closed ground has nowhere to put more people,
+    // so it stays small however well it could be fed
+    if (t.room === undefined || (t.roomAge = (t.roomAge || 0) + 1) >= 12) { t.roomAge = 0; t.room = townRoom(world, t); }
+    { const cap = 150 + 24000 * Math.pow(t.room, 1.3); K = K / Math.cbrt(1 + (K / cap) ** 3); }
+    // Crowding: how many people a built-up cell holds before they start moving out toward the edge.
+    // Bigger towns stand more of it (taller buildings), so the limit rises as the town grows
+    t.densLimit = 38 + 14 * Math.log2(1 + t.pop / 800);
+    t.density = t.pop / Math.max(1, townCells + indCells * 0.25);
+    t.crowded = Math.max(0, Math.min(1, t.density / t.densLimit - 0.85));
+    // Stores, savings and help from outside: when the land suddenly supports fewer people, a town
+    // lives on what it has put by, so what it can support comes down over years, not at once
+    const res = Math.max(0.25, civParams.resilience ?? 1);
+    t.stores = Math.max(K, (t.stores || 0) * (1 - 0.005 / res));
+    K = Math.max(K, Math.min(t.stores, Math.max(t.pop, K)));
+    // (its road gangs, and those digging: people the town can't otherwise put to work)
+    K = Math.max(20, K - 0.35 * (civParams.roadCost ?? 1) * Math.min(t.roadLoad || 0, t.roadBudget || 0) - Math.min(0.3 * t.pop, t.diggers || 0));
     // Growth toward what the land feeds (and disasters)
     const r = 0.02 * civParams.popRate;
     // (an overcrowded town shrinks as people drift away, a little at a time, not all at once)
-    const change = Math.max(-0.02 * t.pop, r * t.pop * (1 - t.pop / K));
+    const change = Math.max((-0.004 / res) * t.pop, r * t.pop * (1 - t.pop / K));
     // Disasters on the town, by how much of it they reach: most people get out of the way (fled,
     // they come back once it's over), a few are killed. (It used to add up per cell hit, so a fire
     // across a small village's twenty streets killed most of it in a single step.)
     const tc = Math.max(1, townCells), share = (k) => Math.min(1, k / tc);
-    const killed = { fire: 0.03 * share(burning), flood: 0.008 * share(flooded), sea: 0.02 * share(drowned), lava: 0.12 * share(lavaHit) };
+    const killed = { fire: (0.012 / res) * share(burning), flood: (0.003 / res) * share(flooded), sea: (0.01 / res) * share(drowned), lava: (0.06 / res) * share(lavaHit) };
     const flee = Math.min(0.6, 0.3 * share(burning) + 0.12 * share(flooded) + 0.25 * share(drowned) + 0.4 * share(lavaHit));
     const before = t.pop;
     t.pop = Math.max(0, t.pop + change);
@@ -2140,20 +2310,19 @@ export function civStep(world) {
     const perFarm = farmCells ? Math.max(8, harvest / farmCells) : PER_FARM_CELL * 0.5;
     // (every cell of housing needs another of infrastructure: streets, markets, workshops, wells,
     // so a town builds out twice the ground for its people)
-    const wantTown = 2 * Math.ceil(t.pop / PER_TOWN_CELL);
+    const wantTown = Math.max(2 * Math.ceil(t.pop / PER_TOWN_CELL), Math.ceil(t.pop / (0.85 * t.densLimit)));
     // (every cell of town needs 3 of farmland: the town builds out only once its fields allow)
     const wantFarm = Math.max(Math.ceil((t.pop * 1.8) / perFarm) + 4, FARMS_PER_TOWN_CELL * (Math.max(wantTown, townCells) + indCells + 1));
     const roomForTown = Math.floor(farmCells / FARMS_PER_TOWN_CELL) - townCells - indCells;
-    if (townCells < wantTown && roomForTown > 0) expand(world, t, 2, Math.min(Math.max(Math.round(6 * Math.max(1, civParams.growth)), Math.ceil((wantTown - townCells) / 2)), wantTown - townCells, roomForTown), R, fields);
+    if (townCells < wantTown && roomForTown > 0) expand(world, t, 2, Math.min(Math.max(Math.round(6 * Math.max(1, civParams.growth)), Math.ceil((wantTown - townCells) / 2)), wantTown - townCells, roomForTown), R * (1 + 0.5 * t.crowded), fields, null, t.crowded);
     // Worn-out fields: next to the town they are paved and built on (housing, shops, workshops);
-    // farther out they are left fallow to recover. Either way the farmers clear fresh fields
+    // farther out they are left fallow to recover, a parcel at a time (farmDistricts.js). Either way the farmers clear fresh fields
     // farther out, so the town grows in rings: a core, its fields, new clearings at the edge.
     let housed = 0;
     for (const i of exhausted) {
       let nextToTown = false;
       for (const j of [i - 1, i + 1, i - N, i + N]) if ((LU[j] === 2 || LU[j] === 4) && OW[j] === t.num) nextToTown = true;
       if (nextToTown && !zoneHas(world, i, Z.towns) && slopeAt(world, i) < 0.6 && farmCells - 1 >= FARMS_PER_TOWN_CELL * (townCells + indCells + 1)) { pave(world, i, t.num, 2); housed++; farmCells--; townCells++; }
-      else if (!nextToTown && Math.random() < 0.05) { LU[i] = 0; OW[i] = 0; farmCells--; markOldField(world, i); } // (fallow)
     }
     t.exhausted = exhausted.length;
     // Industry: a town past ~400 people builds an industrial area on the water (river, lake or
@@ -2168,10 +2337,12 @@ export function civStep(world) {
       const wantLots = Math.floor(((t.pop - 250) / 140) * (civParams.lotShare ?? 1));
       if (lotCells < wantLots) buildLots(world, t, Math.min(2, wantLots - lotCells), R);
     }
-    if (farmCells < wantFarm) expand(world, t, 1, Math.max(Math.round(14 * Math.max(1, civParams.growth)), Math.ceil((wantFarm - farmCells) / 2)), R * 2, fields, NW);
-    // (and the farmers keep clearing a little more each year even when the town isn't growing:
-    // new holdings, pasture, land for the next generation)
-    else if (Math.random() < (0.7 * civParams.growth) / (1 + farmCells / (3000 * Math.max(0.2, civParams.growth)))) expand(world, t, 1, Math.round((2 + (Math.random() < 0.5 ? 1 : 0)) * Math.max(1, civParams.growth)), R * 2, fields, NW);
+    // Its fields lie together in a farming district out past the suburbs, which moves on to fresh
+    // ground, parcel by parcel, as its soil wears out (sim/farmDistricts.js)
+    farmDistrictStep(world, t, { farmCells, wantFarm, townCells: townCells + indCells + lotCells, R, NW, more: Math.max(Math.round(14 * Math.max(1, civParams.growth)), Math.ceil((wantFarm - farmCells) / 2)),
+      fallback: (c) => expand(world, t, 1, c, R * 2, fields, NW) });
+    mendLinks(world, t); // (estates cut off from the town, and broken roads to its neighbours, joined up again)
+    blockStep(world, t, R); // (streets and lanes dividing its land into blocks)
     // Timber: plantations on land where forest grows, about twice as much land as its fields; each
     // grows trees, is clear-felled when they're grown, and grows them again
     timberStep(world, t, farmCells, R);
@@ -2190,11 +2361,11 @@ export function civStep(world) {
       const ang = Math.random() * Math.PI * 2, d = 30 + Math.random() * (t.boats ? 60 : 30);
       const site = bestSite(world, t.x + Math.cos(ang) * d, t.z + Math.sin(ang) * d, 24, fields);
       const overseas = site && COMP && COMP[site.i] !== COMP[ci];
-      if (site && (!overseas || t.boats)) {
+      if (site && site.score > 0.02 && (!overseas || t.boats)) { // (no village on poor or steep ground)
         const v = foundTown(world, site.i, 60);
         t.pop -= 60; logPop(world, t, 'settlers', -60); logPopEvent(world, t, `founded ${v.name}`);
         if (overseas) { v.byBoat = true; t.links.push(v.id); v.links.push(t.id); } // (a sea route, no road)
-        else linkTowns(world, t, v);
+        else linkTowns(world, t, v, true);
       }
     }
     // Boats also carry settlers out to islands no one lives on yet
@@ -2202,7 +2373,7 @@ export function civStep(world) {
       const settled = new Set(towns.map((u) => COMP[u.z * N + u.x]));
       const ang = Math.random() * Math.PI * 2, d = 25 + Math.random() * 80;
       const site = bestSite(world, t.x + Math.cos(ang) * d, t.z + Math.sin(ang) * d, 30, fields);
-      if (site && !settled.has(COMP[site.i])) {
+      if (site && site.score > 0.01 && !settled.has(COMP[site.i])) {
         const v = foundTown(world, site.i, 50);
         t.pop -= 50; logPop(world, t, 'settlers', -50); logPopEvent(world, t, `founded ${v.name} by boat`);
         v.byBoat = true; t.links.push(v.id); v.links.push(t.id);
@@ -2215,7 +2386,7 @@ export function civStep(world) {
       let pos = -1, bd = Infinity;
       for (let k = 2; k < N - 2; k++) {
         const i = side === 'n' ? k : side === 's' ? (N - 1) * N + k : side === 'w' ? k * N : k * N + N - 1;
-        if (H[i] >= seaOf(world) - 1) continue; // (open sea at that edge)
+        if ((H[i] >= seaOf(world) - 1 || DRY[i])) continue; // (open sea at that edge)
         const d = Math.hypot((i % N) - t.x, ((i / N) | 0) - t.z);
         if (d < bd) { bd = d; pos = k; }
       }
@@ -2252,7 +2423,11 @@ export function civStep(world) {
   }
   world.civPop = total;
   if (dynParams.trade) tradeStep(world); else for (const t of world.towns) t.tradeFood = 0;
+  portStep(world); // (a harbour for every group of towns, ship canals: sim/shipCanals.js)
+  settlementStep(world);
+  estateStep(world); // (houses in their own grounds along the coast: sim/estates.js)
   populationField(world);
+  parkDealsStep(world);
   // People on the move, disease, smoke and worn-out land
   migrationStep(world, world.towns);
   if (civParams.epidemics) epidemicStep(world, world.towns);
@@ -2276,10 +2451,11 @@ export function washAway(world) {
   const B = world.bridge, CX = world.crossing, FL = world.fishLadder, FP = world.footpath;
   for (let i = 0; i < n; i++) {
     const u = LU[i];
-    if (H[i] >= sea) continue;
+    if ((H[i] >= sea || DRY[i])) continue;
     if (FP && FP[i]) FP[i] = 0;
     if (!u || u === 1 || u === 10 || u === 8) continue; // (fields, plantations and canals: civStep)
-    if (B && B[i] && H[i] > sea - 1) continue; // (a bridge, until the water is well over it)
+    if (B && B[i] && (H[i] > sea - 1 || DRY[i])) continue; // (a bridge, until the water is well over it)
+    if (world.shipCanal && world.shipCanal[i]) continue; // (nor the bridges over a ship canal)
     if (world.interstate && world.interstate[i]) continue; // (an interstate's bridges and causeways are built for it)
     LU[i] = 0; if (OW) OW[i] = 0; if (P) P[i] = 0;
     if (world.roadCond) world.roadCond[i] = 0;
@@ -2291,7 +2467,7 @@ export function washAway(world) {
   const lost = [];
   for (const t of [...(world.towns || [])]) {
     const c = t.z * N + t.x;
-    if (H[c] < sea) { lost.push(t); removeTown(world, t); }
+    if ((H[c] < sea && !DRY[c])) { lost.push(t); removeTown(world, t); }
   }
   if (lost.length) world.dirty = true;
   return lost;
@@ -2312,16 +2488,28 @@ function mineStep(world, t, R) {
   const N = world.N, H = world.height, LU = world.landUse, OW = world.civOwner, sea = seaOf(world);
   if (!t.mines) t.mines = [];
   let worked = 0;
+  const allowed = civParams.quarrying && civParams.destruction > 0;
   for (const m of t.mines) {
     if (!m.pit.some((j) => LU[j] === 11)) continue; // (bulldozed, flooded or abandoned)
+    // Quarrying switched off, or the ground now closed to earthworks: the mine shuts, and its pit and
+    // heap are left to grow over
+    if (!allowed || m.pit.some((j) => zoneHas(world, j, Z.earthworks)) || m.heap.some((j) => zoneHas(world, j, Z.earthworks))) {
+      for (const j of [...m.pit, ...m.heap]) if (LU[j] === 11 || LU[j] === 12) { LU[j] = 0; OW[j] = 0; if (world.humus) world.humus[j] = Math.max(world.humus[j], 0.08); }
+      world.dirty = true;
+      continue;
+    }
     worked++;
     // Deepen the pit a little; the rock goes onto the heap
+    if (digRoom(t, 1.3) <= 0) continue; // (no one to spare to dig)
     let spoil = 0;
     for (const j of m.pit) {
       if (LU[j] !== 11 || H[j] < m.floor) continue;
-      const cut = Math.min(0.15 * Math.max(0.3, civParams.destruction), H[j] - m.floor);
+      const cut = Math.min(0.06 * Math.max(0.3, civParams.destruction), H[j] - m.floor);
       H[j] -= cut; world.prevHeight[j] = H[j]; spoil += cut;
     }
+    spendDig(t, 0.3 * spoil); // (ore pays for most of its digging)
+    // (dug down to where the ore ends: the mine closes, its pit and heap left behind)
+    if (m.pit.every((j) => LU[j] !== 11 || H[j] <= m.floor + 0.05)) { m.spent = (m.spent || 0) + 1; if (m.spent > 30) { for (const j of m.pit) if (LU[j] === 11) { LU[j] = 0; OW[j] = 0; } continue; } }
     const heap = m.heap.filter((j) => LU[j] === 12);
     for (const j of heap) { const put = spoil / Math.max(1, heap.length); H[j] += put; world.prevHeight[j] = H[j]; }
     // The heap poisons the ground around it: nothing grows on it, little near it
@@ -2341,15 +2529,19 @@ function mineStep(world, t, R) {
   t.mines = t.mines.filter((m) => m.pit.some((j) => LU[j] === 11));
   t.mineCount = worked;
   // A new mine
-  if (t.pop < 400 || civParams.destruction <= 0 || worked >= 1 + Math.floor(t.pop / 3000) || Math.random() > 0.012 * civParams.growth * Math.min(1.5, civParams.destruction)) return;
+  if (t.pop < 400 || !allowed || worked >= 1 + Math.floor(t.pop / 3000) || Math.random() > 0.012 * civParams.growth * Math.min(1.5, civParams.destruction)) return;
   let best = -1, bs = 0;
   for (let k = 0; k < 50; k++) {
     const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * R * 2;
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 6 || z < 6 || x > N - 7 || z > N - 7) continue;
     const i = z * N + x;
-    if (LU[i] || H[i] < sea + 2 || world.water[i] > 0.1 || zoneHas(world, i, Z.earthworks | Z.towns)) continue;
+    if (LU[i] || (H[i] < sea + 2 && !DRY[i]) || world.water[i] > 0.1 || zoneHas(world, i, Z.earthworks | Z.towns)) continue;
     if (!ORE_ROCKS.has(world.rockAt(H[i] - 1.5, i))) continue; // (ore-bearing rock just beneath)
+    // (the whole works, pit and heap whichever side it falls, clear of ground closed to earthworks)
+    let shut = false;
+    for (let dz = -5; dz <= 5 && !shut; dz++) for (let dx = -5; dx <= 5; dx++) if (zoneHas(world, i + dz * N + dx, Z.earthworks | Z.towns)) { shut = true; break; }
+    if (shut) continue;
     const score = world.hardnessAt(H[i] - 1.5, i) + 0.2 * slopeAt(world, i) - d * 0.004;
     if (score > bs) { bs = score; best = i; }
   }
@@ -2367,7 +2559,7 @@ function mineStep(world, t, R) {
   }
   for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
     const j = (bz + dz * 4 + oz) * N + bx + dx * 4 + ox;
-    if (LU[j] || H[j] < sea + 0.5) continue;
+    if (LU[j] || (H[j] < sea + 0.5 && !DRY[j])) continue;
     LU[j] = 12; OW[j] = t.num; world.vegetation[j] = 0; heap.push(j);
   }
   if (!pit.length) return;
@@ -2375,7 +2567,7 @@ function mineStep(world, t, R) {
   // (the haul road runs up to the pit's edge, on the town's side, not into it)
   const ang = Math.atan2(t.z - bz, t.x - bx);
   const path = routeRoad(world, t, { x: Math.round(bx + Math.cos(ang) * 3.5), z: Math.round(bz + Math.sin(ang) * 3.5) });
-  if (path && path.length > 1) buildRoad(world, path, `${t.name} Mine Road`);
+  if (path && path.length > 1) { if (affordRoad(world, [t], path)) buildRoad(world, path, `${t.name} Mine Road`); else layDirt(world, path); }
   world.dirty = true;
 }
 
@@ -2384,7 +2576,7 @@ function traceDown(world, start, load) {
   const N = world.N, H = world.height, D = world.water, RP = world.riverPollution, sea = seaOf(world);
   let c = start;
   for (let k = 0; k < 200; k++) {
-    if (H[c] < sea) { if (world.pollution) world.pollution[c] = Math.min(4, world.pollution[c] + load * 1.5); return; }
+    if ((H[c] < sea && !DRY[c])) { if (world.pollution) world.pollution[c] = Math.min(4, world.pollution[c] + load * 1.5); return; }
     if (D[c] > 0.1) RP[c] += load;
     const cx = c % N, cz = (c / N) | 0;
     if (cx < 1 || cz < 1 || cx > N - 2 || cz > N - 2) return;
@@ -2439,7 +2631,7 @@ function epidemicStep(world, towns) {
       continue;
     }
     // Spreads through the town, kills some, the rest recover immune
-    const deaths = t.pop * t.sick * 0.06;
+    const deaths = (t.pop * t.sick * 0.025) / Math.max(0.25, civParams.resilience ?? 1); // (most are nursed through it)
     t.pop -= deaths;
     logPop(world, t, 'epidemic', -deaths);
     t.died = (t.died || 0) + deaths;
@@ -2509,7 +2701,7 @@ function airPollutionStep(world) {
   for (const t of world.towns || []) {
     const i = t.z * N + t.x, s = S[i] || 0;
     t.smoky = s > 0.1;
-    if (s > 0.1) { const b = t.pop; t.pop = Math.max(Math.min(b, 20), t.pop * (1 - 0.004 * Math.min(2, s))); logPop(world, t, 'smoke', t.pop - b); }
+    if (s > 0.1) { const b = t.pop; t.pop = Math.max(Math.min(b, 20), t.pop * (1 - (0.0012 / Math.max(0.25, civParams.resilience ?? 1)) * Math.min(2, s))); logPop(world, t, 'smoke', t.pop - b); }
   }
 }
 
@@ -2635,7 +2827,7 @@ function clearInvasives(world, t, R) {
     if (!LU[i]) world.vegetation[i] = Math.min(world.vegetation[i], 0.55); // (a gap where the pines were: the natives fill it)
   }
   if (!cleared) return;
-  const lost = cleared / 0.4;
+  const lost = Math.min(t.pop * 0.002, cleared / 0.4) / Math.max(0.25, civParams.resilience ?? 1);
   const b0 = t.pop;
   t.pop = Math.max(Math.min(b0, 20), t.pop - lost);
   logPop(world, t, 'invasive', t.pop - b0);
@@ -2660,11 +2852,11 @@ function clearInvasives(world, t, R) {
  */
 export function fishStockStep(world) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
-  if (!world.fishStock || world.fishStock.length !== n) { world.fishStock = new Float32Array(n); for (let i = 0; i < n; i++) world.fishStock[i] = H[i] < sea ? 0.9 : 0; }
+  if (!world.fishStock || world.fishStock.length !== n) { world.fishStock = new Float32Array(n); for (let i = 0; i < n; i++) world.fishStock[i] = (H[i] < sea && !DRY[i]) ? 0.9 : 0; }
   const FS = world.fishStock;
   if (!world.fishK || world.fishK.length !== n) world.fishK = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    if (H[i] >= sea) { FS[i] = 0; world.fishK[i] = 0; continue; }
+    if ((H[i] >= sea || DRY[i])) { FS[i] = 0; world.fishK[i] = 0; continue; }
     const m = world.marine ? world.marine[i] : -1, hl = world.marineHealth ? world.marineHealth[i] : 1;
     const K = Math.max(0.05, (0.5 + 0.5 * (isLivingBed(m) ? hl : 0.6)) * (world.oxygen ? world.oxygen[i] : 1) * (1 - Math.min(0.6, (world.pollution ? world.pollution[i] : 0) * 0.3)));
     world.fishK[i] = K;
@@ -2674,7 +2866,7 @@ export function fishStockStep(world) {
   }
   // (they move about: a little of each cell's mixes with its neighbours')
   const B = boxBlur(FS, N, 2);
-  for (let i = 0; i < n; i++) if (H[i] < sea) FS[i] += (B[i] - FS[i]) * 0.15;
+  for (let i = 0; i < n; i++) if ((H[i] < sea && !DRY[i])) FS[i] += (B[i] - FS[i]) * 0.15;
 }
 
 /**
@@ -2692,7 +2884,7 @@ function restorationStep(world, t) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
     const i = z * N + x;
-    if (LU[i] || world.water[i] > 0.1 || world.height[i] < seaOf(world)) continue;
+    if (LU[i] || world.water[i] > 0.1 || (world.height[i] < seaOf(world) && !DRY[i])) continue;
     const worn = (DG && DG[i] > 0.15) || (B && B[i] > 0.3) || (OF && OF[i]) || (world.grazing && world.grazing[i] > 0.5 && V[i] < 0.5);
     if (!worn) continue;
     // (seedlings planted: the land heals, and trees take hold)
@@ -2751,13 +2943,29 @@ export function routeRoad(world, a, b, foot = false, opt = {}) {
   const x0 = Math.max(1, Math.min(a.x, b.x) - pad), x1 = Math.min(N - 2, Math.max(a.x, b.x) + pad);
   const z0 = Math.max(1, Math.min(a.z, b.z) - pad), z1 = Math.min(N - 2, Math.max(a.z, b.z) + pad);
   const s = Math.round(a.z) * N + Math.round(a.x), goal = Math.round(b.z) * N + Math.round(b.x);
+  // The ground close beside a road already there: a new road keeps to the old one, or well clear of
+  // it, and doesn't run along next to it (crossing it, or leaving it square on, costs next to nothing)
+  const beside = foot ? null : new Uint8Array(n);
+  if (beside) {
+    const DRa = world.dirtRoad;
+    for (let z = z0 | 0; z <= z1; z++) for (let x = x0 | 0; x <= x1; x++) {
+      const i = z * N + x;
+      if (LU[i] !== 3 && !(dirt && DRa && DRa[i] > 0.3)) continue;
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+        const xx = x + dx, zz = z + dz;
+        if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
+        const v = Math.max(Math.abs(dx), Math.abs(dz)) <= 2 ? 2 : 1;
+        if (beside[zz * N + xx] < v) beside[zz * N + xx] = v;
+      }
+    }
+  }
   const g = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1);
-  const heap = new MinHeap(n * 4);
-  const hcost = (i) => Math.hypot((i % N) - b.x, ((i / N) | 0) - b.z);
+  const heap = new MinHeap(n * 4), hs = foot ? 1 : 0.3;
+  const hcost = (i) => hs * Math.hypot((i % N) - b.x, ((i / N) | 0) - b.z);
   g[s] = 0; heap.push(s, hcost(s));
   const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
   let found = false, guard = 0;
-  while (heap.size && guard++ < 200000) {
+  while (heap.size && guard++ < Math.max(200000, n * 3) && heap.size < n * 4 - 8) {
     const c = heap.pop();
     if (c === goal) { found = true; break; }
     const cx = c % N, cz = (c / N) | 0;
@@ -2765,7 +2973,7 @@ export function routeRoad(world, a, b, foot = false, opt = {}) {
       const x = cx + DX[k], z = cz + DZ[k];
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       const j = z * N + x;
-      if (H[j] < sea && LU[j] !== 3) continue; // (no road over open sea)
+      if ((H[j] < sea && !DRY[j]) && LU[j] !== 3) continue; // (no road over open sea)
       const len = k < 4 ? 1 : 1.414;
       const grade = Math.abs(H[j] - H[c]) / len;
       // The lie of the land: gentle undulations in where a road finds it easiest to go
@@ -2776,7 +2984,11 @@ export function routeRoad(world, a, b, foot = false, opt = {}) {
       let cost;
       if (dirt) {
         const lu = LU[j], built = lu === 1 || lu === 2 || lu === 4 || lu === 5 || lu === 6 || lu === 7 || lu === 11;
-        cost = len * (1 + 18 * grade * grade + (D[j] > 0.1 ? 10 : 0) + lie + (built ? 8 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0)) * (DRm && DRm[j] > 0.3 ? 0.3 : lu === 3 ? 0.5 : 1);
+        cost = len * (1 + 18 * grade * grade + (D[j] > 0.1 ? 10 : 0) + lie + (built ? 8 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0) + (lu === 3 || (DRm && DRm[j] > 0.3) ? 0 : beside[j] * 0.6)) * (DRm && DRm[j] > 0.3 ? 0.3 : lu === 3 ? 0.5 : 1);
+      } else if (!foot) {
+        // (along a road already there: far cheaper than building a new one)
+        const on = LU[j] === 3 && !(world.interstate && world.interstate[j]); // (an interstate is crossed, not driven along)
+        cost = len * (1 + (on ? 4 : 14) * grade * grade + (D[j] > 0.1 && !on ? 6 : 0) + (on ? 0 : lie + beside[j] * 1.3) + (LU[j] === 16 || LU[j] === 17 ? 25 : 0) + (zoneHas(world, j, Z.roads) && !on ? 60 : 0)) * (on ? 0.3 : 1);
       } else cost = len * (1 + 14 * grade * grade + (D[j] > 0.1 ? 6 : 0) + lie - (LU[j] === 3 ? 0.6 : 0) + (zoneHas(world, j, Z.roads) ? 60 : 0)) * (FPm && FPm[j] ? 0.2 : 1);
       const ng = g[c] + cost;
       if (ng < g[j]) { g[j] = ng; from[j] = c; heap.push(j, ng + hcost(j)); }
@@ -2803,7 +3015,7 @@ function exploreForest(world, t) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 3 || z < 3 || x > N - 4 || z > N - 4) continue;
     const i = z * N + x;
-    if (H[i] < sea + 0.5 || LU[i] || zoneHas(world, i, Z.roads)) continue;
+    if ((H[i] < sea + 0.5 && !DRY[i]) || LU[i] || zoneHas(world, i, Z.roads)) continue;
     // (deep forest: dense all round, and no road already near)
     let s = 0, c = 0, road = false;
     for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
@@ -2817,7 +3029,7 @@ function exploreForest(world, t) {
   }
   if (!best) return false;
   const path = routeRoad(world, t, best);
-  if (!path || path.length < 4) return false;
+  if (!path || path.length < 4 || !affordRoad(world, [t], path, 0.6)) return false; // (only a town with road gangs to spare)
   buildRoad(world, path);
   // (felled along the track, thinned either side)
   for (const p of path) {
@@ -2851,7 +3063,7 @@ function crossBorderRoad(world, t, f) {
     bx = clamp(t.x + ((f.gx - t.x) * (bz - t.z)) / (f.gz - t.z || 1));
   }
   const path = routeRoad(world, t, { x: bx, z: bz });
-  if (!path || path.length < 2) return false;
+  if (!path || path.length < 2 || !affordRoad(world, [t], path)) return false;
   buildRoad(world, path);
   if (!world.portalsOut) world.portalsOut = [];
   world.portalsOut.push({ toCell: f.cell, side: f.side, pos: f.side === 'e' || f.side === 'w' ? bz : bx, fromId: t.id, toId: f.id });
@@ -2859,27 +3071,37 @@ function crossBorderRoad(world, t, f) {
   return true;
 }
 
-function linkTowns(world, a, b) {
-  a.links.push(b.id); b.links.push(a.id);
+function linkTowns(world, a, b, must = false) {
+  // (too far for the two of them to keep up: no road, for now)
+  const spare = Math.max(0, (a.roadBudget ?? 60) - (a.roadLoad || 0)) + Math.max(0, (b.roadBudget ?? 60) - (b.roadLoad || 0));
+  a.linkRest = 40;
+  if (!must && spare < 4) return false;
   const path = routeRoad(world, a, b);
-  if (path && path.length > 1) buildRoad(world, path, `${b.name} Road`); // (named for where it goes)
+  if (!path || path.length < 2) { a.links.push(b.id); b.links.push(a.id); return false; }
+  if (!affordRoad(world, [a, b], path)) {
+    if (must) { a.links.push(b.id); b.links.push(a.id); layDirt(world, path); } // (a track, for a new village)
+    return false;
+  }
+  a.links.push(b.id); b.links.push(a.id);
+  buildRoad(world, path, `${b.name} Road`); // (named for where it goes)
+  return true;
 }
 
 /**
  * Grow town t's land: `use` 2 (town) or 1 (farms), `count` cells, within radius R of its centre.
  * New town cells go next to its existing town or along roads; farms on the most fertile land.
  */
-function expand(world, t, use, count, R, fields, NWexp = null) {
+function expand(world, t, use, count, R, fields, NWexp = null, spread = 0) {
   const N = world.N, H = world.height, sea = seaOf(world), LU = world.landUse, OW = world.civOwner;
-  const cands = [];
+  const cands = [], NEAR = fields;
   const x0 = Math.max(2, Math.floor(t.x - R)), x1 = Math.min(N - 3, Math.ceil(t.x + R));
   const z0 = Math.max(2, Math.floor(t.z - R)), z1 = Math.min(N - 3, Math.ceil(t.z + R));
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const i = z * N + x;
-    if (LU[i] !== 0 && !(use === 2 && LU[i] === 1 && OW[i] === t.num) && !(LU[i] === 10 && OW[i] === t.num)) continue; // (towns grow over their own fields and plantations)
+    if (LU[i] !== 0 && !(use === 2 && LU[i] === 1 && OW[i] === t.num) && !(LU[i] === 10 && OW[i] === t.num && !t.woodShort)) continue; // (towns grow over their own fields, and plantations unless timber is short)
     if (zoneHas(world, i, use === 1 ? Z.fields : Z.towns)) continue; // (a protected or restricted area)
     if (use === 1 && isLimited(world, i)) continue; // (a limited-harvest zone is kept as woodland: never cleared for fields)
-    if (H[i] < sea + 0.8 || world.water[i] > 0.1 || (world.ice && world.ice[i] > 0.05)) continue;
+    if ((H[i] < sea + 0.8 && !DRY[i]) || world.water[i] > 0.1 || (world.ice && world.ice[i] > 0.05)) continue;
     const d = Math.hypot(x - t.x, z - t.z);
     if (d > R) continue;
     const slope = slopeAt(world, i);
@@ -2889,8 +3111,9 @@ function expand(world, t, use, count, R, fields, NWexp = null) {
       let adj = 0, road = 0;
       for (const j of [i - 1, i + 1, i - N, i + N]) { if (LU[j] === 2 && OW[j] === t.num) adj = 1; if (LU[j] === 3 && world.roadCond[j] > 0.4) road = 1; }
       if (!adj && !road) continue;
-      if (slope > 0.6) continue;
-      score = (1 - d / R) + road * 0.6 + adj * 0.3 - slope;
+      if (slope > 0.4) continue; // (too steep to build on)
+      // (a crowded town builds outward: suburbs along its roads and round its edge, not more infill)
+      score = (1 - d / R) * (1 - 2 * spread) + road * (0.6 + 0.4 * spread) + adj * 0.3 - 2.2 * slope - 1.2 * floodRisk(world, i) + (NEAR && NEAR.fresh ? 0.25 * Math.min(1, NEAR.fresh[i] * 4) : 0); // (level ground first, and the river flats)
     } else {
       // Any land can be farmed if it can be watered and has a growing season: cleared (forest
       // too), flattened or terraced (up to fairly steep), and irrigated from water nearby
@@ -2902,7 +3125,7 @@ function expand(world, t, use, count, R, fields, NWexp = null) {
       const warm = Math.max(0, Math.min(1, (T - 2) / 8)) * Math.max(0, Math.min(1, (30 - T) / 6));
       if (warm < 0.2) continue;
       const src = NWexp ? NWexp[i] : -1;
-      const canWater = src >= 0 && H[src] >= sea;
+      const canWater = src >= 0 && (H[src] >= sea || DRY[src]);
       const moist = Math.min(1, (world.soil ? world.soil[i] : 0.5) * 1.8);
       if (!canWater && moist < 0.45) continue;
       // (fresh or long-fallow ground is preferred: worn-out soil isn't worth clearing again yet)
@@ -2928,6 +3151,22 @@ function expand(world, t, use, count, R, fields, NWexp = null) {
   }
 }
 
+/** How much of the land round town t (within 26 cells) could be built on: 0 (none) … 1 (all open, gentle ground). */
+function townRoom(world, t) {
+  const N = world.N, H = world.height, sea = seaOf(world), r = 26, OW = world.civOwner;
+  let c = 0, ok = 0;
+  for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) {
+    if (dx * dx + dz * dz > r * r) continue;
+    c++;
+    const x = t.x + dx, z = t.z + dz;
+    if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+    const i = z * N + x;
+    if ((H[i] < sea + 0.8 && !DRY[i]) || world.water[i] > 0.1 || (world.ice && world.ice[i] > 0.05) || zoneHas(world, i, Z.towns) || (OW[i] && OW[i] !== t.num)) continue;
+    if (slopeAt(world, i) < 0.5) ok++;
+  }
+  return ok / c;
+}
+
 /**
  * The farmland cap (civParams.farmCap, % of the land): counts the map's land and farmland for the
  * towns' growth, and where there's more farmland than the cap allows (the cap was lowered), the
@@ -2937,7 +3176,7 @@ function expand(world, t, use, count, R, fields, NWexp = null) {
 function farmCapStep(world) {
   const N = world.N, n = N * N, H = world.height, LU = world.landUse, OW = world.civOwner, sea = seaOf(world);
   let land = 0, farms = 0;
-  for (let i = 0; i < n; i++) { if (H[i] >= sea) land++; if (LU[i] === 1) farms++; }
+  for (let i = 0; i < n; i++) { if ((H[i] >= sea || DRY[i])) land++; if (LU[i] === 1) farms++; }
   world.landCells = land; world.farmCells = farms;
   const cap = civParams.farmCap ?? 100;
   if (cap >= 100) return;
@@ -2972,13 +3211,13 @@ function buildIndustry(world, t, count, NW) {
   const x0 = Math.max(2, t.x - R), x1 = Math.min(N - 3, t.x + R), z0 = Math.max(2, t.z - R), z1 = Math.min(N - 3, t.z + R);
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const i = z * N + x;
-    if ((LU[i] !== 0 && LU[i] !== 1) || H[i] < sea + 0.5 || world.water[i] > 0.1 || zoneHas(world, i, Z.towns)) continue;
+    if ((LU[i] !== 0 && LU[i] !== 1) || (H[i] < sea + 0.5 && !DRY[i]) || world.water[i] > 0.1 || zoneHas(world, i, Z.towns)) continue;
     const d = Math.hypot(x - t.x, z - t.z);
     if (d > R || slopeAt(world, i) > 0.5) continue;
     let ind = 0, shore = 0;
     for (const j of [i - 1, i + 1, i - N, i + N]) {
       if (LU[j] === 4 && OW[j] === t.num) ind = 1;
-      if (H[j] < sea || world.water[j] > 0.1) shore = 1;
+      if ((H[j] < sea && !DRY[j]) || world.water[j] > 0.1) shore = 1;
     }
     const src = NW[i];
     const waterDist = src >= 0 ? Math.hypot((src % N) - x, ((src / N) | 0) - z) : 99;
@@ -3039,9 +3278,9 @@ export function placeHarbor(world, x, z) {
   let best = -1, bd = 7;
   for (let zz = Math.max(1, Math.round(z) - 6); zz <= Math.min(N - 2, Math.round(z) + 6); zz++) for (let xx = Math.max(1, Math.round(x) - 6); xx <= Math.min(N - 2, Math.round(x) + 6); xx++) {
     const i = zz * N + xx;
-    if (H[i] < sea || world.water[i] > 0.2 || (LU[i] !== 0 && LU[i] !== 1 && LU[i] !== 2 && LU[i] !== 6) || world.channel[i]) continue;
+    if ((H[i] < sea && !DRY[i]) || world.water[i] > 0.2 || (LU[i] !== 0 && LU[i] !== 1 && LU[i] !== 2 && LU[i] !== 6) || world.channel[i]) continue;
     let shore = false;
-    for (const j of [i - 1, i + 1, i - N, i + N]) if (H[j] < sea || (world.water[j] > 0.5 && !world.channel[j])) shore = true;
+    for (const j of [i - 1, i + 1, i - N, i + N]) if ((H[j] < sea && !DRY[j]) || (world.water[j] > 0.5 && !world.channel[j])) shore = true;
     if (!shore) continue;
     const d = Math.hypot(xx - x, zz - z);
     if (d < bd) { bd = d; best = i; }
@@ -3050,7 +3289,7 @@ export function placeHarbor(world, x, z) {
   if (t.harbor !== undefined && LU[t.harbor] === 5) LU[t.harbor] = 2; // (the old harbour is built over)
   pave(world, best, t.num, 5);
   t.harbor = best;
-  t.harborLake = H[best - 1] >= sea && H[best + 1] >= sea && H[best - N] >= sea && H[best + N] >= sea;
+  t.harborLake = (H[best - 1] >= sea || DRY[best - 1]) && (H[best + 1] >= sea || DRY[best + 1]) && (H[best - N] >= sea || DRY[best - N]) && (H[best + N] >= sea || DRY[best + N]);
   t.moleDir = undefined; t.mole = 0; // (a new breakwater from here)
   world.dirty = true;
   return t;
@@ -3086,7 +3325,7 @@ export function paintPlantation(world, x, z, radius, remove) {
   const have = new Set(pl.cells);
   for (const i of cells) {
     const ownField = LU[i] === 1 && OW[i] === t.num;
-    if (!(LU[i] === 0 || ownField || (LU[i] === 10 && OW[i] !== t.num)) || H[i] < sea + 0.3 || world.water[i] > 0.2 || isProtected(world, i)) continue;
+    if (!(LU[i] === 0 || ownField || (LU[i] === 10 && OW[i] !== t.num)) || (H[i] < sea + 0.3 && !DRY[i]) || world.water[i] > 0.2 || isProtected(world, i)) continue;
     LU[i] = 10; OW[i] = t.num; world.irrigated[i] = 0;
     if (world.vegetation[i] < 0.35) world.vegetation[i] = 0.35; // (saplings)
     if (ownField) { if (!world.plantedField) world.plantedField = new Uint8Array(N * N); world.plantedField[i] = 1; } // (ploughed field: planted out with nursery stock)
@@ -3158,7 +3397,7 @@ function smoothPath(pts, world, win = 3) {
       const last = out[out.length - 1];
       if (last && last.x === x && last.z === z) continue;
       // (rounding a corner mustn't put it in the water: there it keeps to the routed way)
-      if (H[z * N + x] < sea || world.water[z * N + x] > 0.3) return pts;
+      if ((H[z * N + x] < sea && !DRY[z * N + x]) || world.water[z * N + x] > 0.3) return pts;
       out.push({ x, z });
     }
   }
@@ -3280,7 +3519,7 @@ export function thinFootpaths(world) {
  * ground height to tell (following the ground down as it wears, not up).
  */
 /**
- * Closed stretches of interstate (under ash, lava or slide debris: buryRoads) are rebuilt by the
+ * Closed stretches of interstate (under ash, lava or slide debris, or washed out under a lake, a flood or the sea: buryRoads) are rebuilt by the
  * state, towns or none, a little at a time: the crews wait for lava to cool, then clear the ash off
  * the road and its verges, dig the carriageway back down (or fill it back up) to its old grade and
  * repave it. A few years for a long stretch.
@@ -3295,6 +3534,14 @@ function interstateRepair(world) {
     if (!D[i]) continue;
     if (!IST[i]) { D[i] = 0; continue; }
     if ((L && L[i] > 0.02) || Math.random() > 0.05) { left++; continue; }
+    // Under water the crews wait for it to go down; if it's there to stay (about two years), the road
+    // is carried over it on a bridge instead
+    if (world.water[i] > 0.15 || (H[i] < seaOf(world) && !DRY[i])) {
+      if (!(world.istWet && world.istWet[i] > 60)) { left++; continue; }
+      D[i] = 0; fixed++; world.istWet[i] = 0;
+      world.bridge[i] = 1; world.paved[i] = 1; if (world.roadCond) world.roadCond[i] = 1; if (world.roadCore) world.roadCore[i] = 1;
+      continue;
+    }
     D[i] = 0; fixed++;
     if (A) for (const j of [i, i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < n) A[j] = 0;
     // (rebuilt on the ground as it is now, not its old grade: where a blast or a crater took the
@@ -3305,7 +3552,8 @@ function interstateRepair(world) {
     world.paved[i] = 1; if (world.roadCond) world.roadCond[i] = 1; if (world.roadCore) world.roadCore[i] = 1;
     world.vegetation[i] = 0; world.water[i] = 0;
   }
-  if (world._istNew && !world.istClosedNews) { world.istClosedNews = true; world.civNews = 'Interstate closed: buried sections are under reconstruction'; }
+  if (world._istNew && !world.istClosedNews) { world.istClosedNews = true; world.civNews = world._istFlood ? 'Interstate closed: flooded sections washed out' : 'Interstate closed: buried sections are under reconstruction'; }
+  world._istFlood = false;
   if (!left) { if (world.istClosedNews) world.civNews = 'Interstate reopened'; world.istClosedNews = false; world.istDamage = null; }
   world._istNew = false;
   if (fixed) world.dirty = true;
@@ -3370,7 +3618,12 @@ function buryRoads(world) {
     // have cleared and rebuilt it, interstateRepair)
     if (IST && IST[i]) {
       const IH = world.istH, g = IH && IH[i] === IH[i] ? IH[i] : RH[i];
-      if ((L && L[i] > 0.05) || (A && A[i] > 0.12) || H[i] - g > 0.4) {
+      // (or under water: a lake that rose over it, a flood, or the sea, for more than a few steps)
+      if (!world.istWet || world.istWet.length !== n) world.istWet = new Uint8Array(n);
+      const under = !(world.bridge && world.bridge[i]) && (world.water[i] > 0.3 || (H[i] < seaOf(world) && !DRY[i]));
+      world.istWet[i] = under ? Math.min(250, world.istWet[i] + 1) : Math.max(0, world.istWet[i] - 2);
+      if (under && world.istWet[i] === 4) { world._istFlood = true; H[i] -= 0.15; world.prevHeight[i] = H[i]; if (IH) IH[i] = Math.min(IH[i], H[i]); } // (the roadbed washed out)
+      if ((L && L[i] > 0.05) || (A && A[i] > 0.12) || H[i] - g > 0.4 || (under && world.istWet[i] >= 4)) {
         if (!world.istDamage || world.istDamage.length !== n) world.istDamage = new Uint8Array(n);
         if (!world.istDamage[i]) { world.istDamage[i] = 1; world.paved[i] = 0.3; if (world.roadCond) world.roadCond[i] = 0; gone++; world._istNew = true; }
       }
@@ -3396,7 +3649,7 @@ function buryFootpaths(world) {
     if (!fp.h || fp.h.length !== fp.pts.length) fp.h = fp.pts.map((p) => +H[Math.max(0, Math.min(N - 1, p.z)) * N + Math.max(0, Math.min(N - 1, p.x))].toFixed(2));
     const buried = fp.pts.map((p, k) => {
       const i = Math.max(0, Math.min(N - 1, p.z)) * N + Math.max(0, Math.min(N - 1, p.x));
-      return (L && L[i] > 0.05) || (A && A[i] > 0.45) || H[i] - fp.h[k] > 1 || H[i] < sea;
+      return (L && L[i] > 0.05) || (A && A[i] > 0.45) || H[i] - fp.h[k] > 1 || (H[i] < sea && !DRY[i]);
     });
     if (!buried.some(Boolean)) { out.push(fp); continue; }
     changed = true;
@@ -3546,13 +3799,13 @@ export const PARK_TYPES = {
   refuge: { label: 'Refuge', restrict: ['timber', 'fields', 'towns', 'roads', 'hunting', 'earthworks'] },
   commons: { label: 'Commons', restrict: ['timber', 'fields', 'towns', 'roads', 'fires', 'hunting'] },
   biome: { label: 'Preserve', restrict: ['timber', 'fields', 'towns', 'roads', 'earthworks'] },
-  national: { label: 'National Forest', restrict: ['timber'] },
+  national: { label: 'National Forest', restrict: ['timber', 'fields', 'towns', 'roads', 'earthworks', 'fires'] },
   beach: { label: 'Beach', restrict: ['timber', 'fields', 'towns', 'roads', 'earthworks'] },
   remnant: { label: 'Last Woods', restrict: ['timber', 'fields', 'towns', 'roads', 'fires', 'earthworks'] },
   wilderness: { label: 'Wilderness', restrict: ['timber', 'fields', 'towns', 'roads', 'fires', 'earthworks'] },
 };
 // (the wild biomes a Preserve can be made for)
-const WILD_BIOMES = new Set([...FOREST_TYPES.map((f) => f.id), 'wetland', 'grassland', 'shrubland', 'tundra', 'mangrove', 'dunes', 'mesa', 'desert']);
+const WILD_BIOMES = new Set([...FOREST_TYPES.map((f) => f.id), 'wetland', 'grassland', 'shrubland', 'tundra', 'mangrove', 'dunes', 'mesa', 'badlands', 'desert', 'saltMarsh', 'coastHeath', 'coastPrairie', 'coastScrub', 'maritimeForest', 'fogForest', 'fogDesert']);
 let biomeMean = {};
 function slopeAtCell(world, i) {
   const N = world.N, H = world.height, x = i % N, z = (i / N) | 0;
@@ -3582,7 +3835,7 @@ function localForest(world, x, z) {
     const xx = x + dx, zz = z + dz;
     if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
     const j = zz * N + xx;
-    if (H[j] < sea) continue;
+    if ((H[j] < sea && !DRY[j])) continue;
     c++;
     if (V[j] > 0.6 && !LU[j]) f++;
   }
@@ -3610,7 +3863,7 @@ function speciesRarity(world) {
   biomeMean = {};
   let land = 0;
   for (let i = N * 2 + 2; i < N * N - N * 2; i += 17) {
-    if (world.height[i] < seaOf(world)) continue;
+    if ((world.height[i] < seaOf(world) && !DRY[i])) continue;
     const b = classifyBiome(world, i, slopeAtCell(world, i));
     biomeMean[b] = (biomeMean[b] || 0) + 1; land++;
   }
@@ -3622,7 +3875,7 @@ function speciesRarity(world) {
     const f = world['animal_' + an.id];
     if (!f) continue;
     let tot = 0, cc = 0;
-    for (let i = 0; i < N * N; i += 13) if (world.height[i] > seaOf(world)) { tot += f[i]; cc++; }
+    for (let i = 0; i < N * N; i += 13) if ((world.height[i] > seaOf(world) || DRY[i])) { tot += f[i]; cc++; }
     animalMean[an.id] = tot / Math.max(1, cc);
   }
   return rarity;
@@ -3646,18 +3899,20 @@ function wildlifeAt(world, i) {
   return best ? [best, bs] : null;
 }
 /**
- * A park's outline around (cx, cz): an irregular blob, often drawn out longer one way than the
+ * A park's outline around (cx, cz) where straight sides won't fit (parkBounds): an irregular blob, often drawn out longer one way than the
  * other, with bays and lobes (a few random waves around its edge), that stops short where the wild
  * land does (at fields, streets, roads, the sea, lakes and big rivers). A Commons is cut out of
  * fields, so only streets and works and water stop it.
  */
 function parkOutline(world, cx, cz, r, commons) {
+  const straight = parkBounds(world, cx, cz, r, commons); // (survey lines, rivers and roads: sim/parkBounds.js)
+  if (straight) return straight;
   const N = world.N, LU = world.landUse, H = world.height, sea = seaOf(world), FP = world.footpath;
   const K = 28, out = [];
   const stretch = 1 + Math.random() * 1.2, along = Math.random() * Math.PI; // (elongation and its direction)
   const waves = [];
   for (let h = 2; h <= 5; h++) waves.push({ h, amp: (Math.random() * 0.22) / Math.sqrt(h - 1), ph: Math.random() * Math.PI * 2 });
-  const stops = (j) => H[j] < sea || world.water[j] > 0.3 || (LU[j] && !(FP && FP[j]) && !(commons && LU[j] === 1));
+  const stops = (j) => (H[j] < sea && !DRY[j]) || world.water[j] > 0.3 || (LU[j] && !(FP && FP[j]) && !(commons && LU[j] === 1));
   for (let k = 0; k < K; k++) {
     const a = (k / K) * Math.PI * 2;
     // (an ellipse, stretched one way, kept to about the same area)
@@ -3676,32 +3931,7 @@ function parkOutline(world, cx, cz, r, commons) {
     rr = Math.max(r * 0.3, reach);
     out.push({ x: Math.max(0, Math.min(N - 1, cx + Math.cos(a) * rr)), z: Math.max(0, Math.min(N - 1, cz + Math.sin(a) * rr)) });
   }
-  return out;
-}
-/** The outline around two overlapping or neighbouring outlines (bays kept, the gap between bridged). */
-function unionOutline(A, B) {
-  const all = A.concat(B);
-  let cx = 0, cz = 0;
-  for (const p of all) { cx += p.x; cz += p.z; }
-  cx /= all.length; cz /= all.length;
-  const inside = (P, x, z) => {
-    let o = false;
-    for (let a = 0, b = P.length - 1; a < P.length; b = a++) if ((P[a].z > z) !== (P[b].z > z) && x < ((P[b].x - P[a].x) * (z - P[a].z)) / (P[b].z - P[a].z) + P[a].x) o = !o;
-    return o;
-  };
-  const maxR = Math.max(...all.map((p) => Math.hypot(p.x - cx, p.z - cz))) + 1;
-  const K = 48, out = [];
-  for (let k = 0; k < K; k++) {
-    const a = (k / K) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    let far = 0;
-    for (let t = 0; t <= maxR; t += 0.4) { const x = cx + c * t, z = cz + s * t; if (inside(A, x, z) || inside(B, x, z)) far = t; }
-    out.push({ x: cx + c * Math.max(1, far), z: cz + s * Math.max(1, far) });
-  }
-  // (drop points that lie on a straight run, to keep the outline light)
-  return out.filter((p, k) => {
-    const a = out[(k + K - 1) % K], b = out[(k + 1) % K];
-    return Math.abs((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) > 0.05;
-  });
+  return simplifyOutline(out, 0.8, 14);
 }
 /** Whether (x, z) lies inside a park's outline. */
 function inPark(p, x, z) {
@@ -3762,11 +3992,11 @@ function parkSights(world, site) {
     const x = Math.round(site.x + Math.cos(a) * d), z = Math.round(site.z + Math.sin(a) * d);
     if (x < 6 || z < 6 || x > N - 7 || z > N - 7 || !inPark(site, x, z)) continue;
     const i = z * N + x;
-    if (H[i] < sea + 0.3 || W[i] > 0.2) continue;
+    if ((H[i] < sea + 0.3 && !DRY[i]) || W[i] > 0.2) continue;
     let ring = 0, wet = 0;
     for (let q = 0; q < 8; q++) {
       const j = Math.round(z + Math.sin(q * 0.785) * 5) * N + Math.round(x + Math.cos(q * 0.785) * 5);
-      ring += H[j]; if (W[j] > 0.3 || H[j] < sea) wet = 1;
+      ring += H[j]; if (W[j] > 0.3 || (H[j] < sea && !DRY[j])) wet = 1;
     }
     // (and the parts of the park no trail goes yet)
     const score = Math.max(0, H[i] - ring / 8) * 0.35 + wet + (A && A[i] > 0.8 ? 0.6 : 0) + 0.8 - pathDensity(world, x, z, 6) * 12;
@@ -3797,7 +4027,7 @@ export function parkTrail(world, site, from, legs = 0) {
     let entry = null;
     for (const f of [0.75, 0.55, 0.35, 0]) {
       const p = { x: Math.round(site.x + Math.cos(ang) * site.r * f), z: Math.round(site.z + Math.sin(ang) * site.r * f) };
-      if (inPark(site, p.x, p.z) && H[p.z * N + p.x] > sea + 0.3) { entry = p; break; }
+      if (inPark(site, p.x, p.z) && (H[p.z * N + p.x] > sea + 0.3 || DRY[p.z * N + p.x])) { entry = p; break; }
     }
     if (!entry) return null;
     fp = addFootpath(world, trailStart(world, entry, from), entry, false);
@@ -3845,7 +4075,7 @@ function wander(world, site, start, dir, n, sights) {
       const nx = Math.round(x + Math.cos(aa) * L), nz = Math.round(z + Math.sin(aa) * L);
       if (nx < 3 || nz < 3 || nx > N - 4 || nz > N - 4 || !inPark(site, nx, nz)) continue;
       const j = nz * N + nx;
-      if (H[j] < sea + 0.3 || world.water[j] > 0.2) continue;
+      if ((H[j] < sea + 0.3 && !DRY[j]) || world.water[j] > 0.2) continue;
       let sc = -Math.abs(da) * 0.6 + Math.random() * 0.8 - pathDensity(world, nx, nz, 6) * 30;
       if (goal) sc += (Math.hypot(goal.x - x, goal.z - z) - Math.hypot(goal.x - nx, goal.z - nz)) * 0.12;
       if (sc > bs) { bs = sc; best = { x: nx, z: nz, a: aa }; }
@@ -3854,7 +4084,7 @@ function wander(world, site, start, dir, n, sights) {
     // (a bend on the way: the midpoint pushed off to one side, so the stretch curves)
     const off = (Math.random() - 0.5) * 0.5 * Math.hypot(best.x - x, best.z - z);
     const mx = Math.round((x + best.x) / 2 - Math.sin(best.a) * off), mz = Math.round((z + best.z) / 2 + Math.cos(best.a) * off);
-    if (mx > 2 && mz > 2 && mx < N - 3 && mz < N - 3 && inPark(site, mx, mz) && world.water[mz * N + mx] < 0.2 && H[mz * N + mx] > sea + 0.3) pts.push({ x: mx, z: mz });
+    if (mx > 2 && mz > 2 && mx < N - 3 && mz < N - 3 && inPark(site, mx, mz) && world.water[mz * N + mx] < 0.2 && (H[mz * N + mx] > sea + 0.3 || DRY[mz * N + mx])) pts.push({ x: mx, z: mz });
     pts.push({ x: best.x, z: best.z }); x = best.x; z = best.z; a = best.a;
     if (goal && Math.hypot(goal.x - x, goal.z - z) < 5) goal = sights.find((s) => Math.hypot(s.x - x, s.z - z) > 12) || null;
   }
@@ -3882,7 +4112,7 @@ export function parkTrailGrowth(world) {
 }
 
 export function parkStep(world, t, pick = null) {
-  if (t.pop < 400) return;
+  if (t.pop < 400 || conservedRoom(world) < 60) return; // (no more once parks hold their share of the land)
   // (every piece of park counts, merged or not; Old Growth Reserves have an allowance of their own)
   let mine = 0;
   for (const p of world.parkSites || []) if ((p.town === t.num || (p.towns && p.towns.includes(t.num))) && !p.oldOwn) mine += p.parts || 1;
@@ -3899,7 +4129,7 @@ export function parkStep(world, t, pick = null) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 8 || z < 8 || x >= N - 8 || z >= N - 8) continue;
     const i = z * N + x;
-    if (LU[i] || V[i] < 0.25 || H[i] < sea + 0.5 || world.water[i] > 0.1) continue;
+    if (LU[i] || V[i] < 0.25 || (H[i] < sea + 0.5 && !DRY[i]) || world.water[i] > 0.1) continue;
     // (not in or on top of another park; your own drawn areas don't stop a park, whatever they restrict)
     if (sites.some((p) => p.kind !== 'national' && (inPark(p, x, z) || edgeDist(p, x, z) < 5))) continue; // (a National Forest does not keep parks out)
     // (wild forest all over: nothing built, farmed or planted in it)
@@ -4024,7 +4254,7 @@ export function parkStep(world, t, pick = null) {
   let from;
   if (site) {
     from = { x: site.x, z: site.z };
-    site.points = unionOutline(site.points, points).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) }));
+    site.points = joinBounds(world, site.points, points).map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) }));
     let cx = 0, cz = 0;
     for (const p of site.points) { cx += p.x; cz += p.z; }
     site.x = Math.round(cx / site.points.length); site.z = Math.round(cz / site.points.length);
@@ -4143,7 +4373,7 @@ export function wildernessStep(world, t) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 10 || z < 10 || x >= N - 10 || z >= N - 10) continue;
     const i = z * N + x;
-    if (H[i] < sea + 0.5 || world.water[i] > 0.1 || dist[i] < 20) continue;
+    if ((H[i] < sea + 0.5 && !DRY[i]) || world.water[i] > 0.1 || dist[i] < 20) continue;
     if (sites.some((p) => p.kind === 'wilderness' && Math.hypot(p.x - x, p.z - z) < p.r + 20)) continue;
     // (mostly wild, living land around it: not bare rock or open water)
     let live = 0, c = 0;
@@ -4151,7 +4381,7 @@ export function wildernessStep(world, t) {
       const j = (z + dz) * N + x + dx;
       if (j < 0 || j >= n) continue;
       c++;
-      if (H[j] >= sea && V[j] > 0.3) live++;
+      if ((H[j] >= sea || DRY[j]) && V[j] > 0.3) live++;
     }
     if (live < c * 0.5) continue;
     const score = dist[i] + live * 0.2 - d * 0.05;
@@ -4244,10 +4474,10 @@ function nfOutline(world, c, R, forest, others = []) {
     if (!others.some((p) => Math.hypot(p.x - (gx * S + S / 2), p.z - (gz * S + S / 2)) < p.r + S * 2)) continue;
     secCells(g, (i) => { if (others.some((p) => inPark(p, i % N, (i / N) | 0))) taken[i] = 1; });
   }
-  const barrier = (i) => H[i] < sea || world.water[i] > 0.3 || (FA && FA[i] > 0.3) || (VY && VY[i] < -0.2) || (taken && taken[i]);
+  const barrier = (i) => (H[i] < sea && !DRY[i]) || world.water[i] > 0.3 || (FA && FA[i] > 0.3) || (VY && VY[i] < -0.2) || (taken && taken[i]);
   const M = new Uint8Array(n);
   // (the inner sections whole, but not the water in them)
-  for (let g = 0; g < G * G; g++) if (SEL[g] && (!edgeSec[g] || (g === cg && !edgeSec.some((e, k) => SEL[k] && !e)))) secCells(g, (i) => { if (H[i] >= sea && world.water[i] <= 0.3 && !(taken && taken[i])) M[i] = 1; });
+  for (let g = 0; g < G * G; g++) if (SEL[g] && (!edgeSec[g] || (g === cg && !edgeSec.some((e, k) => SEL[k] && !e)))) secCells(g, (i) => { if ((H[i] >= sea || DRY[i]) && world.water[i] <= 0.3 && !(taken && taken[i])) M[i] = 1; });
   // (one section filled from the cells already in, not crossing a barrier and not leaving the section;
   // returns how many cells it took in)
   const fillSec = (g, commit, maxShare = 1) => {
@@ -4278,6 +4508,12 @@ function nfOutline(world, c, R, forest, others = []) {
     const got = fillSec(g, false);
     if (got > S * S * 0.12 && got < S * S * 0.7) fillSec(g, true, 0.7);
   }
+  return simplifyOutline(traceOutline(world, M), 2.2, 60);
+}
+
+/** The outer edge of the cells marked in M, as polygon points on the cell corners (straight runs merged), or null. */
+export function traceOutline(world, M) {
+  const N = world.N, n = N * N;
   // Trace its outer edge along the cell sides (clockwise, inside on the right)
   const key = (x, z) => z * (N + 1) + x;
   const out = new Map();
@@ -4328,8 +4564,10 @@ export function nationalForestStep(world, force = false) {
   if (!force && (have.length >= world.nationalTarget || Math.random() > 0.03)) return null;
   ensureCiv(world);
   const N = world.N, V = world.vegetation, H = world.height, LU = world.landUse, sea = seaOf(world);
-  const forest = (j) => V[j] > 0.55 && H[j] >= sea && LU[j] !== 10;
-  const R = Math.round(Math.min(75, N * 0.28));
+  const forest = (j) => V[j] > 0.55 && (H[j] >= sea || DRY[j]) && LU[j] !== 10;
+  // (no bigger than what is left under the cap on conserved land)
+  const room = conservedRoom(world), R = Math.round(Math.min(75, N * 0.28, Math.sqrt(Math.max(0, room * 0.65) / 2.2)));
+  if (R < 14) return null;
   let best = null;
   for (const need of force ? [0.45, 0.3, 0.15] : [0.45]) {
     for (let k = 0; k < 160; k++) {
@@ -4369,7 +4607,7 @@ export function nationalForestStep(world, force = false) {
         const x = Math.round(best.x + Math.cos(a) * t), z = Math.round(best.z + Math.sin(a) * t);
         if (x < 0 || z < 0 || x >= N || z >= N) break;
         const j = z * N + x;
-        if (H[j] < sea) break;
+        if ((H[j] < sea && !DRY[j])) break;
         if (forest(j)) { gap = 0; reach = Math.max(reach, t); } else if (++gap > 8) break;
       }
       pts.push({ x: +(best.x + Math.cos(a) * reach).toFixed(2), z: +(best.z + Math.sin(a) * reach).toFixed(2) });
@@ -4392,9 +4630,9 @@ export function nationalForestStep(world, force = false) {
   let r = 0;
   for (const p of points) r = Math.max(r, Math.hypot(p.x - best.x, p.z - best.z));
   const site = { id: 'nf' + Math.random().toString(36).slice(2, 8), town: 0, name, kind: 'national', kinds: ['national'], species: null, features: ['national'],
-    x: best.x, z: best.z, r, year: seasonParams.year || 1, parts: 0, points, restrict: { timber: true }, noMerge: true };
+    x: best.x, z: best.z, r, year: seasonParams.year || 1, parts: 0, points, restrict: { ...NF_RULES }, noMerge: true };
   sites.push(site);
-  (world.newParks ||= []).push({ id: site.id, name, points, restrict: { timber: true }, color: '#3fae5a' });
+  (world.newParks ||= []).push({ id: site.id, name, points, restrict: { ...NF_RULES }, color: '#3fae5a' });
   // (a trail through it, end to end the long way)
   let p1 = points[0], p2 = points[0], best2 = 0;
   const stepP = Math.max(1, Math.floor(points.length / 48));
@@ -4423,20 +4661,20 @@ function beachSite(world, t) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 8 || z < 8 || x >= N - 8 || z >= N - 8) continue;
     const i = z * N + x, kind = kinds.indexOf(SH[i]);
-    if (kind < 0 || LU[i] || H[i] < sea - 0.5) continue;
+    if (kind < 0 || LU[i] || (H[i] < sea - 0.5 && !DRY[i])) continue;
     let cnt = 0, built = 0, sx = 0, sz = 0, sc = 0;
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) {
       if (dx * dx + dz * dz > 36) continue;
       const j = i + dz * N + dx;
       if (SH[j] === SH[i]) cnt++;
       if (LU[j] && !(world.footpath && world.footpath[j])) built++;
-      if (H[j] < sea) { sx += dx; sz += dz; sc++; }
+      if ((H[j] < sea && !DRY[j])) { sx += dx; sz += dz; sc++; }
     }
     if (cnt < 6 || built > 6 || !sc) continue;
     // (a few cells inland, away from the sea)
     const L = Math.hypot(sx, sz) || 1;
     const cx = Math.round(x - (sx / L) * 3), cz = Math.round(z - (sz / L) * 3);
-    if (cx < 8 || cz < 8 || cx >= N - 8 || cz >= N - 8 || H[cz * N + cx] < sea + 0.3 || LU[cz * N + cx]) continue;
+    if (cx < 8 || cz < 8 || cx >= N - 8 || cz >= N - 8 || (H[cz * N + cx] < sea + 0.3 && !DRY[cz * N + cx]) || LU[cz * N + cx]) continue;
     if (sites.some((p) => p.kind !== 'national' && (inPark(p, cx, cz) || edgeDist(p, cx, cz) < 4))) continue;
     const score = (0.45 + Math.min(0.3, cnt * 0.008)) * Math.pow(0.55, beaches) - d * 0.004;
     if (score > 0.25 && (!best || score > best.score)) best = { x: cx, z: cz, score, kind: 'beach', sp: -1, shore: kind };
@@ -4461,7 +4699,7 @@ function beachPath(world, poly) {
   const ok = new Set();
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const i = z * N + x;
-    if (!beach.has(SH[i]) || H[i] < sea - 0.2 || LU[i]) continue;
+    if (!beach.has(SH[i]) || (H[i] < sea - 0.2 && !DRY[i]) || LU[i]) continue;
     if (inPark(site, x, z) || edgeDist(site, x, z) < 4) ok.add(i);
   }
   if (ok.size < 5) return null;
@@ -4574,7 +4812,7 @@ export function oldGrowthStep(world, t) {
     const x = Math.round(t.x + Math.cos(a) * d), z = Math.round(t.z + Math.sin(a) * d);
     if (x < 8 || z < 8 || x >= N - 8 || z >= N - 8) continue;
     const i = z * N + x;
-    if (LU[i] || V[i] < 0.6 || H[i] < sea + 0.3 || A[i] < 0.75) continue;
+    if (LU[i] || V[i] < 0.6 || (H[i] < sea + 0.3 && !DRY[i]) || A[i] < 0.75) continue;
     if (sites.some((p) => p.kind !== 'national' && (inPark(p, x, z) || edgeDist(p, x, z) < 4))) continue;
     // (the stand: how old, and how much old growth there is within 10 cells)
     let age = 0, c = 0, old = 0, oc = 0;
@@ -4605,7 +4843,7 @@ export function oldGrowthStep(world, t) {
       const x = Math.round(best.x + Math.cos(a) * s), z = Math.round(best.z + Math.sin(a) * s);
       if (x < 0 || z < 0 || x >= N || z >= N) break;
       const j = z * N + x;
-      if (H[j] < sea || world.water[j] > 0.3 || (LU[j] && !(FP && FP[j]))) break;
+      if ((H[j] < sea && !DRY[j]) || world.water[j] > 0.3 || (LU[j] && !(FP && FP[j]))) break;
       if (A[j] >= 0.7 && V[j] > 0.5) { gap = 0; reach = s; } else if (++gap > 4) break;
     }
     pts.push({ x: best.x + Math.cos(a) * reach, z: best.z + Math.sin(a) * reach });
@@ -4623,7 +4861,7 @@ export function oldGrowthStep(world, t) {
  * plantations (farmers and foresters), then blurred a little into a heatmap. world.popDensity holds
  * people per cell (rebuilt every town step; not saved).
  */
-const POP_WEIGHT = { 2: 1, 4: 0.25, 5: 0.2, 6: 0.15, 1: 0.05, 10: 0.01, 11: 0.05 };
+const POP_WEIGHT = { 16: 0.08, 2: 1, 4: 0.25, 5: 0.2, 6: 0.15, 1: 0.05, 10: 0.01, 11: 0.05 };
 export function populationField(world) {
   const N = world.N, n = N * N, LU = world.landUse, OW = world.civOwner, P = world.paved;
   const sum = {}, raw = new Float32Array(n);
@@ -4636,9 +4874,32 @@ export function populationField(world) {
     raw[i] = wgt;
     sum[o] = (sum[o] || 0) + wgt;
   }
-  const popOf = {};
-  for (const t of world.towns || []) popOf[t.num] = t.pop;
-  for (let i = 0; i < n; i++) if (raw[i]) { const o = OW[i]; raw[i] = popOf[o] ? (popOf[o] * raw[i]) / sum[o] : 0; }
+  // (thickest in the middle, up to the most a cell there will hold, the town's crowding limit; past
+  // that people spread out to the next cells, and on to the suburbs)
+  const byNum = {}, wsum = {};
+  for (const t of world.towns || []) byNum[t.num] = t;
+  for (let i = 0; i < n; i++) if (raw[i]) {
+    const t = byNum[OW[i]];
+    if (!t) { raw[i] = 0; continue; }
+    const s0 = 4 + 0.8 * Math.sqrt(sum[t.num]);
+    raw[i] *= 0.35 + Math.exp(-Math.hypot((i % N) - t.x, ((i / N) | 0) - t.z) / s0);
+    wsum[t.num] = (wsum[t.num] || 0) + raw[i];
+  }
+  const got = new Float32Array(n), left = {};
+  for (const k in wsum) left[k] = byNum[k].pop;
+  for (let pass = 0; pass < 4; pass++) {
+    const w2 = {}, took = {};
+    for (let i = 0; i < n; i++) if (raw[i]) {
+      const o = OW[i], cap = pass === 3 ? Infinity : (byNum[o].densLimit || 60) * 1.4;
+      const add = Math.min(Math.max(0, cap - got[i]), (left[o] * raw[i]) / (wsum[o] || 1));
+      got[i] += add; took[o] = (took[o] || 0) + add;
+      if (got[i] < cap - 1e-3) w2[o] = (w2[o] || 0) + raw[i]; else if (pass < 2) raw[i] = 0;
+    }
+    for (const k in left) left[k] = Math.max(0, left[k] - (took[k] || 0));
+    for (const k in w2) wsum[k] = w2[k];
+    if (Object.values(left).every((v) => v < 0.5)) break;
+  }
+  raw.set(got);
   const blur = boxBlur(raw, N, 2);
   // (mostly the blurred heat, with the built-up cells still standing out)
   for (let i = 0; i < n; i++) blur[i] = 0.65 * blur[i] + 0.35 * raw[i];
@@ -4684,12 +4945,12 @@ function buildCrossing(world, t) {
 /**
  * An interstate (the Interstate tool): one long highway straight across the whole map, edge to edge,
  * along the line you drag. It doesn't wind round the land like a town's road: it's driven straight
- * through, two lanes wide, the hills cut down and the hollows filled to a steady grade (at most 0.12
- * a cell, smoothed), with bridges over rivers, lakes and the sea. The state keeps it up: it never
+ * through, two lanes wide, the hills cut down and the hollows filled to a steady grade (at most
+ * civParams.interstateGrade %, smoothed), with bridges over rivers, lakes and the sea. The state keeps it up: it never
  * wears out, towns or none (world.interstate marks its cells; 2 is the centre line), and towns grow
  * along it like any road.
  */
-export function buildInterstate(world, a, b, via = null) {
+export function buildInterstate(world, a, b, via = null, auto = false) {
   ensureCiv(world);
   const N = world.N;
   let dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
@@ -4706,7 +4967,7 @@ export function buildInterstate(world, a, b, via = null) {
   const stops = [{ x: a.x + dx * t[0], z: a.z + dz * t[0] }, ...(via || []).map((p) => ({ x: p.x, z: p.z, t: (p.x - a.x) * dx + (p.z - a.z) * dz })).sort((p, q) => p.t - q.t), { x: a.x + dx * t[1], z: a.z + dz * t[1] }];
   const route = [];
   for (let k = 0; k < stops.length - 1; k++) { const part = interstateRoute(world, stops[k], stops[k + 1]); route.push(...(k ? part.slice(1) : part)); }
-  return layInterstate(world, route);
+  return layInterstate(world, route, auto);
 }
 
 /** Where the line through p in direction (dx, dz) meets the map's edges: [t0, t1], or null. */
@@ -4744,7 +5005,7 @@ export function buildInterstateAlong(world, trail) {
   // Where what you drew runs over water (a lake, a bay, along a river), that stretch is routed again
   // close by: round the water along its shore if it can, or across it at its narrowest; the rest
   // keeps to your curve
-  const wetAt = (p) => { const x = Math.round(p.x), z = Math.round(p.z); if (x < 0 || z < 0 || x >= N || z >= N) return false; const i = z * N + x; return world.height[i] < seaOf(world) || world.water[i] > 0.4; };
+  const wetAt = (p) => { const x = Math.round(p.x), z = Math.round(p.z); if (x < 0 || z < 0 || x >= N || z >= N) return false; const i = z * N + x; return (world.height[i] < seaOf(world) && !DRY[i]) || world.water[i] > 0.4; };
   const wetK = path.map(wetAt);
   let doneTo = 0; // (path points before this are already on the route, possibly as a detour)
   for (let k = 0; k < path.length;) {
@@ -4765,14 +5026,18 @@ export function buildInterstateAlong(world, trail) {
 
 /**
  * Lay an interstate along a route (a list of points): two carriageways, each two lanes, graded to
- * follow the land within limits. The grade is a smoothed profile no steeper than 0.12 a cell, but a
- * cut is never dug deeper than civParams.interstateMaxCut below the land: where the hill is too big
- * for that, the road climbs over it on a steeper grade instead. Bridges over rivers, lakes and the
+ * follow the land within limits. The grade is a smoothed profile never steeper than
+ * civParams.interstateGrade %, and a cut is never dug deeper than civParams.interstateMaxCut below the
+ * land: where the hill is too big for that, the road is carried up to it on an embankment, of at most
+ * MAX_FILL (past that the road is steeper than the limit, up the mountain itself). On ground
+ * steeper than the limit, along the road or across it, the two carriageways part and each finds its
+ * own way up, one above the other. Bridges over rivers, lakes and the
  * sea. In a narrow valley with steep sides (now and then: civParams.interstateSplit) the two
  * carriageways part, one on each side of the valley, each on its own grade, and come together again
  * below it, the way I-90 runs over Snoqualmie Pass.
  */
-function layInterstate(world, route) {
+const MAX_FILL = 3, APPROACH = 60; // the highest embankment an interstate is built on; how far before a pass (half cells) it may start to climb
+function layInterstate(world, route, auto = false) {
   const N = world.N, n = N * N, H = world.height, sea = seaOf(world);
   if (!world.interstate || world.interstate.length !== n) world.interstate = new Uint8Array(n);
   const IST = world.interstate;
@@ -4782,7 +5047,13 @@ function layInterstate(world, route) {
     for (let t = 0; t < seg; t += 0.5) pts.push({ x: p.x + ((q.x - p.x) * t) / seg, z: p.z + ((q.z - p.z) * t) / seg });
   }
   pts.push(route[route.length - 1]);
-  if (pts.length < 2) return null;
+  // (it ends at the coast rather than running on over the open sea to the map's edge)
+  const atSea = (p) => { const x = Math.max(0, Math.min(N - 1, Math.round(p.x))), z = Math.max(0, Math.min(N - 1, Math.round(p.z))); return H[z * N + x] < sea && !DRY[z * N + x]; };
+  let from = 0, to = pts.length;
+  while (from < to && atSea(pts[from])) from++;
+  while (to > from && atSea(pts[to - 1])) to--;
+  if (to - from < 20) return null;
+  if (from > 24 || to < pts.length - 24) { pts.length = to; pts.splice(0, from); }
   // (each point's direction, for laying the road across it)
   for (let k = 0; k < pts.length; k++) {
     const p = pts[Math.max(0, k - 2)], q = pts[Math.min(pts.length - 1, k + 2)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -4790,7 +5061,7 @@ function layInterstate(world, route) {
   }
   const hAt = (x, z) => world.sampleHeight(Math.max(0, Math.min(N - 1, x)), Math.max(0, Math.min(N - 1, z)));
   const maxCut = Math.max(0.2, civParams.interstateMaxCut ?? 3);
-  const maxStep = 0.12 * 0.5;
+  const G = Math.max(0.02, (civParams.interstateGrade ?? 10) / 100), maxStep = G * 0.5;
   // The grade along a line of ground heights: smoothed, above the sea, no steeper than the limit,
   // then lifted where it would cut deeper than the limit (and eased into and out of the lift)
   const grade = (raw) => {
@@ -4800,16 +5071,35 @@ function layInterstate(world, route) {
       for (let k = 0; k < prof.length; k++) { let s = 0, c = 0; for (let q = -8; q <= 8; q++) { const j = k + q; if (j >= 0 && j < prof.length) { s += prof[j]; c++; } } sm[k] = s / c; }
       for (let k = 0; k < prof.length; k++) prof[k] = sm[k];
     }
+    const base = prof.slice(); // (the land itself, smoothed)
     if (sea > -1e8) for (let k = 0; k < prof.length; k++) prof[k] = Math.max(prof[k], sea + 1.2);
     for (let k = 1; k < prof.length; k++) prof[k] = Math.min(Math.max(prof[k], prof[k - 1] - maxStep), prof[k - 1] + maxStep);
     for (let k = prof.length - 2; k >= 0; k--) prof[k] = Math.min(Math.max(prof[k], prof[k + 1] - maxStep), prof[k + 1] + maxStep);
     for (let k = 0; k < prof.length; k++) prof[k] = Math.max(prof[k], raw[k] - maxCut);
     for (let k = 1; k < prof.length; k++) prof[k] = Math.max(prof[k], prof[k - 1] - maxStep);
     for (let k = prof.length - 2; k >= 0; k--) prof[k] = Math.max(prof[k], prof[k + 1] - maxStep);
+    // (but no embankment higher than MAX_FILL: where a mountain can't be climbed within the limit
+    // without a wall across the plain below it, the road is steeper there instead. On the approach
+    // to a pass it may stand higher, so the climb is spread over as long a way as there is)
+    if (prof.some((v, k) => v > base[k] + MAX_FILL)) {
+      const cap = base.map((v, k) => {
+        let up = 0;
+        for (let q = -APPROACH; q <= APPROACH; q += 4) { const j = k + q; if (j >= 0 && j < base.length) up = Math.max(up, (base[j] - v) * (1 - Math.abs(q) / (APPROACH + 1))); }
+        return Math.max(v, sea > -1e8 ? sea + 1.2 : -Infinity) + Math.min(9, Math.max(MAX_FILL, 0.75 * up));
+      });
+      for (let k = 0; k < prof.length; k++) prof[k] = Math.min(prof[k], cap[k]);
+      for (let pass = 0; pass < 3; pass++) {
+        const sm = prof.map((_, k) => { let s = 0, c = 0; for (let q = -8; q <= 8; q++) { const j = k + q; if (j >= 0 && j < prof.length) { s += prof[j]; c++; } } return s / c; });
+        for (let k = 0; k < prof.length; k++) prof[k] = Math.max(sm[k], raw[k] - maxCut);
+      }
+    }
     return prof;
   };
   const raw = pts.map((p) => hAt(p.x, p.z));
   const prof = grade(raw);
+  // How steep the land is under the road: along it (over about 6 cells), and across it
+  const along = raw.map((h, k) => { const a = Math.max(0, k - 6), b = Math.min(raw.length - 1, k + 6); return Math.abs(raw[b] - raw[a]) / Math.max(1, (b - a) * 0.5); });
+  if (auto && along.filter((v) => v > 2.5 * G).length > pts.length * 0.12) return null; // (no way across that isn't too steep: not built)
   // Split carriageways: where the road runs up a narrow valley with steep sides both ways
   const split = new Float32Array(pts.length);
   const chance = civParams.interstateSplit ?? 0.3;
@@ -4828,7 +5118,23 @@ function layInterstate(world, route) {
       }
       k = e;
     }
+    // (and on ground too steep for one wide road: a long climb, or the side of a mountain)
+    const hard = pts.map((p, k) => along[k] > G * 1.1 || Math.abs(hAt(p.x - p.dz * 3, p.z + p.dx * 3) - hAt(p.x + p.dz * 3, p.z - p.dx * 3)) / 6 > 0.3);
+    for (let k = 0; k < pts.length;) {
+      if (!hard[k]) { k++; continue; }
+      let e = k, gap = 0, last = k;
+      while (e < pts.length && gap < 10) { if (hard[e]) { gap = 0; last = e; } else gap++; e++; }
+      const s0 = Math.max(0, k - RAMP), s1 = Math.min(pts.length, last + RAMP);
+      if (last - k >= 16 && !atSea(pts[Math.min(pts.length - 1, (k + last) >> 1)])) for (let j = s0; j < s1; j++) { const r = Math.min(1, (j - s0) / RAMP, (s1 - 1 - j) / RAMP); split[j] = Math.max(split[j], SMAX * r * r * (3 - 2 * r)); }
+      k = Math.max(e, last + 1);
+    }
   }
+  // Where it runs along an interstate that's already there, it shares that road: nothing new is laid
+  const IFd = interstateField(world, 9);
+  const shared = IFd ? sharedStretches(pts.map((p) => IFd[Math.round(p.z) * N + Math.round(p.x)]), 7, 24, 20) : new Uint8Array(pts.length);
+  if (shared.reduce((q, v) => q + v, 0) > pts.length * (auto ? 0.6 : 0.95)) return null; // (nothing much of its own: not built)
+  // (parted carriageways come together again before they join it)
+  for (let k = 0; k < pts.length; k++) if (shared[k]) for (let d = -30; d <= 30; d++) if (split[k + d] > 0) split[k + d] *= Math.max(0, Math.min(1, (Math.abs(d) - 10) / 20));
   // Each carriageway's own grade where they part (blended back into the shared one as they meet)
   const lane = (sgn) => {
     if (!split.some((v) => v > 0.05)) return prof;
@@ -4839,6 +5145,7 @@ function layInterstate(world, route) {
   const profL = lane(-1), profR = lane(1);
   const done = new Set(), crossings = [];
   pts.forEach((p, k) => {
+    if (shared[k]) return;
     const px = -p.dz, pz = p.dx; // (across the road)
     for (const o of [-0.75, -0.25, 0.25, 0.75]) {
       const off = o + Math.sign(o) * split[k];
@@ -4849,7 +5156,7 @@ function layInterstate(world, route) {
       done.add(i);
       // (where it crosses another interstate: an interchange)
       if (IST[i] && !crossings.some((c) => Math.hypot(c.x - x, c.z - z) < 12)) crossings.push({ x, z });
-      const over = world.water[i] > 0.4 || H[i] < sea || (world.channel && world.channel[i]);
+      const over = world.water[i] > 0.4 || (H[i] < sea && !DRY[i]) || (world.channel && world.channel[i]);
       if (over) {
         // (a bridge: the deck carried over the water at the grade, or just above the water)
         world.landUse[i] = 3; world.bridge[i] = 1; world.paved[i] = 1; world.roadCond[i] = 1; world.roadCore[i] = 1;
@@ -4872,7 +5179,7 @@ function layInterstate(world, route) {
   });
   // (the cut and fill blend into the slopes either side of each carriageway)
   pts.forEach((p, k) => {
-    if (k % 2) return;
+    if (k % 2 || shared[k]) return;
     const px = -p.dz, pz = p.dx;
     for (const o of [-2, -1.5, 1.5, 2]) {
       const sgn = Math.sign(o), off = o + sgn * split[k];
@@ -4882,14 +5189,26 @@ function layInterstate(world, route) {
         const x = Math.round(p.x + px * of2), z = Math.round(p.z + pz * of2);
         if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
         const i = z * N + x;
-        if (IST[i] || world.landUse[i] || H[i] < sea) continue;
+        if (IST[i] || world.landUse[i] || (H[i] < sea && !DRY[i])) continue;
         const f = Math.abs(o) < 1.8 ? 0.6 : 0.3;
         H[i] += ((sgn < 0 ? profL[k] : profR[k]) - H[i]) * f; world.prevHeight[i] = H[i];
       }
     }
   });
   world.interstates = (world.interstates || 0) + 1;
-  addNamedRoad(world, 'interstate', pts.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) })));
+  let rec = null;
+  for (let k = 0; k < pts.length; k++) {
+    if (shared[k]) continue;
+    let e = k; while (e + 1 < pts.length && !shared[e + 1]) e++;
+    // (its ends brought in to the interstate it joins)
+    if (k > 0) joinInterstate(world, pts[k], IFd);
+    if (e < pts.length - 1) joinInterstate(world, pts[e], IFd);
+    const part = pts.slice(k, e + 1).map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
+    if (!rec) rec = addNamedRoad(world, 'interstate', part);
+    else if (part.length > 6) { const r2 = addNamedRoad(world, 'interstate', part); if (r2) r2.name = rec.name; }
+    k = e;
+  }
+  clearAlongside(world); // (old roads it now runs over or beside: only the ones that cross it stay)
   // (the interchanges: where towns like to spring up, interchangeTowns)
   for (const c of crossings) (world.interchanges ||= []).push(c);
   world.dirty = true;
@@ -4912,7 +5231,7 @@ function interstateRoute(world, a, b, opts = {}) {
   // strait) it crosses at the narrowest place. Along the water's edge, on the dry ground of a lake
   // shore, a river bank or the coast, it is cheap: flat, and what the road is there to serve.
   const wetF = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i++) wetF[i] = H[i] < sea || world.water[i] > 0.4 ? 1 : 0;
+  for (let i = 0; i < N * N; i++) wetF[i] = (H[i] < sea && !DRY[i]) || world.water[i] > 0.4 ? 1 : 0;
   const wetNear = boxBlur(wetF, N, 3);
   const s = Math.max(1, Math.round(N / 128)), M = Math.ceil(N / s), m = M * M;
   // What draws the road: a field 0…1 of the places worth passing
@@ -4922,7 +5241,7 @@ function interstateRoute(world, a, b, opts = {}) {
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = z * N + x;
     if (FP && FP[i] && (FP[i - 1] ? 1 : 0) + (FP[i + 1] ? 1 : 0) + (FP[i - N] ? 1 : 0) + (FP[i + N] ? 1 : 0) >= 3) pull[i] = Math.max(pull[i], 0.7); // (a junction of trails)
-    const wet = (j) => H[j] < sea || world.water[j] > 0.4;
+    const wet = (j) => (H[j] < sea && !DRY[j]) || world.water[j] > 0.4;
     if (!wet(i) && (wet(i - 1) || wet(i + 1) || wet(i - N) || wet(i + N))) pull[i] = Math.max(pull[i], 0.35); // (a lake shore or the coast)
   }
   for (const p of world.parkSites || []) { const x = Math.round(p.x), z = Math.round(p.z); if (x >= 0 && z >= 0 && x < N && z < N) pull[z * N + x] = Math.max(pull[z * N + x], 0.8); }
@@ -4930,14 +5249,18 @@ function interstateRoute(world, a, b, opts = {}) {
   let top = 0; for (let i = 0; i < near.length; i++) if (near[i] > top) top = near[i];
   if (top > 0) for (let i = 0; i < near.length; i++) near[i] = Math.min(1, (near[i] / top) * 1.6);
   // The coarse grid's heights, water and pull
-  const ch = new Float32Array(m), cw = new Uint8Array(m), cp = new Float32Array(m), cs = new Float32Array(m);
+  const ch = new Float32Array(m), cw = new Uint8Array(m), cp = new Float32Array(m), cs = new Float32Array(m), cg = new Float32Array(m);
+  const G = Math.max(0.02, (civParams.interstateGrade ?? 10) / 100);
   for (let Z = 0; Z < M; Z++) for (let X = 0; X < M; X++) {
     const x = Math.min(N - 1, X * s), z = Math.min(N - 1, Z * s), i = z * N + x;
-    ch[Z * M + X] = H[i]; cw[Z * M + X] = wetF[i]; cp[Z * M + X] = near[i];
+    cg[Z * M + X] = slopeAt(world, i); ch[Z * M + X] = H[i]; cw[Z * M + X] = wetF[i]; cp[Z * M + X] = near[i];
     // (how much of a shore this dry cell is: water within a few cells of it)
     cs[Z * M + X] = wetF[i] ? 0 : Math.min(1, wetNear[i] * 5);
   }
   const devScale = opts.devScale || 0.2 * N;
+  // (an interstate already there: this one joins it and shares its way, or keeps well off; it doesn't
+  // run along beside it)
+  const IF = interstateField(world, 20);
   const seed = Math.random() * 1000;
   const wob = (X, Z) => 0.8 + 0.4 * (0.5 + 0.25 * Math.sin(X * 0.09 + seed) + 0.25 * Math.sin(Z * 0.07 + seed * 1.7));
   const clampC = (v) => Math.max(0, Math.min(M - 1, Math.round(v / s)));
@@ -4958,8 +5281,9 @@ function interstateRoute(world, a, b, opts = {}) {
       if (nx < 0 || nz < 0 || nx >= M || nz >= M) continue;
       const j = nz * M + nx, len = (ox && oz ? 1.414 : 1) * s;
       const grade = Math.abs(ch[j] - ch[c]) / len;
-      let cost = len * (1 + 90 * grade * grade + (grade > 0.12 ? 35 * (grade - 0.12) : 0));
+      let cost = len * (1 + 90 * grade * grade + (grade > G ? 200 * (grade - G) : 0) + (grade > 2.5 * G ? 12 : 0) + 5 * Math.max(0, cg[j] - G)); // (steeper than an interstate may climb: round it, if there's any way round)
       if (cw[j]) cost += len * 30;
+      if (IF) { const q = IF[Math.min(N - 1, nz * s) * N + Math.min(N - 1, nx * s)]; if (q <= s + 1) cost *= 0.5; else if (q < 20) cost *= 1 + 1.5 * (1 - q / 20); }
       cost *= (1 - 0.55 * cp[j]) * (1 - 0.4 * cs[j]) * wob(nx, nz);
       // (it doesn't stray far from the way it's going, nor run along the map's edge)
       const dev = Math.abs((nx * s - a.x) * lz - (nz * s - a.z) * lx) / devScale;
@@ -5008,7 +5332,7 @@ function autoInterstate(world) {
   const IST = world.interstate, H = world.height, sea = seaOf(world);
   if (limited && IST) {
     let land = 0, on = 0;
-    for (let i = 0; i < n; i += 3) if (H[i] >= sea) { land++; if (IST[i]) on++; }
+    for (let i = 0; i < n; i += 3) if ((H[i] >= sea || DRY[i])) { land++; if (IST[i]) on++; }
     if (land && (on / land) * 100 >= civParams.interstateDensity) return;
   }
   const gap = limited ? civParams.interstateSpacing : 20;
@@ -5027,7 +5351,7 @@ function autoInterstate(world) {
   const t = big[0];
   const other = towns.filter((u) => u !== t && u.pop >= 250 && Math.hypot(u.x - t.x, u.z - t.z) > 50).sort((p, q) => q.pop - p.pop)[0];
   if (!other) return;
-  const r = buildInterstate(world, { x: t.x, z: t.z }, { x: other.x, z: other.z }, [t, other]);
+  const r = buildInterstate(world, { x: t.x, z: t.z }, { x: other.x, z: other.z }, [t, other], true);
   if (r) world.civNews = `Interstate construction has begun at ${t.name || 'a town'}`;
 }
 
@@ -5134,7 +5458,7 @@ export function clearAllInvasive(world) {
 
 /** What the Clear panel can clear, in order: [key, label, help]. */
 export const CLEAR_ITEMS = [
-  ['towns', 'Towns', 'Every town and its people: its streets and houses, downtown, industry and paved lots.'],
+  ['towns', 'Towns', 'Every town and its people: its streets and houses, downtown, estates, industry and paved lots.'],
   ['fields', 'Farmland', 'The fields go back to the wild (old-field succession: weeds, then scrub, then forest).'],
   ['plantations', 'Timber plantations', 'The plantations are left as wild forest, as they stand.'],
   ['roads', 'Roads & bridges', 'Town roads and their bridges (not the interstates).'],
@@ -5166,7 +5490,7 @@ export function clearCivilization(world, what = Object.fromEntries(CLEAR_ITEMS.m
     const wasPaved = scar && (world.paved[i] > 0.3 || LU[i] === 15);
     LU[i] = 0; world.civOwner[i] = 0; world.paved[i] = 0;
     world.roadCond[i] = 0; world.roadCore[i] = 0; world.bridge[i] = 0; world.irrigated[i] = 0;
-    if (wasPaved && H[i] >= sea) breakLot(world, i);
+    if (wasPaved && (H[i] >= sea || DRY[i])) breakLot(world, i);
   };
   // Towns first (their harbours go with them)
   if (what.towns) {
@@ -5198,7 +5522,7 @@ export function clearCivilization(world, what = Object.fromEntries(CLEAR_ITEMS.m
     if (lu === 3) {
       const ist = IST && IST[i];
       if (ist ? what.interstates : what.roads) { if (ist) IST[i] = 0; wipe(i, true); count(ist ? 'interstates' : 'roads'); }
-    } else if (lu === 2 || lu === 4 || lu === 15) { if (what.towns) { wipe(i, true); count('townCells'); } }
+    } else if (lu === 2 || lu === 4 || lu === 15 || lu === 16 || lu === 17) { if (what.towns) { wipe(i, true); count('townCells'); } }
     else if (lu === 1) { if (what.fields) { markOldField(world, i); world.vegetation[i] = Math.min(world.vegetation[i], 0.3); wipe(i, false); count('fields'); } }
     else if (lu === 10) { if (what.plantations) { wipe(i, false); if (world.timberRest) world.timberRest[i] = 0; count('plantations'); } }
     else if (lu === 5 || lu === 6 || lu === 13 || lu === 14) { if (what.harbours || (what.towns && lu === 5)) { wipe(i, lu !== 14); count('harbours'); } }
@@ -5350,3 +5674,6 @@ export function nameExistingRoads(world) {
     }
   }
 }
+
+// (shared with roads.js, farmDistricts.js and parkDeals.js)
+export { buildHarbor, markBerth, seaOf, slopeAt, zoneHas, Z, isLimited, pave, makeFarm, forestSuitability, inPark, edgeDist, newRoadName };

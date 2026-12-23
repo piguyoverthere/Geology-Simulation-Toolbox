@@ -326,7 +326,7 @@ function drainSlideAreas(world) {
     if (keep && keep(i)) return true;
     const x = i % N, z = (i / N) | 0;
     return !areas.some((a) => (x - a.x) ** 2 + (z - a.z) ** 2 < a.r * a.r);
-  });
+  }, 2); // (a deep hollow stays a lake: no slot cut through the hill to drain it)
   world.prevHeight.set(world.height);
   areas.length = 0;
   world.dirty = true;

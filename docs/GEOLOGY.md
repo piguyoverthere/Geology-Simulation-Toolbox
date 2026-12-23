@@ -800,7 +800,8 @@ Plant cover, soil water, slope and height together decide what the surface looks
 | Grassland | moderately moist ground, or slopes too steep for forest | light green |
 | Shrubland | semi-arid: drying soil, sparse cover | olive tan |
 | Desert | dry and flat | sand yellow |
-| Mesa | dry and steep: bare, banded rock (mesas, buttes, badlands) | orange-red |
+| Mesa | a flat top of hard rock over softer layers, in dry country, and its cliffs | orange-red |
+| Badlands | soft rock on dry, steep, bare ground, cut into gullies | buff |
 | Barren | recently eroded or buried ground, not dry enough for desert | brown |
 | Tundra | too cold for trees | grey-green |
 | Snow | below freezing, on slopes that can hold it | white |
@@ -843,8 +844,8 @@ it spills over and cuts an outlet.
 
 **Simulation.** New terrain gets the same treatment before you start:
 
-1. **Breaching**: every closed basin gets an outlet channel carved downhill to the map edge
-   (priority-flood from the edges).
+1. **Filling and breaching**: a deep closed basin is filled with sediment until a shallow outlet will
+   drain it, then the outlet is carved downhill (priority-flood from the edges).
 2. **River carving**: each cell drains to its steepest neighbour, and the drainage area through
    each cell is summed. Where more than ~150 cells drain through a point, a channel is cut, deeper
    for larger drainage areas. So tributaries feed into ever-deeper trunk streams instead of each
@@ -3876,7 +3877,7 @@ the commonest thing on many maps. Real dry country is mostly not like that:
   8–14 °C) carries grey-green sagebrush and saltbush rather than hot-country scrub, both as a biome
   and in the natural colours.
 
-Mesas and badlands on dry, steep ground are as before.
+(Mesas and badlands now have rules of their own: see *Towns, coasts, mesas, snow and rivers* below.)
 
 ## Finding your way round the settings (2.0)
 
@@ -4609,3 +4610,77 @@ the numbers are about the same as with it off. On a dry plateau map, forest stay
 real desert, apart from the drought-hardy pine woodland allowed to reach the steppe.
 `debugPotential(world, i)` (in `sim/vegetation.js`) reports what limits the cover a spot can carry,
 for tracking down problems like this.
+
+## Towns, coasts, mesas, snow and rivers (2.2.0-beta.5)
+
+### Rivers only as deep as they need to be
+
+Rivers sat in deep, jagged slots on most presets, even with erosion off, because the slots were cut
+when the map was made. Every closed hollow was drained by cutting a channel down to its floor
+through whatever high ground was in the way, and rivers were then carved up to 9 deeper.
+
+- **Making a map.** A deep hollow is first filled with sediment, as real basins are, until a shallow
+  outlet will drain it (`fillBasins`), and the outlet's sides are laid back into a valley
+  (`gradeCuts`). Rivers are carved at most 2.6 deep. The deepest narrow slot on a 192 map went from
+  7.7 to 3.5 on Forested plains and from 17.7 to 3.3 on Mountains (seed 4).
+- **While it runs.** Each river has a bed floor (`sim/channels.js`): 0.7 to 2.6 below its banks,
+  deeper the more land drains through it, always falling downstream. Erosion never cuts below it, and
+  beds that erosion has cut deeper slowly silt up. **River channel depth ×** (Land → Erosion) changes it.
+- **Winding rivers** no longer cut a bank lower than the bed, and stop when erosion is off.
+- **Maps you already have** keep their slots until you press **Fill in deep river slots** (Land →
+  Erosion). Undo brings them back.
+
+### Roads, farms, timber and estates
+
+- Roads form irregular blocks and cost a town people to keep up, so they no longer cover the map.
+  A town looks after its needed roads first: to its neighbours and from each estate to its centre.
+- Each town farms one district of flat, fertile ground beyond the suburbs, which moves when the
+  soil wears out. Plantations gather in one large wood beyond the suburbs.
+- Beachfront estates are small lots of similar size on short unnamed driveways. Jetties are
+  commonest on flat, open coasts.
+- Interstates have a greatest slope, and split their carriageways where one road won't fit. In
+  mountains the limit can still be exceeded. Flooded interstates are damaged and then repaired.
+
+### Parks and conserved land
+
+- Parks and forests can be protected, opened up, sold or enlarged, and a slider caps the share of
+  conserved land. The coast has short separate reserves instead of one long belt.
+- Park outlines have few points and follow rivers, roads and the shore. National forests, being much
+  larger, have more points.
+
+### Earthworks, harbours and ship canals
+
+- Digging and filling take people away from the town (**Earthworks cost**), more than roads do. Towns
+  level unwanted hills near crowded centres first. A mine closes when it is dug out.
+- Each group of towns builds a harbour if it can reach the sea. An inland town with enough people can
+  dig a straight-sided **ship canal** to an inland port; roads cross it on bridges.
+
+### Settlement patterns
+
+Towns take on a character (mining town, crossroads, forest town, city, bust…) from what is around
+them, shown in the inspector, and it changes how many people they can hold. Towns remember floods
+and build away from ground that has flooded.
+
+### Mesas
+
+A mesa needs hard, level rock over softer rock, in dry country. Other dry, steep ground is badlands
+where the rock is soft, or rock desert. The plateau preset is built from level layers; the mountains
+preset (seed 3) has no mesas at all.
+
+### Snow
+
+Air forced up mountains drops more snow, passes gather more still (**Mountain pass effect**), and
+high ground gets some snow even in milder storms. **Cloud temperature °C** shifts how cold the clouds
+are: low enough, all rain falls as snow.
+
+### Coastal biomes
+
+Seven biomes the sea makes (`sim/coastBiomes.js`): **salt marsh**, **maritime heath**, **coastal
+prairie**, **coastal scrub**, **maritime forest**, **coastal fog forest** and **fog desert**. They
+depend on salt spray, how much the sea evens out the seasons, ocean fog, warmth and soil. The fog
+biomes need Ocean fog turned on.
+
+### Seawater
+
+The sea only floods ground it can reach. A basin inland that dips below sea level fills with its own
+rain and rivers instead.

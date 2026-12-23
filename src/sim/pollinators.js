@@ -11,6 +11,7 @@
 import { boxBlur } from '../core/grid.js';
 import { civParams } from './civilization.js';
 import { seasonParams } from './climate.js';
+import { DRY } from './seaReach.js';
 
 /** How good cell i is for pollinators to live in (flowers and nest sites); fire-following flowers
  * (fireweed, fire poppies) on small burns are rich in nectar. */
@@ -22,7 +23,7 @@ function habitat(world, i) {
 
 function habitatBase(world, i) {
   const v = world.vegetation[i], LU = world.landUse ? world.landUse[i] : 0;
-  if (world.height[i] < (world.meanSea > -999 ? world.meanSea : -1e9) || world.water[i] > 0.2) return 0;
+  if ((world.height[i] < (world.meanSea > -999 ? world.meanSea : -1e9) && !DRY[i]) || world.water[i] > 0.2) return 0;
   if (LU === 2 || LU === 3 || LU === 4 || LU === 5 || LU === 6 || LU === 11 || LU === 12) return 0;
   if (LU === 1) return 0.15; // (the crop flowers for a while, but it is no home)
   if (LU === 10) return 0.1;

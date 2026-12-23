@@ -1,3 +1,4 @@
+import { DRY } from './seaReach.js';
 // Glacial flour: the rock a glacier grinds to powder under its weight, washed out in its meltwater.
 //
 // The powder is fine enough to stay suspended for days, so a river fed by a glacier runs milky,
@@ -40,7 +41,7 @@ export function flourStep(world, passes = 4) {
         f = Math.max(f * 0.998, m * 0.985);
       }
       // (out at sea it spreads and is lost in the silt plume)
-      if (H[i] < sea) f *= 0.9;
+      if ((H[i] < sea && !DRY[i])) f *= 0.9;
       FL[i] = f < 0.003 ? 0 : f;
     }
   }

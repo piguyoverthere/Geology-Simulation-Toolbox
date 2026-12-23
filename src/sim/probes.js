@@ -10,6 +10,7 @@ import { seasonalAt } from './climate.js';
 import { waterQuality } from './waterQuality.js';
 import { classifyBiome } from '../render/biomes.js';
 import { marineShown } from './coast.js';
+import { DRY } from './seaReach.js';
 
 const HISTORY = 300;
 
@@ -53,7 +54,7 @@ export function removeProbesNear(world, x, z, r = 6) {
 export function probeValues(world, p) {
   const N = world.N, x = Math.min(N - 1, Math.max(0, p.x)), z = Math.min(N - 1, Math.max(0, p.z)), i = z * N + x, H = world.height;
   const sea = world.meanSea !== undefined && world.meanSea > -999 ? world.meanSea : -1e9;
-  const wet = H[i] < sea;
+  const wet = (H[i] < sea && !DRY[i]);
   const gx = (H[x < N - 1 ? i + 1 : i] - H[x > 0 ? i - 1 : i]) * 0.5, gz = (H[z < N - 1 ? i + N : i] - H[z > 0 ? i - N : i]) * 0.5;
   let animals = 0;
   for (const a of world.animals || []) { const f = world['animal_' + a.id]; if (f) animals += f[i]; }

@@ -2,6 +2,7 @@
 // extend: each control is bound to a property on some settings object and carries a `help` string
 // that is shown in the info box when you hover it.
 
+import { fillSlots } from '../sim/channels.js';
 import { DRAW_COLORS } from '../render/drawings.js';
 import { SHORES, MARINE } from '../sim/coast.js';
 import { ENVIRONMENTS, applyEnvironment } from '../core/environments.js';
@@ -20,6 +21,8 @@ import { BIOMES } from '../render/biomes.js';
 import { STATS } from '../sim/stats.js';
 import { PROBE_STATS } from '../sim/probes.js';
 import { bestSite, foundTown, ensureCiv, updateProtectedZones, RESTRICTIONS, nationalForestStep, clearCivilization, CLEAR_ITEMS } from '../sim/civilization.js';
+import { tidyRoads } from '../sim/roads.js';
+import { sellPark, growPark, parkBuyer, parkCells } from '../sim/parkDeals.js';
 import { YEAR_KINDS, autoRain, autoCloud, autoTemp, autoSnow, timelineAt, monthAt, seasonParams as SEASONS } from '../sim/climate.js';
 import { HABITATS, PLANT_FOODS, HABITS, MIGRATION, newAnimal, removeAnimal, describeAnimal } from '../sim/ecology.js';
 import { MOD, listMods, addMod, setModEnabled, removeMod } from '../core/mods.js';
@@ -32,7 +35,7 @@ const TABS = {
   land: { label: 'Land', icon: '⛰', sections: ['Water', 'Erosion', 'Geology', 'Volcanism & tectonics', 'Land events'], help: 'Water on the land, erosion, rocks, volcanoes and faults.' },
   climate: { label: 'Climate', icon: '☀', sections: ['Climate', 'Seasons', 'Weather', 'Climate events'], help: 'Environments, temperature and wind, the seasons (and good and bad years), storms and weather.' },
   sea: { label: 'Sea', icon: '🌊', sections: ['Ocean & coast'], help: 'The sea, tides, currents, coasts and water quality.' },
-  life: { label: 'Life', icon: '🐾', sections: ['Wildlife', 'Civilization', 'Ecosystem changes', 'Town life'], help: 'Your animals (design them, paint them in, follow their populations) and civilization: towns, farms, roads.' },
+  life: { label: 'Life', icon: '🐾', sections: ['Wildlife', 'Civilization', 'Roads', 'Parks & forests', 'Ecosystem changes', 'Town life'], help: 'Your animals (design them, paint them in, follow their populations) and civilization: towns, farms, roads.' },
   mods: { label: 'Mods', icon: '🧩', sections: ['Mods'], help: 'Mods: JavaScript files that add tree species, tools, overlays, settings and rules to the simulation. Add them here; see the Modding guide.' },
 };
 
@@ -121,6 +124,8 @@ export class Toolbox {
     this.erosionControls.append(
       toggle('River erosion', app.waterParams, 'erosionEnabled',
         'Let flowing water pick up and drop sediment. Turn off to just watch water flow and pool.', this),
+      slider('River channel depth ×', app.waterParams, 'channelCut', 0.3, 10, 0.1,
+        'How deep rivers may cut below their banks. 1 = just deep enough to carry their water, deeper for bigger rivers. Higher lets them carve gorges. Beds cut deeper than this slowly silt up again.', this),
       slider('Weathering', app.sim, 'dropletsPerFrame', 0, 3000, 50,
         'Raindrop erosion over the whole map each frame (particle model). Simulates centuries of rainfall: carves gullies and valleys.', this),
       toggle('Landslides', app.sim, 'thermal',
@@ -136,6 +141,11 @@ export class Toolbox {
     );
     const eroBtns = el('div', 'tb-row');
     eroBtns.append(button('Erode ×50k drops', () => app.bulkErode(50000), '', 'Instantly run 50,000 raindrops of erosion over the whole map.', this));
+    eroBtns.append(button('Fill in deep river slots', () => {
+      app.history.push(app.world);
+      const c = fillSlots(app.world);
+      alert(c ? `Filled in ${c} spots where rivers had cut too deep. Undo brings them back.` : 'No river here has cut deeper than it needs.');
+    }, '', 'Raise river beds that are far deeper than their water needs, all over this map: for maps made before rivers had a depth limit. Towns, fields, canals and the sea bed are left alone.', this));
     this.erosionControls.append(
       slider('Wind erosion', app.windParams, 'erosion', 0, 5, 0.1, 'How fast the wind wears down bare sedimentary rock (sandstone, shale, limestone, conglomerate) where it blows strongly and nothing grows: grain by grain, extremely slowly. The grains are dropped downwind, into the sea as silt. 0 turns it off.', this),
     );
@@ -299,6 +309,10 @@ export class Toolbox {
         'How often thunderstorms (warm weather only) throw lightning. Strikes can start wildfires, most easily in dry woodland and pine; fires there are also much harder for rain to put out.', this),
       slider('Snow with height', app.climateParams, 'snowLift', 0, 3, 0.1,
         'How much more snow falls on the high ground than on the low. Air forced up over a range cools and drops far more of its water there, so the mountains are snowy while the valleys below them get little (orographic lift). At 0 the same snow falls everywhere and only the cold decides where it lies; at 3 the summits take several times the lowland\'s share. The Climate timeline\'s Snowfall row scales the whole map month by month.', this),
+      slider('Mountain pass effect', app.climateParams, 'passEffect', 0, 3, 0.1,
+        'How strongly the passes catch the snow. Winter storms and the cold air behind a range are squeezed through the gaps between the summits, so a pass is far colder and snowier than its height alone would make it. 0 = no more than the slopes beside it.', this, () => app.climateChanged()),
+      slider('Cloud temperature °C', app.climateParams, 'cloudTemp', -20, 10, 0.5,
+        'Makes the clouds colder or warmer than their height would. What falls from a cloud below freezing is all snow, in the lowlands too; from a warm one it is rain, but for some snow on the highest ground. On warm ground the snow soon melts.', this, () => app.climateChanged()),
       slider('Snow slope limit °', app.climateParams, 'snowSlope', 15, 75, 1,
         'Steepest slope snow builds up on. Steeper faces shed their snow in small slides that pile up below, unless the snowpack around them is already deep. Lower it for bare rocky crags above snowy slopes, raise it to plaster the mountains white.', this, () => app.climateChanged()),
       slider('Ocean fog', app.climateParams, 'oceanFog', 0, 1.5, 0.05,
@@ -329,7 +343,15 @@ export class Toolbox {
     const drBtns = el('div', 'tb-row');
     drBtns.append(button('Clear drawings', () => app.drawings.clear(), '', 'Delete every path and polygon.', this));
     dr.append(drBtns);
-    app.drawings.onChange = () => { this.updateDrawList(); updateProtectedZones(app.world, app.drawings.shapes); app.world.dirty = true; };
+    app.drawings.onChange = () => {
+      // (each park's record kept in step with its drawing: its rules, and Protect, which locks it)
+      for (const p of app.world.parkSites || []) {
+        const s = app.drawings.shapes.find((q) => q.park === p.id);
+        p.locked = !s || !!s.protected;
+        if (s) { p.restrict = { ...s.restrict }; p.name = s.name; }
+      }
+      this.parkKey = null;
+      this.updateDrawList(); updateProtectedZones(app.world, app.drawings.shapes); app.world.dirty = true; };
     this.updateDrawList();
 
     // --- Geology -----------------------------------------------------------------------------
@@ -466,6 +488,7 @@ export class Toolbox {
     civ.append(
       toggle('Civilization', app.civParams, 'enabled', 'Towns that grow on the land. Found them with the Settle tool (or the button below): each clears farmland, grows toward what its land can feed, paves its streets (flat, sealed, nothing grows) and pollutes, lightly into water beside it and heavily down every river below it. Roads (Road tool, or built between big neighbouring towns) are terraced through the hills and let towns spread along them. Drought years cut harvests; floods, fires, lava and storm surges cost people; big towns found daughter villages; dwindling towns are abandoned.', this),
       slider('Population increase', app.civParams, 'popRate', 0.2, 4, 0.1, 'How fast the towns\' populations increase toward what their food supports.', this),
+      slider('Town resilience', app.civParams, 'resilience', 0.25, 3, 0.05, 'How well towns ride out trouble: how long their stores last when the land feeds fewer people, how slowly they shrink, and how many are killed by disease, fires, floods and smoke. 1 = most towns last for centuries; higher = very hardy; low = fragile.', this),
       slider('Farmland cap %', app.civParams, 'farmCap', 1, 100, 1, 'The most of the land that may be farmland, all the towns together (100 = no cap). Once the map\'s fields reach it, towns clear no more, and grow only on the food they have (and the sea\'s). Lower it below what is farmed now and the fields farthest from their towns are given up, a few at a time, and go back to the wild.', this),
       slider('Max farm slope °', app.civParams, 'farmSlope', 2, 40, 1, 'The steepest ground that can be farmed (degrees). Steeper land has to be cut into flat terraces first (the towns\' earthworks do that); a field that later turns too steep for this is given up.', this),
       slider('Destruction', app.civParams, 'destruction', 0, 10, 0.05, 'How hard the towns are on the land: how much forest they burn off to clear fields, how much pollution their streets, works, farms and sewers put into the rivers and sea, and how much they cut hills into terraces. 0: careful, 1: normal, 10: strip the land bare.', this),
@@ -476,7 +499,9 @@ export class Toolbox {
       toggle('Restoration', app.civParams, 'restoration', 'Towns replant native trees on the worn-out, burnt and grazed-out land around them (more when they are bigger and wild land near them is scarce), and take down a dam that blocks a fish run.', this),
       toggle('Wildlife crossings', app.civParams, 'wildlifeCrossings', 'Roads kill the land animals crossing them (more on a busier road), splitting their range so a population cut off can dwindle. With this on, towns build crossings (over- or underpasses) where their busy roads cut through animals\' ranges, and the animals cross there safely.', this),
       toggle('Town centres', app.civParams, 'townCores', 'Every town grows a downtown out from its centre, entirely paved (solid streets, squares and buildings, no gaps of green), sprawling over the gentlest ground first to about one cell for every 80 people. Fields and open ground in its way are built over.', this),
+      slider('Beachfront estates', app.civParams, 'estates', 0, 3, 0.1, 'How much flat land by the coast the towns give to estates: small, similar lots in blocks of streets, each house at the end of a short private driveway. At 1 a coastal town gives them more land than anything but its fields; a town with no coast gets a small suburb of them. 0 = none.', this),
       slider('Paved lots', app.civParams, 'lotShare', 0, 3, 0.1, 'How much towns pave for parking lots and works yards as they grow (past about 250 people): beside the downtown, the busiest streets and the industry. Nothing grows on them; the town patches them up, and once it is gone they crack, grow weeds and break up into bare ground that takes decades to recover. 0 = none (they pave none, and keep what they have). Paint your own with the Pave tool.', this),
+      slider('Jetties', app.civParams, 'jetties', 0, 3, 0.1, 'How many jetties coastal towns build: straight arms of boulders out from the beach. The flatter and more shelving the shore, the more there are and the sooner they come; steep, rocky coasts get few. 0 = none.', this),
       slider('Breakwaters', app.civParams, 'breakwaters', 0, 2, 0.1, 'How readily busy coastal towns (500+ people with a built-up waterfront) pile long mounds of boulders out at sea, parallel to the shore, to break the waves before they reach the harbour: more of them as the town grows. The water behind is calm: the shore there erodes less and sand settles, building the beach out. 0 = none.', this),
       slider('Waterfronts', app.civParams, 'waterfronts', 0, 2, 0.1, 'How hard coastal towns build up their waterfronts: quays paved over the beaches (raised above the tide, a sharp drop-off into dredged deep water), docks out over the water, and dense streets packed in behind. At 0 a town only walls the odd stretch of shore.', this),
       toggle('Fish ladders', app.civParams, 'fishLadders', 'A dam stops a run like salmon reaching its spawning grounds upstream (all but a few). With this on, towns give their dams fish ladders, and most of the run gets past.', this),
@@ -491,18 +516,28 @@ export class Toolbox {
       slider('Interstates before the limit', app.civParams, 'interstateFree', 0, 10, 1, 'How many interstates the map can have (yours included) before the density rule starts to apply. Below it, any big town no interstate passes within 20 cells of can get one.', this),
       slider('Interstate land share %', app.civParams, 'interstateDensity', 0.2, 6, 0.1, 'Once past the limit: the towns build no more interstates while they cover this share of the land or more, and new ones come more rarely the more there are.', this),
       slider('Interstate spacing', app.civParams, 'interstateSpacing', 15, 120, 5, 'Once past the limit: a town gets a new interstate only if it is at least this many cells from every interstate.', this),
-      slider('Interstate cut depth', app.civParams, 'interstateMaxCut', 0.5, 15, 0.5, 'The deepest an interstate is dug into the land. Up to this the hills are cut down to an easy grade; past it the road climbs over the hill on a steeper grade instead, following the land more closely.', this),
-      slider('Split carriageways', app.civParams, 'interstateSplit', 0, 1, 0.05, 'How often an interstate that runs up a long, narrow valley with steep sides has its two carriageways part, one on each side of the valley, each at its own height on the slope, coming together again below it (as I-90 does over Snoqualmie Pass). 0 = never; 1 = in every such valley.', this),
+      slider('Earthworks cost', app.civParams, 'earthCost', 0, 3, 0.1, 'What moving earth costs a town, in people: cutting hills down, quarrying, filling hollows, digging ship canals. It takes far more workers than keeping up roads, and only so many can be spared at once, so the hills in the way near the middle of the biggest towns go first and those out in the country are left alone. 0 = free.', this),
+      toggle('Ship canals', app.civParams, 'shipCanals', 'Every group of towns joined by roads gets at least one harbour. A group too far from the coast for one, or a big town inland, digs a ship canal: straight reaches from the sea to a basin beside the town, a little each year as it can spare the workers.', this),
+      toggle('Settlement patterns', app.civParams, 'patterns', 'Towns live off more than their fields: mining towns boom and then empty when the ore runs out, visitors come to towns beside forests, beaches and snowy passes, small towns near a city fill with commuters, markets grow at crossroads, young people leave remote villages, and ground that has flooded is not built on again for a long while.', this),
+      slider('Road cost', app.civParams, 'roadCost', 0, 3, 0.1, 'What roads cost a town. Every stretch of road takes people to keep it up, so a town can look after only so much (about 45 cells and 3 more for every 10 people, at 1), fewer still over hills and bridges. It builds no road it cannot afford, the people on its road gangs are fewer to feed and house, and roads too many or too far out for the towns to keep up crumble away. 0 = free. Roads you draw yourself are kept up for you.', this),
+      slider('Forest road spacing', app.civParams, 'fsSpacing', 3, 20, 1, 'How far apart the FS-#### forest roads keep from each other (cells). Higher = fewer.', this),
+      slider('Interstate max incline %', app.civParams, 'interstateGrade', 3, 25, 1, 'The steepest an interstate may climb (units up for every 100 along). Its route goes round ground steeper than this if there is any way round; where there isn\'t, its two carriageways part and climb separately, one above the other, on embankments and cuttings that keep to the limit. Interstates towns build themselves are given up if too much of the way is too steep.', this),
+      slider('Interstate cut depth', app.civParams, 'interstateMaxCut', 0.5, 15, 0.5, 'The deepest an interstate is dug into the land. Up to this the hills are cut down to an easy grade; past it the road is carried up over the hill on an embankment instead, following the land more closely.', this),
+      slider('Split carriageways', app.civParams, 'interstateSplit', 0, 1, 0.05, 'How often an interstate that runs up a long, narrow valley with steep sides has its two carriageways part, one on each side of the valley, each at its own height on the slope, coming together again below it (as I-90 does over Snoqualmie Pass). 0 = never, not even on steep ground; 1 = in every such valley.', this),
       toggle('Town parks', app.civParams, 'townParks', 'A town of a few hundred people sets aside parks around what is hard to find near it, with a trail out from the town and round each in a loop; where nothing rare is near, it makes none. Each kind has its own rules (all: no timber, fields, new towns or roads; footpaths allowed). Old Growth Reserve (the oldest stands, and more readily at the edge of a timber plantation): also no fires, hunting or earthworks. Grove (a tree under 8% of the map\'s forest, e.g. Fir Grove): also no hunting. Preserve (a biome under 6% of the map\'s land, e.g. Wetland Preserve): no earthworks. Refuge (where an animal lives far more thickly than across the map): no hunting or earthworks. Last Woods (forest where little else is left within 20 cells): no fires or earthworks. Beach (an unbuilt stretch of sand, shingle or basalt beach and the land behind it: Beach, Pebble Beach, Black Beach): no earthworks, so no quays or breakwaters. Commons (only for an old town with next to no wild forest left nearby): a block of its own fields left to go wild, no fires or hunting. Wilderness (towns of 1,500+, once each): a vast tract 36–70 cells across of the remotest wild land, reached by a long trail; no fires or earthworks, hunting allowed. A new park next to an existing one joins it into one larger park with the rules of both. Bigger towns add more parks. Towns also lay Old Forest Trails out to old-growth stands outside the parks; a stand with a trail is more likely to become an Old Growth Reserve later, which takes the trail in. Your own drawn areas never keep a park out. They appear in the Drawings list, where you can change their rules or delete them.', this),
       toggle('National Forests', app.civParams, 'nationalForests', 'Each map gets one or two large National Forests (about 80–150 cells across, in great irregular lobes) over its most heavily forested stretch, following the forest\'s edge, with a trail through each: no timber is cut inside. Towns, farms and roads can still go there, and towns can make their own parks inside. A young map waits until it has enough forest. Off: no more are made (ones already made stay).', this),
-      button('Add National Forest', () => { const nf = nationalForestStep(app.world, true); app.setSaveStatus(nf ? `Added ${nf.name}` : 'No National Forest added: there is not enough forest left outside the ones already made'); }, '', 'Make a National Forest now, over the most heavily forested stretch not already in one (it needs no towns, and this ignores the one-or-two limit). No timber is cut inside it.', this),
+      button('Add National Forest', () => { const nf = nationalForestStep(app.world, true); app.setSaveStatus(nf ? `Added ${nf.name}` : 'No National Forest added: there is not enough forest left outside the ones already made, or conserved land is at its cap (Max conserved land)'); }, '', 'Make a National Forest now, over the most heavily forested stretch not already in one (it needs no towns, and this ignores the one-or-two limit). No timber is cut inside it.', this),
       slider('Park frequency', app.civParams, 'parkRate', 0, 5, 0.1, 'How often towns make parks: 1 is the usual (a town keeps about one park for every 1,500 people, plus one); 2 makes them twice as often and lets a town keep twice as many; 0 stops new parks (and Wilderness Areas). Parks already made stay.', this),
       slider('Park size', app.civParams, 'parkSize', 0.3, 3, 0.1, 'How large the towns make their parks (not Wilderness Areas): 1 is the usual 10–18 cells across, 2 twice that across, 0.5 half. Parks already made keep their size; the outline still stops where the wild land ends.', this),
       toggle('Trails spread disease & pine', app.civParams, 'trailsSpread', 'Hikers on the footpaths (park trails and your own) carry tree diseases and invasive pine seed on their boots, like traffic on the roads: the trees beside a trail catch them far from where they started. Off: only roads carry them.', this),
       toggle('Towns clear invasive pine', app.civParams, 'clearInvasive', 'Towns cut the invasive pine out only where they must: where it presses on their own fields, streets and works,. It costs them people (about one for every 0.4 of a cell of pine cleared), and the cut pine is worthless as timber.', this),
       toggle('Epidemics', app.civParams, 'epidemics', 'Now and then disease breaks out in a crowded town, more readily where its water is dirty; it kills some of its people and spreads along roads and sea routes to the towns it trades with, then burns out, leaving the survivors immune for a while.', this),
       toggle('Extra plantations', app.civParams, 'extraPlantations', 'Towns keep starting new timber plantations even when they already have all they need (normally they stop at about twice their farmland). Every village plants, however small, and the plantations spread on over the forests around.', this),
-      toggle('Quarrying', app.civParams, 'quarrying', 'Whether big towns quarry hills and mountains away (one pit per town, well out beyond it) for rock to build their breakwaters and new land. Off: no quarrying (terracing and other earthworks go on).', this),
+      toggle('Quarrying & mining', app.civParams, 'quarrying', 'Whether towns dig for rock and ore: big towns quarry hills away (one pit per town, well out beyond it) for rock to build their breakwaters and new land, and towns of a few hundred sink mines into hard rock, with a poisonous spoil heap beside each. Off: no quarries or mines, and the mines already open shut and grow over (terracing and other earthworks go on). A No earthworks rule on a drawn area does the same inside it.', this),
+      toggle('Streets make blocks', app.civParams, 'roadBlocks', 'Towns lay streets among their houses and lanes through their fields that divide the land into irregular blocks, small in town and bigger among the fields. Off: only the roads between places.', this),
+      toggle('Plant own land for timber', app.civParams, 'timberConversion', 'A town that runs short of timber plants trees on land it owns: its worn-out fields first, then paved lots and the streets and works at its edge (the paving broken up). Off: it only plants on wild ground.', this),
+      slider('Max conserved land %', app.civParams, 'conservedCap', 0, 100, 1, 'The most of the land that parks, reserves and National Forests may take up between them, so the towns have room to expand. At the cap no more are made and none grow; over it (the cap was lowered, or the sea rose) the biggest gives land back on the side facing the nearest town, a strip at a time. Ones set to Protect count, but never give any back.', this),
+      toggle('Parks may change', app.civParams, 'parkDeals', 'A town short of timber gets plantations allowed in the park or National Forest nearest it (the rule goes back on once no town near is short); if that is not enough, or it has no land left to farm, it buys a strip of it. Parks with wild forest beside them and no town in need grow. At least half of a park is always kept, and one set to Protect is never touched.', this),
       slider('Expansion speed', app.civParams, 'growth', 0.2, 10, 0.1, 'How fast civilization spreads: crowded towns founding new villages, and young towns hunting.', this),
       button('Found a town at the best spot', () => {
         ensureCiv(app.world);
@@ -551,6 +586,8 @@ export class Toolbox {
     civ.append(clearBox);
     civ.append(el('div', 'tb-legend-sub', 'Footpaths'), this.pathList);
     this.renderFootpaths();
+    this.buildRoads();
+    this.buildParks();
     const view = this.section('View', false);
     view.append(
       toggle('Show clouds', app.renderer, 'showClouds', 'Show the clouds that form where moist air is pushed up over terrain.', this),
@@ -882,6 +919,143 @@ export class Toolbox {
     }
   }
 
+  // --- Roads: search them by name ---------------------------------------------------------------
+  buildRoads() {
+    const app = this.app, body = this.section('Roads');
+    const inp = (this.roadSearch = el('input', 'tb-search-input'));
+    inp.type = 'search'; inp.placeholder = 'Search roads (Maple, I-90, FS-…)'; inp.spellcheck = false;
+    inp.setAttribute('aria-label', 'Search roads');
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const r = this.findRoads()[0]; if (r) this.goToRoad(r); } });
+    inp.addEventListener('input', () => { this.roadKey = null; this.renderRoads(); });
+    this.helpOn(inp, '<b>Search roads</b> — type part of a road\u2019s name, an interstate (I-90) or a forest road (FS-1234), or the name of a town to list the roads near it. Hover a result to light the road up on the map; click it to go there; ✎ renames it.');
+    this.roadList = el('div', 'tb-animals tb-road-list');
+    body.append(inp, this.roadList,
+      toggle('Show road names', app.renderer, 'showRoadNames', 'Write the roads\u2019 names along them on the map.', this),
+      button('Tidy roads', () => {
+        const d = tidyRoads(app.world);
+        this.roadKey = null; this.renderRoads();
+        this.setInfo(`<b>Tidy roads</b> — ${d.removed ? `took up ${d.removed} cells of road that ran beside another; ${d.streets} streets left.` : 'nothing to thin out.'}`);
+      }, '', 'Thin out roads that have piled up side by side: bunches of them become one road, blocks too small to use are joined, interstates running together share one road, and every street is named once. Roads you drew yourself with the Road tool stay.', this));
+    this.renderRoads();
+  }
+
+  /** The roads matching what's typed: names that start with it first, then the longest. */
+  findRoads() {
+    const w = this.app.world, q = (this.roadSearch?.value || '').trim().toLowerCase();
+    const town = q ? (w.towns || []).find((t) => t.name.toLowerCase().startsWith(q)) : null;
+    const seen = new Map();
+    for (const r of w.roadNames || []) {
+      const nm = r.name.toLowerCase();
+      const hit = !q || nm.includes(q), near = town && r.pts.some((p) => Math.hypot(p.x - town.x, p.z - town.z) < 15);
+      if (!hit && !near) continue;
+      // (an interstate in several pieces is one road)
+      const have = seen.get(r.name);
+      if (have) { have.parts.push(r); have.len += r.pts.length; } else seen.set(r.name, { name: r.name, kind: r.kind, parts: [r], len: r.pts.length, rank: q && nm.startsWith(q) ? 0 : hit ? 1 : 2 });
+    }
+    return [...seen.values()].sort((a, b) => a.rank - b.rank || b.len - a.len);
+  }
+
+  roadMask(r) {
+    const w = this.app.world, M = new Float32Array(w.N * w.N);
+    for (const p of r.parts) { const m = pathMask(w, p.pts); for (let i = 0; i < M.length; i++) if (m[i] > M[i]) M[i] = m[i]; }
+    return M;
+  }
+
+  goToRoad(r) {
+    const part = r.parts.reduce((a, b) => (b.pts.length > a.pts.length ? b : a)), p = part.pts[part.pts.length >> 1];
+    this.app.focusOn(Math.round(p.x), Math.round(p.z));
+  }
+
+  renderRoads() {
+    const L = this.roadList, w = this.app.world;
+    if (!L || !L.offsetParent && this.roadKey) return;
+    const R = w.roadNames || [], key = `${R.length}|${R.length ? R[R.length - 1].id : 0}|${this.roadSearch.value}`;
+    if (key === this.roadKey) return;
+    this.roadKey = key;
+    L.innerHTML = '';
+    const all = this.findRoads(), typed = this.roadSearch.value.trim(), max = typed ? 40 : 6;
+    if (!all.length) { L.append(el('div', 'tb-note', typed ? 'No road by that name.' : 'No roads yet.')); return; }
+    const KIND = { road: 'road', interstate: 'interstate', fs: 'forest road' };
+    for (const r of all.slice(0, max)) {
+      const row = el('div', 'tb-road');
+      const go = el('button', 'tb-road-go');
+      const part = r.parts[0], mid = part.pts[part.pts.length >> 1];
+      let near = null, nd = 40;
+      for (const t of w.towns || []) { const d = Math.hypot(t.x - mid.x, t.z - mid.z); if (d < nd) { nd = d; near = t; } }
+      go.append(el('span', 'tb-animal-name', r.name), el('small', '', `${KIND[r.kind] || r.kind}${near ? ` · ${near.name}` : ''}`));
+      go.title = 'Go to this road';
+      go.addEventListener('click', () => this.goToRoad(r));
+      const ren = el('button', 'tb-btn tb-small', '✎');
+      ren.title = `Rename ${r.name}`; ren.setAttribute('aria-label', `Rename ${r.name}`);
+      ren.addEventListener('click', () => {
+        const name = prompt(`Rename ${r.name}:`, r.name);
+        if (name && name.trim()) { for (const p of r.parts) p.name = name.trim().slice(0, 60); w.roadNamesChanged = true; this.roadKey = null; this.renderRoads(); }
+      });
+      row.append(go, ren);
+      spotOnHover(row, this.app, () => this.roadMask(r));
+      L.append(row);
+    }
+    if (all.length > max) L.append(el('div', 'tb-note', typed ? `${all.length - max} more: type more of the name.` : `The longest of ${all.length} roads. Type to search them all.`));
+  }
+
+  // --- Parks and National Forests: rules, selling and growing -----------------------------------
+  buildParks() {
+    const body = this.section('Parks & forests');
+    this.parkList = el('div', 'tb-animals');
+    body.append(this.parkList);
+    this.renderParks();
+  }
+
+  renderParks() {
+    const L = this.parkList, app = this.app, w = app.world;
+    if (!L || (!L.offsetParent && this.parkKey)) return;
+    const sites = (w.parkSites || []).filter((p) => app.drawings.shapes.some((s) => s.park === p.id));
+    const key = sites.map((p) => `${p.id}:${p.name}:${(p.points || []).length}:${p.r}:${p.sold || 0}:${p.locked}:${JSON.stringify(p.restrict)}`).join('|') + (w.towns || []).length;
+    if (key === this.parkKey) return;
+    this.parkKey = key;
+    L.innerHTML = '';
+    if (!sites.length) { L.append(el('div', 'tb-note', 'No parks or National Forests yet: towns of a few hundred people make them.')); return; }
+    this.openParks ||= new Set();
+    const say = (p, t) => this.setInfo(`<b>${escapeHtml(p.name)}</b> — ${escapeHtml(t)}`);
+    for (const p of [...sites].sort((a, b) => (b.kind === 'national') - (a.kind === 'national') || a.name.localeCompare(b.name))) {
+      const s = app.drawings.shapes.find((q) => q.park === p.id);
+      const box = el('details', 'tb-park');
+      box.open = this.openParks.has(p.id);
+      box.addEventListener('toggle', () => { if (box.open) this.openParks.add(p.id); else this.openParks.delete(p.id); });
+      const head = el('summary'), on = RESTRICTIONS.filter((r) => s.restrict && s.restrict[r.key]).length;
+      head.append(el('span', 'tb-animal-name', p.name), el('small', '', `${parkCells(w, p).length} cells · ${s.protected ? 'protected' : `${on} rule${on === 1 ? '' : 's'}`}${p.eased ? ' · timber allowed for now' : ''}`));
+      const rules = el('div', 'draw-restrict tb-park-rules');
+      for (const r of RESTRICTIONS) {
+        const lab = el('label', 'draw-restrict-item'), cb = el('input');
+        const forced = s.protected && ['towns', 'fields', 'timber', 'roads', 'earthworks'].includes(r.key);
+        cb.type = 'checkbox'; cb.checked = forced || !!(s.restrict && s.restrict[r.key]); cb.disabled = forced;
+        cb.addEventListener('change', () => { (s.restrict ||= {})[r.key] = cb.checked; if (r.key === 'timber') p.eased = false; app.drawings.onChange(); this.renderParks(); });
+        lab.append(cb, el('span', '', r.label));
+        this.helpOn(lab, `<b>${r.label}</b> — ${r.help}`);
+        rules.append(lab);
+      }
+      const sell = (use) => {
+        const t = parkBuyer(w, p);
+        if (!t) { say(p, 'no town near enough to buy land here (within about 60 cells).'); return; }
+        const got = sellPark(w, p, t, use);
+        app.addTownParks();
+        say(p, typeof got === 'string' ? `${got}.` : `${t.name} bought land here: ${got} cells turned to ${use === 'timber' ? 'plantation' : 'farmland'}.`);
+        this.parkKey = null; this.renderParks();
+      };
+      const row = el('div', 'tb-clear-row');
+      row.append(
+        button('Go to', () => app.focusOn(Math.round(p.x), Math.round(p.z)), 'tb-small', 'Look at this park.', this),
+        button('Expand', () => { const got = growPark(w, p); app.addTownParks(); say(p, got ? `grew by ${got} cells.` : 'no wild forest beside it to take in, or conserved land is at its cap (Max conserved land).'); this.parkKey = null; this.renderParks(); }, 'tb-small', 'Take in some of the wild forest just outside it.', this),
+        button('Sell for farmland', () => sell('fields'), 'tb-small', 'Sell a strip at its edge to the nearest town for fields.', this),
+        button('Sell for timber', () => sell('timber'), 'tb-small', 'Sell a strip at its edge to the nearest town for a timber plantation.', this),
+        button(s.protected ? 'Unprotect' : 'Protect', () => { s.protected = !s.protected; app.drawings.onChange(); this.renderParks(); }, 'tb-small', 'A protected park is locked: towns cannot ease its rules or buy any of it, and it does not grow.', this),
+      );
+      box.append(head, rules, row);
+      spotOnHover(head, app, () => shapeMask(w, s));
+      L.append(box);
+    }
+  }
+
   /** The population log (Civilization → Population log), while it is open. */
   /** Bring the Clear checklist's boxes back in line with this.clearWhat (after All / None). */
   syncClear(box) {
@@ -925,6 +1099,8 @@ export class Toolbox {
     // Towns (rebuild the list when towns come and go)
     if ((w.towns || []).map((t) => t.id).join(',') !== this.townKey) this.renderTowns();
     this.renderPopLog();
+    this.renderRoads();
+    this.renderParks();
     for (const g of this.townGraphs || []) {
       const fmtP = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
       g.val.textContent = fmtP(g.t.pop);
@@ -1443,6 +1619,7 @@ export class Toolbox {
       { label: 'Plantation resting', color: [0.40, 0.70, 0.43], help: 'A painted plantation the town has stopped working while its worn soil recovers; it takes it up again once the soil is good.' },
       { label: 'Town centre', color: [0.55, 0.10, 0.12], help: 'Downtown: entirely paved, sprawling out from the town\'s centre as it grows.' },
       { lu: 2, label: 'Town', color: [0.86, 0.28, 0.22], help: 'Streets and houses.' },
+      { lu: 16, label: 'Estates', color: [0.98, 0.62, 0.68], help: 'Beachfront estates: houses in their own grounds on small, similar lots, each at the end of a private driveway.' },
       { lu: 4, label: 'Industry', color: [0.58, 0.36, 0.74], help: 'Mass-paved industrial areas.' },
       { lu: 3, label: 'Road', color: [0.30, 0.30, 0.34], help: 'Roads and bridges.' },
       { lu: 15, label: 'Paved lot', color: [0.40, 0.40, 0.46], help: 'Parking lots, works yards and plazas: paved, nothing grows. Kept up by the town that owns them; left alone they crack, then break up into bare ground that is slow to grow back.' },

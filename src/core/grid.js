@@ -33,8 +33,11 @@ export function boxBlur(src, N, r) {
  * channel downhill along the priority-flood drainage tree until it reaches lower ground. Paths
  * from neighbouring basins join the same tree, so the carved channels merge into a branching
  * (dendritic) network that drains to the map edge. Modifies `H` in place.
+ *
+ * maxCut: the deepest an outlet may be cut. A basin needing a deeper one is left closed, a lake.
+ * (When a map is made, fillBasins first raises the floors of such basins, so none is left.)
  */
-export function breachDepressions(H, N, eps = 0.02, keep = null) {
+export function breachDepressions(H, N, eps = 0.02, keep = null, maxCut = Infinity) {
   const n = N * N;
   const done = new Uint8Array(n);
   const parent = new Int32Array(n).fill(-1);
@@ -91,12 +94,62 @@ export function breachDepressions(H, N, eps = 0.02, keep = null) {
     // just eps below the last left long flat runs ending in a drop: a staircase that water pooled
     // on step by step.)
     const top = H[pit];
-    const bottom = end >= 0 ? H[end] : top - eps * (path.length + 1);
+    // (not all the way down to an outlet at the foot of a cliff: the river falls over that, and does
+    // not cut a slot back through it)
+    const bottom = end >= 0 ? Math.max(H[end], top - 1 - eps * path.length) : top - eps * (path.length + 1);
+    if (spill[pit] - top > maxCut) continue; // (too deep to cut through: it stays a lake)
     for (let k = 0; k < path.length; k++) {
       const target = top + (bottom - top) * (k + 1) / (path.length + 1);
       if (H[path[k]] > target) H[path[k]] = target;
     }
   }
+}
+
+/**
+ * Fill deep closed basins with sediment, as rivers do, until an outlet no deeper than maxCut drains
+ * them. (Cutting the outlet down to the floor of a deep basin instead left a slot through every hill
+ * in the way.) `keep` marks ground that is left as it is and that water may drain to: the sea, a
+ * volcano's crater. The new floors slope very gently to the outlet. Modifies `H` in place.
+ */
+export function fillBasins(H, N, maxCut, keep = null) {
+  const n = N * N, F = new Float32Array(H), done = new Uint8Array(n), heap = new MinHeap(n);
+  for (let i = 0; i < n; i++) {
+    const x = i % N, z = (i / N) | 0;
+    if (x === 0 || z === 0 || x === N - 1 || z === N - 1 || (keep && keep(i))) { done[i] = 1; heap.push(i, H[i]); }
+  }
+  while (heap.size) {
+    const i = heap.pop(), x = i % N, z = (i / N) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+      const j = nz * N + nx;
+      if (done[j]) continue;
+      done[j] = 1;
+      F[j] = Math.max(H[j], F[i] + 0.004);
+      heap.push(j, F[j]);
+    }
+  }
+  for (let i = 0; i < n; i++) if (F[i] - maxCut > H[i] && !(keep && keep(i))) H[i] = F[i] - maxCut;
+}
+
+/**
+ * Lay back the walls of freshly cut outlets: where the ground was cut by more than a little since
+ * `before`, the sides are graded into a valley instead of standing as a slot. Modifies `H` in place.
+ */
+export function gradeCuts(H, N, before, slope = 0.6) {
+  const n = N * N, out = new Float32Array(H);
+  for (let i = 0; i < n; i++) {
+    const cut = before[i] - H[i];
+    if (cut < 0.8) continue;
+    const x = i % N, z = (i / N) | 0, R = Math.min(12, Math.ceil(cut / slope));
+    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+      const d = Math.hypot(dx, dz), j = nz * N + nx, t = H[i] + slope * d;
+      if (d <= R && t < out[j]) out[j] = t;
+    }
+  }
+  H.set(out);
 }
 
 /**
@@ -106,7 +159,7 @@ export function breachDepressions(H, N, eps = 0.02, keep = null) {
  * drainage area), so small tributaries feed into ever-deeper trunk streams. Run after
  * breachDepressions so every cell has somewhere to drain. Modifies `H` in place.
  */
-export function carveRivers(H, N, { threshold = 150, depth = 2.5, perDoubling = 1.1, maxDepth = 9 } = {}) {
+export function carveRivers(H, N, { threshold = 150, depth = 0.9, perDoubling = 0.25, maxDepth = 2.6 } = {}) {
   const n = N * N;
   const receiver = new Int32Array(n).fill(-1);
   for (let z = 0; z < N; z++) {

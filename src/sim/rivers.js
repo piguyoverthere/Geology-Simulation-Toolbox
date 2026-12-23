@@ -14,6 +14,8 @@
 
 import { seasonalRain } from './climate.js';
 import { MinHeap } from '../core/grid.js';
+import { DRY } from './seaReach.js';
+import { updateChannels } from './channels.js';
 
 /** The land with its hollows filled to their spill points (a tiny slope kept across the fill). */
 function fillDepressions(world, sea) {
@@ -22,7 +24,7 @@ function fillDepressions(world, sea) {
   const EPS = 1e-4;
   for (let i = 0; i < n; i++) {
     const x = i % N, z = (i / N) | 0;
-    if (H[i] < sea || x === 0 || z === 0 || x === N - 1 || z === N - 1) { F[i] = H[i]; seen[i] = 1; heap.push(i, H[i]); }
+    if ((H[i] < sea && !DRY[i]) || x === 0 || z === 0 || x === N - 1 || z === N - 1) { F[i] = H[i]; seen[i] = 1; heap.push(i, H[i]); }
   }
   while (heap.size) {
     const i = heap.pop(), x = i % N, z = (i / N) | 0;
@@ -66,12 +68,12 @@ export function updateDrainage(world) {
   // rain that really falls (AR: how much water they carry)
   if (!AR || AR.length !== n) AR = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const r = H[i] >= sea ? (P ? Math.min(1.5, P[i]) : 0.5) : 0;
-    AR[i] = r; A[i] = H[i] >= sea ? Math.max(0.45, r) : 0;
+    const r = (H[i] >= sea || DRY[i]) ? (P ? Math.min(1.5, P[i]) : 0.5) : 0;
+    AR[i] = r; A[i] = (H[i] >= sea || DRY[i]) ? Math.max(0.45, r) : 0;
   }
   for (let k = 0; k < n; k++) {
     const i = order[k];
-    if (H[i] < sea) continue;
+    if ((H[i] < sea && !DRY[i])) continue;
     const x = i % N, z = (i / N) | 0;
     let best = -1, bd = 0;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -91,7 +93,7 @@ export function updateDrainage(world) {
   RI.fill(0);
   const local = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    if (H[i] < sea || A[i] < th) continue;
+    if ((H[i] < sea && !DRY[i]) || A[i] < th) continue;
     local[i] += Math.max(1e-4, P ? Math.min(1.5, P[i]) : 0.5); // (its own rain; a dry wash is still on the network)
   }
   for (let i = 0; i < n; i++) {
@@ -106,8 +108,9 @@ export function updateDrainage(world) {
 
 /** Each step: the river network's water (added by sim/water.js). Recomputes the drainage now and then. */
 export function riverStep(world) {
-  if (!riverParams.enabled) { world.riverFeed = null; return; }
+  if (!riverParams.enabled) { world.riverFeed = null; updateChannels(world); return; }
   if (!world.riverInflow || tick++ % 20 === 0) updateDrainage(world);
+  updateChannels(world); // (how deep each river may cut)
   // per-second inflow per cell, scaled by the season's rain
   world.riverFeed = 0.008 * riverParams.flow * seasonalRain();
 }

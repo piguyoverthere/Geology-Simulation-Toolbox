@@ -17,6 +17,7 @@
 // ecoParams.rootRot switches it on; ecoParams.rootRotStrength scales how hard it hits.
 
 import { ecoParams } from './ecology.js';
+import { DRY } from './seaReach.js';
 
 const seaOf = (w) => (w.meanSea !== undefined && w.meanSea > -999 ? w.meanSea : -1e9);
 
@@ -36,7 +37,7 @@ export function ensureFungi(world) { ensure(world); }
 /** The fungal diversity a cell would come to hold, left as it is. */
 function target(world, i) {
   const v = world.vegetation[i];
-  if (world.height[i] < seaOf(world) || v < 0.05) return 0;
+  if ((world.height[i] < seaOf(world) && !DRY[i]) || v < 0.05) return 0;
   const age = world.forestAge[i];
   const cover = Math.min(1, v / 0.8);
   const rich = world.treeRichness ? world.treeRichness[i] : 0.3;

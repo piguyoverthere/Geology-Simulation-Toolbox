@@ -19,6 +19,7 @@
 import { boxBlur } from '../core/grid.js';
 import { seasonParams, seasonalAt } from './climate.js';
 import { advect } from './ocean.js';
+import { DRY } from './seaReach.js';
 
 export const ecoParams = {
   enabled: true,
@@ -204,7 +205,7 @@ function ecologyPart(world, part, mult) {
     if (!masks || masks.n !== n) masks = { n, land: new Float32Array(n), seaM: new Float32Array(n), stream: new Float32Array(n) };
     const VX = world.velX, VZ = world.velZ;
     for (let i = 0; i < n; i++) {
-      const wet = H[i] < sea;
+      const wet = (H[i] < sea && !DRY[i]);
       masks.seaM[i] = wet ? 1 : 0;
       masks.land[i] = !wet && D[i] < 0.3 ? 1 : 0;
       masks.stream[i] = !wet && D[i] > 0.04 && D[i] < 2 && VX[i] * VX[i] + VZ[i] * VZ[i] > 0.0025 ? 1 : 0;
@@ -370,7 +371,7 @@ function stepAnimal(world, a, M, sea, k) {
     const BP = world.beaverPond, D = world.water, FA = world.flowAvg;
     for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
       const i = z * N + x;
-      if (D[i] < 0.2 || (FA && FA[i] > 0.25) || H[i] < sea) continue;
+      if (D[i] < 0.2 || (FA && FA[i] > 0.25) || (H[i] < sea && !DRY[i])) continue;
       // (ponded: a dam within a couple of cells downstream holds it up)
       let held = 0;
       for (let dz = -2; dz <= 2 && !held; dz++) for (let dx = -2; dx <= 2; dx++) if (world.dam[i + dz * N + dx] > 0.15) { held = 1; break; }
@@ -559,7 +560,7 @@ export function recordPopulations(world) {
 
 /** Can animal a live at cell i (for painting it in)? */
 export function canLive(world, a, i) {
-  const sea = seaLevel(world), wet = world.height[i] < sea;
+  const sea = seaLevel(world), wet = (world.height[i] < sea && !DRY[i]);
   if (world.landUse && world.landUse[i] === 10 && !wet) return false; // (no wildlife in plantations)
   switch (a.habitat) {
     case 'sea': return wet || a.habits.runsRivers && world.water[i] > 0.03;

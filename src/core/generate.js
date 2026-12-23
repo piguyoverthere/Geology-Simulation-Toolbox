@@ -1,7 +1,7 @@
 import { createNoise2D, fbm, ridged, mulberry32 } from './noise.js';
 import { initVegetation } from '../sim/vegetation.js';
 import { generateGeology } from './rocks.js';
-import { boxBlur, breachDepressions, carveRivers } from './grid.js';
+import { boxBlur, breachDepressions, carveRivers, fillBasins, gradeCuts } from './grid.js';
 
 /**
  * Terrain presets. Each fills world.height with a starting landscape that erosion can then work on.
@@ -48,8 +48,45 @@ export const PRESETS = {
     fire: { spread: 1.1 },
     water: { infiltration: 0.22 }, // (deep, spongy forest soils drink up the rain)
   },
+  civilization: {
+    label: 'River lowlands (civilization)',
+    // Made for towns: a sheltered bay for harbours, a wide, level, fertile plain with two big rivers
+    // that meet on it, woods and low hills for timber, and a range along the far side with rock and
+    // ore to dig and rain to feed the rivers. A temperate climate, with few disasters and even years.
+    climate: { seaTemp: 15, humidity: 1.2, windAngle: 0, summerDry: 0.1, storms: 0.5, snowstorms: 0.5, oceanFog: 0.1 },
+    seasons: { enabled: true, swing: 8, variability: 0.3 },
+    weather: { lightning: 0.3 },
+    vegetation: { forestWater: 0.3, growth: 0.05, spread: 0.45 },
+    sea: { enabled: true, level: 3 },
+    coast: { tideRange: 1.5, waveErosion: 0.002 },
+    ocean: { surge: 0.5 },
+    fire: { spread: 0.7 },
+    civ: { resilience: 1.5 },
+  },
   flat: { label: 'Flat plain' },
 };
+
+/** The civilization preset's lie of the land at (a, b), each 0…1 across the map (a: west to east). */
+function lowlandHeight(noise, a, b, u, v) {
+  // The coast in the west, bitten into by a wide bay halfway down, its mouth narrowed by headlands
+  const wob = 0.035 * fbm(noise, b * 3 + 7, 2.3, 4);
+  const bay = 0.15 * smoothstep(0.15, 0.03, Math.abs(b - 0.5 - 0.6 * wob)), head = 0.05 * (smoothstep(0.07, 0, Math.abs(b - 0.32)) + smoothstep(0.07, 0, Math.abs(b - 0.68)));
+  const inland = a - (0.13 + wob + bay - head);
+  if (inland < 0) return Math.max(-9, 3 + inland * 95) + 0.5 * fbm(noise, u * 6, v * 6, 3);
+  // The plain, rising very gently eastward; two river valleys, wide and flat-floored, that meet on it
+  let y = 3 + 2.2 * smoothstep(0, 0.05, inland) + 10 * inland + 0.7 * fbm(noise, u * 3, v * 3, 4);
+  const w1 = 0.045 * Math.sin(a * 14 + 1) + 0.03 * noise(a * 3, 4.1), w2 = 0.04 * Math.sin(a * 11 + 4) + 0.03 * noise(a * 3, 9.7);
+  const r1 = 0.5 - 0.27 * smoothstep(0.3, 0.8, a) + w1 * smoothstep(0.25, 0.45, a), r2 = 0.5 + 0.3 * smoothstep(0.45, 0.85, a) + w2 * smoothstep(0.45, 0.6, a);
+  const d = Math.min(Math.abs(b - r1), a > 0.42 ? Math.abs(b - r2) : 9);
+  y -= Math.min(2.6, 0.6 * (y - 3.2)) * smoothstep(0.075, 0.025, d) + 0.5 * smoothstep(0.012, 0.004, d);
+  // Low wooded hills to the north and south, clear of the rivers
+  const off = smoothstep(0.06, 0.16, d);
+  y += 11 * off * smoothstep(0.1, 0.55, noise(a * 3.2 + 3, b * 3.2 + 8)) * smoothstep(0.08, 0.25, inland);
+  // The range along the east side, with passes where the rivers come out of it
+  const range = smoothstep(0.8, 0.97, a + 0.04 * noise(b * 4, 1.7));
+  y += range * (0.35 + 0.65 * off) * (16 + 26 * ridged(noise, u * 2.6, v * 2.6, 6));
+  return y;
+}
 
 export function generateTerrain(world, preset = 'mountains', seed = 1) {
   const N = world.N;
@@ -65,11 +102,13 @@ export function generateTerrain(world, preset = 'mountains', seed = 1) {
   if (cascades) {
     world.cones = cascades.cones; world.moistureBias = new Float32Array(N * N); world.gapCold = new Float32Array(N * N);
   }
+  const mesas = preset === 'plateau' ? plateauLayout(N, noise, seed) : null;
+  if (mesas) world.moistureBias = new Float32Array(N * N);
   const puget = preset === 'pugetsound' ? pugetLayout(N, noise, seed) : null;
   const show = preset === 'showcase' ? showcaseLayout(seed) : null;
   if (show) { world.moistureBias = new Float32Array(N * N); world.cones = [{ x: show.vx * N, z: show.vz * N, r: 0.11 * N }]; }
   if (puget) world.moistureBias = new Float32Array(N * N);
-  if (preset === 'forest') world.moistureBias = new Float32Array(N * N);
+  if (preset === 'forest' || preset === 'civilization') world.moistureBias = new Float32Array(N * N);
 
   for (let z = 0; z < N; z++) {
     for (let x = 0; x < N; x++) {
@@ -89,11 +128,8 @@ export function generateTerrain(world, preset = 'mountains', seed = 1) {
           break;
         }
         case 'plateau': {
-          // A raised table of flat-lying rock with a gently tilted, noisy edge: perfect for
-          // watching strata get cut into cliffs, mesas and buttes.
-          const edge = 0.32 + 0.08 * fbm(noise, u * 4, v * 4, 4);
-          const t = smoothstep(edge + 0.06, edge - 0.06, r);
-          y = 6 + 32 * t + 3 * fbm(noise, u * 10, v * 10, 4);
+          y = plateauHeight(mesas, noise, x, z, u, v);
+          world.moistureBias[z * N + x] = -0.4; // (dry country: that is where mesas keep their cliffs)
           break;
         }
         case 'volcano': {
@@ -120,6 +156,10 @@ export function generateTerrain(world, preset = 'mountains', seed = 1) {
           y = 10 + 4 * fbm(noise, u * 2.5, v * 2.5, 5) + 0.8 * fbm(noise, u * 9, v * 9, 3);
           world.moistureBias[z * N + x] = 0.35; // (wet ground everywhere: forest country)
           break;
+        case 'civilization':
+          y = lowlandHeight(noise, x * layout, z * layout, u, v);
+          world.moistureBias[z * N + x] = 0.22; // (mild and damp, good for crops and woods alike)
+          break;
         case 'flat':
         default:
           y = 10 + 0.6 * fbm(noise, u * 6, v * 6, 3);
@@ -134,26 +174,33 @@ export function generateTerrain(world, preset = 'mountains', seed = 1) {
   }
   if (preset === 'pugetsound') straightenShore(h, N, PRESETS.pugetsound.sea.level, 14);
   if (preset === 'showcase') straightenShore(h, N, PRESETS.showcase.sea.level, 8);
-  if (preset !== 'flat') smoothLowlands(world, noise);
+  if (preset !== 'flat' && preset !== 'plateau') smoothLowlands(world, noise);
   // Real landscapes drain: almost every spot has a downhill route to the sea. Raw noise leaves
   // hundreds of closed basins where each river would die in its own little lake. Carve an outlet
   // from each one; the outlets merge into a branching valley network. The volcano keeps its crater
   // but not the little hollows on its flanks (left closed, they fill into stepped ponds).
   const crater = preset === 'volcano' ? (i) => Math.hypot(i % N - N / 2, ((i / N) | 0) - N / 2) < N * 0.06
     : preset === 'pugetsound' ? (i) => h[i] < PRESETS.pugetsound.sea.level // the Sound's basins are sea, not lakes to drain
+    : preset === 'civilization' ? (i) => h[i] < PRESETS.civilization.sea.level
     : preset === 'showcase' ? (i) => h[i] < PRESETS.showcase.sea.level || Math.hypot(i % N - show.vx * N, ((i / N) | 0) - show.vz * N) < N * 0.014
     : null;
   world.keepBasin = crater; // later re-breaching (after landslides) leaves the crater alone too
+  // (a deep hollow first fills with sediment until a shallow outlet will do, and the outlet's sides
+  // are laid back: no slots cut through the hills)
+  fillBasins(h, N, preset === 'mountains' || preset === 'volcano' ? 3 : 1.2, crater);
+  const uncut = new Float32Array(h);
   breachDepressions(h, N, 0.02, crater);
+  gradeCuts(h, N, uncut);
   // Cut the drainage network: tributaries merging into deeper trunk channels
   if (preset !== 'flat') {
     // The Cascades have a few big rivers (Skagit, Snoqualmie, Yakima…) in broad valleys, not a
     // channel in every hollow, and the lowland and plateau are mostly flat
-    carveRivers(h, N, preset === 'cascades' || preset === 'pugetsound' || preset === 'showcase' || preset === 'forest' ? { threshold: 2500 * (N / 256) ** 2, depth: 1.2, perDoubling: 0.7, maxDepth: 4 } : undefined);
+    carveRivers(h, N, preset === 'cascades' || preset === 'pugetsound' || preset === 'showcase' || preset === 'forest' || preset === 'civilization' || preset === 'plateau' ? { threshold: 2500 * (N / 256) ** 2, depth: 1, perDoubling: 0.4, maxDepth: 2.6 } : undefined);
     breachDepressions(h, N, 0.02, crater);
   }
 
   generateGeology(world, preset, seed);
+  if (mesas) levelLayers(world);
   world.setBaseline();
   world.clearWater();
   world.sources.length = 0;
@@ -170,6 +217,55 @@ export function generateTerrain(world, preset = 'mountains', seed = 1) {
   world._civFields = null;
   initVegetation(world, seed);
   world.dirty = true;
+}
+
+const CAP = 27, PLAIN = 8; // the old plateau surface, and the plain worn down round it
+
+/**
+ * The Layered plateau: level beds of rock, and a plateau being eaten away. Out from its ragged edge
+ * stand the pieces already cut off: big mesas close to it, smaller ones farther off and at last a
+ * few narrow buttes, all as high as the plateau they were once part of.
+ */
+function plateauLayout(N, noise, seed) {
+  const rnd = mulberry32(seed * 611 + 7), a = rnd() * Math.PI * 2, list = [];
+  const L = { N, ax: Math.cos(a), az: Math.sin(a), off: N * 0.12, list };
+  const edge = (x, z) => plateauEdge(L, noise, x, z);
+  for (let k = 0, want = Math.round(11 * (N / 256) ** 2); k < want * 40 && list.length < want; k++) {
+    const x = N * (0.05 + 0.9 * rnd()), z = N * (0.05 + 0.9 * rnd()), d = edge(x, z);
+    if (d < 20) continue;
+    const far = Math.min(1, d / (N * 0.5));
+    if (rnd() < far * 0.7) continue; // (fewer the farther from the plateau)
+    const r = Math.max(2.2, (16 - 14 * far) * (0.45 + 0.75 * rnd()));
+    if (d < r + 16 || list.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + r + 17)) continue;
+    list.push({ x, z, r, sx: 0.75 + 0.5 * rnd(), ph: rnd() * 6.28, low: r < 3.5 ? 2.5 * rnd() : 0 });
+  }
+  return L;
+}
+/** How far (x, z) lies outside the plateau's edge (cells; negative: up on it), with its bays and headlands. */
+function plateauEdge(L, noise, x, z) {
+  return (x - L.N / 2) * L.ax + (z - L.N / 2) * L.az + L.off + 26 * noise(x / 48 + 3.1, z / 48) + 8 * noise(x / 17, z / 17 + 8.2);
+}
+/** The side of a mesa, d cells out from the rim of its top: a cliff in the hard cap, then a long slope of rubble and soft rock easing out onto the plain. */
+function mesaSide(d) {
+  if (d <= 0) return 1;
+  if (d < 3) return 1 - 0.36 * (d / 3);
+  return 0.64 * Math.pow(Math.max(0, 1 - (d - 3) / 15), 1.7);
+}
+function plateauHeight(L, noise, x, z, u, v) {
+  let up = mesaSide(plateauEdge(L, noise, x, z)), low = 0;
+  for (const m of L.list) {
+    const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx * m.sx, dz / m.sx);
+    if (d > m.r + 22) continue;
+    const ang = Math.atan2(dz, dx), s = mesaSide(d - m.r * (1 + 0.16 * Math.sin(3 * ang + m.ph) + 0.1 * Math.sin(5 * ang - m.ph)));
+    if (s > up) { up = s; low = m.low; }
+  }
+  return PLAIN + (CAP - PLAIN - low) * up + (1 - up) * 1.6 * fbm(noise, u * 5, v * 5, 4) + up * 0.5 * fbm(noise, u * 9, v * 9, 3);
+}
+/** Its rock: sedimentary beds lying all but level, a sandstone bed at the top of the plateau with shale under it. */
+function levelLayers(world) {
+  const W = world.strataWarp, bed = world.strataSpacing * 0.8;
+  world.province.fill(0);
+  for (let i = 0; i < W.length; i++) W[i] = 3 * bed - 1 - CAP + 0.03 * W[i]; // (the third bed of the sequence, core/rocks.js, ends just above the top)
 }
 
 /**
